@@ -81,3 +81,321 @@ def merge_pdf_branding(request, context: dict, *, for_weasyprint: bool = False) 
     out.setdefault('pdf_image_1_url', out.get('pdf_stamp_url', ''))
     out.setdefault('pdf_image_2_url', out.get('pdf_footer_badge_url', ''))
     return out
+
+
+def pdf_fmt_date(value) -> str:
+    if value is None or value == '':
+        return '—'
+    if hasattr(value, 'strftime'):
+        return value.strftime('%d/%m/%Y')
+    return str(value)
+
+
+def pdf_meta_row(label, value, *, stack: bool = False) -> dict:
+    return {'label': label, 'value': value, 'stack': stack}
+
+
+def compact_pdf_header_context(
+    *,
+    heading: str,
+    number: str,
+    party=None,
+    to_label: str = 'To',
+    details_heading: str = 'Details',
+    meta_rows: list | None = None,
+) -> dict:
+    """Proforma-style compact header (company row + party / meta split)."""
+    return {
+        'document_heading': heading,
+        'document_number': number,
+        'pdf_party': party,
+        'pdf_to_label': to_label,
+        'pdf_details_heading': details_heading,
+        'pdf_header_meta_rows': meta_rows or [],
+    }
+
+
+def compact_pdf_header_for_invoice(invoice) -> dict:
+    rows = [
+        pdf_meta_row('Invoice date', pdf_fmt_date(invoice.invoice_date)),
+        pdf_meta_row('Supply date', pdf_fmt_date(invoice.invoice_date)),
+    ]
+    if invoice.due_date:
+        rows.append(pdf_meta_row('Due date', pdf_fmt_date(invoice.due_date)))
+    if invoice.customer and invoice.customer.customer_number:
+        rows.append(pdf_meta_row('Customer ID', invoice.customer.customer_number))
+    if invoice.estimate_id:
+        rows.append(pdf_meta_row('Estimate ref', invoice.estimate.estimate_number))
+    return compact_pdf_header_context(
+        heading=(invoice.document_title or 'TAX INVOICE').strip(),
+        number=invoice.invoice_number,
+        party=invoice.customer,
+        to_label='To',
+        details_heading='Invoice details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_payment_receipt(invoice, payment) -> dict:
+    rows = [
+        pdf_meta_row('Receipt date', pdf_fmt_date(payment.payment_date)),
+        pdf_meta_row('Payment method', payment.get_payment_method_display()),
+    ]
+    if payment.bank_account_id:
+        rows.append(pdf_meta_row('Bank / account', payment.bank_account.name))
+    rows.append(pdf_meta_row('Against invoice', invoice.invoice_number))
+    if payment.reference:
+        rows.append(pdf_meta_row('Reference', payment.reference))
+    rows.append(pdf_meta_row('Status', payment.get_status_display()))
+    if payment.journal_entry_id:
+        rows.append(pdf_meta_row('Journal entry', payment.journal_entry.entry_number))
+    return compact_pdf_header_context(
+        heading='RECEIPT VOUCHER',
+        number=payment.payment_number,
+        party=invoice.customer,
+        to_label='Received from',
+        details_heading='Receipt details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_purchase_order(po) -> dict:
+    rows = [
+        pdf_meta_row('Order date', pdf_fmt_date(po.order_date)),
+        pdf_meta_row('Expected delivery', pdf_fmt_date(po.expected_delivery_date)),
+        pdf_meta_row('Status', po.get_status_display()),
+    ]
+    if getattr(po.vendor, 'vendor_number', None):
+        rows.append(pdf_meta_row('Supplier ID', po.vendor.vendor_number))
+    if po.purchase_request_id:
+        rows.append(pdf_meta_row('Purchase request', po.purchase_request.pr_number))
+    if po.service_request_id:
+        rows.append(pdf_meta_row('Service request', po.service_request.sr_number))
+    if po.payment_terms:
+        rows.append(pdf_meta_row('Payment terms', po.payment_terms))
+    return compact_pdf_header_context(
+        heading='PURCHASE ORDER',
+        number=po.po_number,
+        party=po.vendor,
+        to_label='Supplier',
+        details_heading='Order details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_purchase_request(pr) -> dict:
+    rows = [
+        pdf_meta_row('Date', pdf_fmt_date(pr.date)),
+        pdf_meta_row('Required by', pdf_fmt_date(pr.required_by_date)),
+        pdf_meta_row('Priority', pr.get_priority_display()),
+        pdf_meta_row('Status', pr.get_status_display()),
+        pdf_meta_row(
+            'Requested by',
+            pr.requested_by.get_full_name() if pr.requested_by else '—',
+        ),
+    ]
+    party = pr.vendor if pr.vendor_id else None
+    return compact_pdf_header_context(
+        heading='PURCHASE REQUEST',
+        number=pr.pr_number,
+        party=party,
+        to_label='Vendor' if party else 'Request',
+        details_heading='Request details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_debit_note(debit_note) -> dict:
+    rows = [
+        pdf_meta_row('Issue date', pdf_fmt_date(debit_note.issue_date)),
+        pdf_meta_row(
+            'Original bill',
+            f'{debit_note.original_bill.bill_number} ({pdf_fmt_date(debit_note.original_bill.bill_date)})',
+        ),
+    ]
+    if debit_note.vendor_credit_note_ref:
+        rows.append(
+            pdf_meta_row(
+                'Vendor credit note',
+                f'{debit_note.vendor_credit_note_ref} ({pdf_fmt_date(debit_note.vendor_credit_note_date)})',
+            )
+        )
+    rows.append(pdf_meta_row('Reason', debit_note.get_reason_display()))
+    if debit_note.vendor_trn:
+        rows.append(pdf_meta_row('Vendor TRN', debit_note.vendor_trn))
+    return compact_pdf_header_context(
+        heading='DEBIT NOTE',
+        number=debit_note.number,
+        party=debit_note.vendor,
+        to_label='Supplier',
+        details_heading='Debit note details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_customer_advance(advance) -> dict:
+    rows = [
+        pdf_meta_row('Receipt date', pdf_fmt_date(advance.date)),
+        pdf_meta_row('Status', advance.get_status_display()),
+    ]
+    if advance.bank_account_id:
+        rows.append(pdf_meta_row('Bank / account', advance.bank_account.name))
+    if advance.reference:
+        rows.append(pdf_meta_row('Reference', advance.reference))
+    if advance.journal_entry_id:
+        rows.append(pdf_meta_row('Journal entry', advance.journal_entry.entry_number))
+    return compact_pdf_header_context(
+        heading='RECEIPT VOUCHER',
+        number=advance.advance_number,
+        party=advance.customer,
+        to_label='Received from',
+        details_heading='Receipt details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_credit_note(credit_note) -> dict:
+    rows = [
+        pdf_meta_row('Issue date', pdf_fmt_date(credit_note.issue_date)),
+        pdf_meta_row(
+            'Original invoice',
+            f'{credit_note.original_invoice.invoice_number} ({pdf_fmt_date(credit_note.original_invoice.invoice_date)})',
+        ),
+        pdf_meta_row('Trigger event', pdf_fmt_date(credit_note.trigger_event_date)),
+        pdf_meta_row('Reason', credit_note.get_reason_display()),
+    ]
+    if credit_note.customer_trn:
+        rows.append(pdf_meta_row('Customer TRN', credit_note.customer_trn))
+    return compact_pdf_header_context(
+        heading='TAX CREDIT NOTE',
+        number=credit_note.number,
+        party=credit_note.customer,
+        to_label='Customer',
+        details_heading='Credit note details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_contract(contract) -> dict:
+    type_names = ', '.join(t.name for t in contract.contract_types.all())
+    rows = [
+        pdf_meta_row('Title', contract.name),
+        pdf_meta_row('Start date', pdf_fmt_date(contract.start_date)),
+        pdf_meta_row('End date', pdf_fmt_date(contract.end_date)),
+        pdf_meta_row('Reminder', f'{contract.remind_before_days} days before end'),
+        pdf_meta_row('Status', contract.get_status_display()),
+        pdf_meta_row('Types', type_names or '—'),
+    ]
+    if contract.project_id:
+        rows.append(pdf_meta_row('Project', contract.project.project_code))
+    return compact_pdf_header_context(
+        heading='CONTRACT',
+        number=contract.contract_number,
+        party=contract.customer,
+        to_label='Customer',
+        details_heading='Contract details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_delivery_note(
+    project,
+    *,
+    note_number: str,
+    note_date,
+    extra_rows: list | None = None,
+) -> dict:
+    rows = [
+        pdf_meta_row('Delivery note date', pdf_fmt_date(note_date)),
+        pdf_meta_row('Project code', project.project_code),
+        pdf_meta_row('Project name', project.name),
+    ]
+    if project.manager_id:
+        rows.append(
+            pdf_meta_row(
+                'Project manager',
+                project.manager.get_full_name() or project.manager.username,
+            )
+        )
+    if extra_rows:
+        rows.extend(extra_rows)
+    return compact_pdf_header_context(
+        heading='DELIVERY NOTE',
+        number=note_number,
+        party=project.customer,
+        to_label='Deliver to',
+        details_heading='Delivery details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_project_report(project, report: dict) -> dict:
+    rows = [
+        pdf_meta_row('Project name', project.name),
+        pdf_meta_row('Status', project.get_status_display()),
+        pdf_meta_row('Start', pdf_fmt_date(project.start_date)),
+        pdf_meta_row('End', pdf_fmt_date(project.end_date)),
+    ]
+    if project.manager_id:
+        rows.append(
+            pdf_meta_row(
+                'Manager',
+                project.manager.get_full_name() or project.manager.username,
+            )
+        )
+    rows.append(
+        pdf_meta_row(
+            'Progress (tasks)',
+            f'{project.task_progress_percent}% ({project.completed_tasks}/{project.total_tasks})',
+        )
+    )
+    estimate = report.get('estimate')
+    if estimate is not None:
+        rows.append(pdf_meta_row('Source estimate', estimate.estimate_number))
+    contract_value = report.get('contract_value') or 0
+    if contract_value > 0:
+        rows.append(pdf_meta_row('Contract value', f'AED {contract_value:,.2f}'))
+    budget = report.get('budget') or 0
+    if budget > 0:
+        rows.append(pdf_meta_row('Budget (base)', f'AED {budget:,.2f}'))
+    return compact_pdf_header_context(
+        heading='PROJECT REPORT',
+        number=project.project_code,
+        party=project.customer,
+        to_label='Customer',
+        details_heading='Project details',
+        meta_rows=rows,
+    )
+
+
+def compact_pdf_header_for_project(
+    project,
+    *,
+    heading: str,
+    number: str,
+    extra_rows: list | None = None,
+) -> dict:
+    rows = [
+        pdf_meta_row('Project name', project.name),
+        pdf_meta_row('Status', project.get_status_display()),
+    ]
+    if project.start_date:
+        rows.append(pdf_meta_row('Start', pdf_fmt_date(project.start_date)))
+    if project.end_date:
+        rows.append(pdf_meta_row('End', pdf_fmt_date(project.end_date)))
+    if extra_rows:
+        rows.extend(extra_rows)
+    return compact_pdf_header_context(
+        heading=heading,
+        number=number,
+        party=project.customer,
+        to_label='Customer',
+        details_heading='Details',
+        meta_rows=rows,
+    )
+
+
+def merge_pdf_branding_with_compact_header(request, context: dict, header: dict, *, for_weasyprint: bool = False) -> dict:
+    merged = merge_pdf_branding(request, context, for_weasyprint=for_weasyprint)
+    merged.update(header)
+    return merged

@@ -21,3 +21,25 @@ def invoice_project_choice_label(project) -> str:
     if customer_label:
         return f'{code} — {customer_label}'
     return code
+
+
+def _active_estimates_for_project(project):
+    cached = getattr(project, '_prefetched_estimates_active', None)
+    if cached is not None:
+        return cached
+    return list(
+        project.estimates.filter(is_active=True).order_by('-date', '-pk')[:8]
+    )
+
+
+def estimate_project_choice_label(project) -> str:
+    """Project picker on quotation form: code + linked quotation number(s)."""
+    code = (project.project_code or '').strip()
+    estimates = _active_estimates_for_project(project)
+    if estimates:
+        quotes = ', '.join(est.display_estimate_number for est in estimates)
+        return f'{code} — {quotes}' if code else quotes
+    name = (project.name or '').strip()
+    if code and name:
+        return f'{code} — {name}'
+    return code or name or str(project.pk)

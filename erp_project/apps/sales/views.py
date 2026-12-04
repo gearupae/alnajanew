@@ -3121,11 +3121,11 @@ def invoice_pdf(request, pk):
     
     vat_summary = invoice.build_vat_summary()
 
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import compact_pdf_header_for_invoice, merge_pdf_branding_with_compact_header
 
     output_format = request.GET.get('format', 'html')
     for_weasy = output_format == 'pdf'
-    context = merge_pdf_branding(
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'invoice': invoice,
@@ -3133,6 +3133,7 @@ def invoice_pdf(request, pk):
             'vat_summary': vat_summary,
             'is_pdf': True,
         },
+        compact_pdf_header_for_invoice(invoice),
         for_weasyprint=for_weasy,
     )
     
@@ -3397,7 +3398,7 @@ def invoice_payment_receipt_pdf(request, invoice_pk, payment_pk):
         messages.error(request, 'Permission denied.')
         return redirect('sales:invoice_detail', pk=invoice_pk)
 
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import compact_pdf_header_for_payment_receipt, merge_pdf_branding_with_compact_header
 
     def number_to_words(n):
         ones = [
@@ -3448,7 +3449,7 @@ def invoice_payment_receipt_pdf(request, invoice_pk, payment_pk):
             break
 
     output_format = request.GET.get('format', 'html')
-    context = merge_pdf_branding(
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'invoice': invoice,
@@ -3457,6 +3458,7 @@ def invoice_payment_receipt_pdf(request, invoice_pk, payment_pk):
             'balance_after': balance_after,
             'is_pdf': True,
         },
+        compact_pdf_header_for_payment_receipt(invoice, payment),
         for_weasyprint=output_format == 'pdf',
     )
 

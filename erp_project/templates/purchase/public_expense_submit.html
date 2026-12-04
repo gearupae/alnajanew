@@ -1,20 +1,56 @@
 {% extends 'minimal_public.html' %}
 {% block title %}Submit expense bills{% endblock %}
+{% block extra_css %}
+<style>
+.emp-lookup-wrap { position: relative; }
+.emp-suggest-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 1080;
+    max-height: 14rem;
+    overflow-y: auto;
+    margin: 0.15rem 0 0;
+    padding: 0;
+    list-style: none;
+    background: #fff;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.375rem;
+    box-shadow: 0 0.35rem 1rem rgba(0, 0, 0, .12);
+}
+.emp-suggest-menu li button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.95rem;
+}
+.emp-suggest-menu li button:hover,
+.emp-suggest-menu li button:focus {
+    background: rgba(13, 110, 253, 0.08);
+}
+</style>
+{% endblock %}
 {% block content %}
 <div class="card shadow-sm border-0">
     <div class="card-body p-4">
         <h1 class="h4 fw-bold mb-2">Submit expense bills</h1>
         <p class="text-muted small mb-4">
-            Enter your employee code and attach bill receipts (PDF or photos).
+            Search by <strong>employee code</strong> or <strong>name</strong>, then attach bill receipts (PDF or photos).
             Each file becomes one expense line. Finance will review amounts and approve before payment.
             {% if preselect_project_id %} Optionally link this submission to a project.{% endif %}
         </p>
         <form method="post" enctype="multipart/form-data" id="publicExpenseForm">
             {% csrf_token %}
-            <div class="mb-3">
-                <label class="form-label" for="employee_code">Employee code</label>
+            <div class="mb-3 emp-lookup-wrap">
+                <label class="form-label" for="employee_code">Employee code or name</label>
                 <input type="text" class="form-control form-control-lg" name="employee_code" id="employee_code"
-                       placeholder="e.g. EMP-SALES-002" autocomplete="username" required>
+                       placeholder="Type code or name…" autocomplete="off" required
+                       aria-autocomplete="list" aria-expanded="false" aria-controls="expense-emp-suggest-menu">
+                <ul id="expense-emp-suggest-menu" class="emp-suggest-menu d-none" role="listbox" aria-label="Employee suggestions"></ul>
+                <div class="form-text">Type at least 2 characters, then pick your name from the list.</div>
             </div>
             <div class="mb-3" id="project-wrap">
                 <label class="form-label mb-1" for="project_id">
@@ -24,7 +60,7 @@
                     <option value="">— No project —</option>
                 </select>
                 <p class="form-text small mb-0" id="project-help">
-                    Enter your full employee code — your assigned projects load automatically.
+                    Select your employee above — assigned projects load automatically.
                 </p>
             </div>
             <div class="mb-4">
@@ -45,19 +81,89 @@
 <script>
 (function () {
     var projectsUrl = "{% url 'purchase:public_expense_projects' %}";
+    var employeeSearchUrl = "{% url 'hr:attendance_public_employee_search' %}";
     var codeInput = document.getElementById('employee_code');
     var projectSelect = document.getElementById('project_id');
     var projectHelp = document.getElementById('project-help');
+    var suggestMenu = document.getElementById('expense-emp-suggest-menu');
+    var expenseForm = document.getElementById('publicExpenseForm');
     var preselectProject = "{{ preselect_project_id|default:'' }}";
     var loadTimer = null;
+    var suggestTimer = null;
     var loadSeq = 0;
 
-    function normalizeCode(value) {
-        return (value || '').trim().toUpperCase();
+    function resolvedCode() {
+        if (codeInput.dataset.resolvedCode) {
+            return String(codeInput.dataset.resolvedCode).trim();
+        }
+        var raw = (codeInput.value || '').trim();
+        var sep = raw.indexOf(' — ');
+        if (sep > 0) {
+            return raw.substring(0, sep).trim();
+        }
+        return raw;
+    }
+
+    function setResolvedCode(code) {
+        if (code) {
+            codeInput.dataset.resolvedCode = code;
+        } else {
+            delete codeInput.dataset.resolvedCode;
+        }
+    }
+
+    function hideSuggestions() {
+        if (!suggestMenu) return;
+        suggestMenu.classList.add('d-none');
+        suggestMenu.innerHTML = '';
+        codeInput.setAttribute('aria-expanded', 'false');
+    }
+
+    function showSuggestions(items) {
+        if (!suggestMenu) return;
+        suggestMenu.innerHTML = '';
+        if (!items || !items.length) {
+            hideSuggestions();
+            return;
+        }
+        items.forEach(function (row) {
+            var li = document.createElement('li');
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = row.text;
+            btn.addEventListener('click', function () {
+                codeInput.value = row.text;
+                setResolvedCode(row.code);
+                hideSuggestions();
+                loadProjects();
+            });
+            li.appendChild(btn);
+            suggestMenu.appendChild(li);
+        });
+        suggestMenu.classList.remove('d-none');
+        codeInput.setAttribute('aria-expanded', 'true');
+    }
+
+    function scheduleSuggest() {
+        clearTimeout(suggestTimer);
+        var raw = (codeInput.value || '').trim();
+        if (raw.length < 2) {
+            hideSuggestions();
+            return;
+        }
+        suggestTimer = setTimeout(function () {
+            fetch(
+                employeeSearchUrl + '?q=' + encodeURIComponent(raw) + '&require_user=1',
+                { credentials: 'same-origin', headers: { Accept: 'application/json' } }
+            )
+                .then(function (r) { return r.json(); })
+                .then(function (data) { showSuggestions(data.results || []); })
+                .catch(function () { hideSuggestions(); });
+        }, 300);
     }
 
     function isLookupReady(code) {
-        return code.length >= 3;
+        return code.length >= 2;
     }
 
     function setProjectOptions(projects, selectedId) {
@@ -75,11 +181,11 @@
     }
 
     function loadProjects() {
-        var code = normalizeCode(codeInput.value);
+        var code = resolvedCode();
         if (!isLookupReady(code)) {
             projectSelect.innerHTML = '<option value="">— No project —</option>';
             projectSelect.disabled = true;
-            projectHelp.textContent = 'Enter your employee code to load assigned projects.';
+            projectHelp.textContent = 'Search and select your employee to load projects.';
             return;
         }
         var seq = ++loadSeq;
@@ -113,12 +219,32 @@
     }
 
     codeInput.addEventListener('input', function () {
+        setResolvedCode('');
+        scheduleSuggest();
         clearTimeout(loadTimer);
-        loadTimer = setTimeout(loadProjects, 400);
+        loadTimer = setTimeout(loadProjects, 450);
     });
-    codeInput.addEventListener('blur', loadProjects);
+    codeInput.addEventListener('blur', function () {
+        setTimeout(hideSuggestions, 200);
+        loadProjects();
+    });
 
-    if (normalizeCode(codeInput.value)) {
+    if (expenseForm) {
+        expenseForm.addEventListener('submit', function () {
+            var code = resolvedCode();
+            if (code) {
+                codeInput.value = code;
+            }
+        });
+    }
+
+    document.addEventListener('click', function (e) {
+        if (!suggestMenu || suggestMenu.classList.contains('d-none')) return;
+        if (e.target === codeInput || suggestMenu.contains(e.target)) return;
+        hideSuggestions();
+    });
+
+    if (resolvedCode()) {
         loadProjects();
     }
 })();

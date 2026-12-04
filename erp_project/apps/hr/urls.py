@@ -52,6 +52,7 @@ urlpatterns = [
     path('payroll/create/', views.PayrollCreateView.as_view(), name='payroll_create'),
     path('payroll/bulk-process/', vx.payroll_bulk_process_month, name='payroll_bulk_process'),
     path('payroll/bulk-pay/', vx.payroll_bulk_pay_month, name='payroll_bulk_pay'),
+    path('payroll/bulk-pay-preview/', vx.payroll_bulk_pay_preview, name='payroll_bulk_pay_preview'),
     path('payroll/generate-drafts/', vx.payroll_generate_drafts, name='payroll_generate_drafts'),
     path('payroll/api/template/<int:pk>/', vx.payroll_template_json, name='payroll_template_json'),
     path('payroll/templates/', vx.PayrollTemplateListView.as_view(), name='payroll_template_list'),

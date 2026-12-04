@@ -3,7 +3,7 @@ Shared Purchase Order PDF context + WeasyPrint rendering (used by po_pdf view an
 """
 from django.template.loader import get_template
 
-from apps.core.pdf_branding import merge_pdf_branding
+from apps.core.pdf_branding import compact_pdf_header_for_purchase_order, merge_pdf_branding_with_compact_header
 
 
 def _number_to_words(n):
@@ -49,7 +49,7 @@ def build_po_pdf_context(request, po, *, for_weasyprint=False):
         vat_summary[rate]['taxable'] += float(item.total)
         vat_summary[rate]['vat'] += float(item.vat_amount)
 
-    return merge_pdf_branding(
+    return merge_pdf_branding_with_compact_header(
         request,
         {
             'po': po,
@@ -57,6 +57,7 @@ def build_po_pdf_context(request, po, *, for_weasyprint=False):
             'vat_summary': vat_summary,
             'is_pdf': True,
         },
+        compact_pdf_header_for_purchase_order(po),
         for_weasyprint=for_weasyprint,
     )
 

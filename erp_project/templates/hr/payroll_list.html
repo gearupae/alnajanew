@@ -1,19 +1,19 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-header d-flex justify-content-between align-items-start flex-wrap gap-3">
-    <div class="flex-grow-1">
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-3">
+    <div>
         <h4 class="mb-1 fw-bold">{{ title }}</h4>
-        <p class="text-muted small mb-2">Manage payroll records</p>
-        <form method="get" class="list-filters-toolbar d-flex flex-wrap align-items-center gap-2" id="payroll-company-filter">
-            <select name="company" id="payroll-filter-company" class="form-select form-select-sm" style="max-width: 16rem;" onchange="this.form.submit()" aria-label="Filter by company" title="Company">
-                <option value="">All companies</option>
-                {% for c in filter_companies %}<option value="{{ c.pk }}" {% if filter_company == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-            </select>
-            {% if filter_company %}<a href="{% url 'hr:payroll_list' %}" class="small text-decoration-none">Reset</a>{% endif %}
-        </form>
+        <p class="text-muted mb-0 small">Manage payroll records</p>
     </div>
-    <div class="d-flex gap-2 flex-wrap">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
         {% if can_edit %}<a href="{% url 'hr:payroll_settings' %}" class="btn btn-outline-primary btn-sm">Settings</a>{% endif %}
+        <form method="get" action="{% url 'hr:payroll_list' %}" class="d-flex align-items-center gap-1" id="payroll-list-search-form">
+            {% if sort_field %}<input type="hidden" name="sort" value="{{ sort_field }}">{% endif %}
+            {% if sort_order %}<input type="hidden" name="order" value="{{ sort_order }}">{% endif %}
+            <input type="search" name="search" id="payroll-search" class="form-control form-control-sm" style="width: 11rem;" placeholder="Employee…" value="{{ filter_search }}" aria-label="Search employee" autocomplete="off"/>
+            <button type="submit" class="btn btn-primary btn-sm btn-filter-icon" title="Search" aria-label="Search"><i class="fas fa-search" aria-hidden="true"></i></button>
+            {% if filter_search %}<a href="{% url 'hr:payroll_list' %}{% if sort_field %}?sort={{ sort_field }}&order={{ sort_order }}{% endif %}" class="btn btn-light btn-sm btn-filter-icon" title="Clear search" aria-label="Clear search"><i class="fas fa-times" aria-hidden="true"></i></a>{% endif %}
+        </form>
         <a href="{% url 'hr:payroll_template_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-layer-group me-1"></i>Salary templates</a>
         <a href="{% url 'hr:payroll_deduction_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-minus-circle me-1"></i>Deductions</a>
         <a href="{% url 'hr:payroll_advance_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-hand-holding-usd me-1"></i>Advances</a>
@@ -51,17 +51,196 @@
     </div>
 </div>
 
+{% if can_edit or has_uae_company or has_ksa_company %}
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-3">
+        {% if can_edit %}
+        <div class="list-filters-toolbar d-flex flex-wrap align-items-end gap-2 gap-md-3{% if has_uae_company or has_ksa_company %} mb-3 pb-3 border-bottom{% endif %}">
+            <div>
+                <label class="form-label small fw-semibold text-secondary mb-1" for="payroll-bulk-month">Month</label>
+                <input type="month" id="payroll-bulk-month" class="form-control form-control-sm rounded-3" required aria-label="Month"/>
+            </div>
+            <form method="post" action="{% url 'hr:payroll_generate_drafts' %}" id="payroll-bulk-gen-form" class="d-none">
+                {% csrf_token %}
+                <input type="hidden" name="month" class="js-payroll-bulk-month" value=""/>
+            </form>
+            <form method="post" action="{% url 'hr:payroll_bulk_process' %}" id="payroll-bulk-process-form" class="d-none">
+                {% csrf_token %}
+                <input type="hidden" name="month" class="js-payroll-bulk-month" value=""/>
+                <div id="payroll-bulk-process-ids"></div>
+            </form>
+            <div class="d-flex flex-wrap gap-2 ms-md-auto align-items-end">
+                <button type="submit" form="payroll-bulk-gen-form" class="btn btn-outline-primary btn-sm rounded-3 px-3" onclick="return payrollBulkConfirm('generate');">
+                    <i class="fas fa-file-alt me-1"></i>Generate drafts
+                </button>
+                <button type="submit" form="payroll-bulk-process-form" class="btn btn-warning btn-sm rounded-3 px-3" onclick="return payrollBulkByMonth('process');">
+                    <i class="fas fa-play me-1"></i>Process drafts
+                </button>
+                <button type="button" class="btn btn-outline-warning btn-sm rounded-3 px-3" onclick="payrollProcessSelected();">
+                    <i class="fas fa-tasks me-1"></i>Process selected
+                </button>
+                <button type="button" class="btn btn-success btn-sm rounded-3 px-3" onclick="payrollOpenPayModal('month');">
+                    <i class="fas fa-check me-1"></i>Pay all
+                </button>
+                <button type="button" class="btn btn-outline-success btn-sm rounded-3 px-3" onclick="payrollOpenPayModal('selected');">
+                    <i class="fas fa-money-bill-wave me-1"></i>Pay selected
+                </button>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if has_uae_company %}
+        <form method="get" action="{% url 'hr:payroll_list' %}" class="list-filters-toolbar d-flex flex-wrap align-items-end gap-2 gap-md-3{% if has_ksa_company %} mb-3 pb-3 border-bottom{% endif %}">
+            <input type="hidden" name="wps_preview" value="1"/>
+            {% if filter_company %}<input type="hidden" name="company" value="{{ filter_company }}"/>{% endif %}
+            {% if filter_search %}<input type="hidden" name="search" value="{{ filter_search }}"/>{% endif %}
+            {% if sort_field %}<input type="hidden" name="sort" value="{{ sort_field }}"/>{% endif %}
+            {% if sort_order %}<input type="hidden" name="order" value="{{ sort_order }}"/>{% endif %}
+            <div class="flex-grow-1" style="min-width: 12rem;">
+                <label class="form-label small fw-semibold text-secondary mb-1">WPS company</label>
+                <select name="wps_company" class="form-select form-select-sm rounded-3" required>{% for c in wps_export_companies %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select>
+            </div>
+            <div>
+                <label class="form-label small fw-semibold text-secondary mb-1">WPS period</label>
+                <div class="d-flex gap-1">
+                    <select name="wps_month" class="form-select form-select-sm rounded-3" style="width: 4.75rem;">{% for m in export_months %}<option value="{{ m }}" {% if m == wps_export_preview_month %}selected{% elif not wps_export_preview_month and m == default_export_month %}selected{% endif %}>{{ m|stringformat:"02d" }}</option>{% endfor %}</select>
+                    <select name="wps_year" class="form-select form-select-sm rounded-3" style="width: 5.25rem;">{% for y in export_years %}<option value="{{ y }}" {% if y == wps_export_preview_year %}selected{% elif not wps_export_preview_year and y == default_export_year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-primary btn-sm rounded-3 px-3"><i class="fas fa-eye me-1"></i>Preview</button>
+                <a href="{% url 'hr:wps_export' %}" class="btn btn-outline-secondary btn-sm rounded-3 px-3">Export page</a>
+            </div>
+        </form>
+        {% if wps_export_preview %}
+        <div class="mb-0">
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <span class="badge rounded-pill bg-light text-dark border fw-normal">{{ wps_export_preview.employee_count }} employees</span>
+                <span class="badge rounded-pill bg-light text-dark border fw-normal">AED {{ wps_export_preview.total_aed|floatformat:2 }}</span>
+                <span class="badge rounded-pill {% if wps_export_preview.missing_iban|length %}text-bg-warning{% else %}bg-light text-dark border{% endif %} fw-normal">{{ wps_export_preview.missing_iban|length }} missing IBAN</span>
+            </div>
+            {% if wps_export_preview.warnings %}<div class="alert alert-warning py-2 small mb-2 rounded-3 border-0">{% for w in wps_export_preview.warnings %}<div>{{ w }}</div>{% endfor %}</div>{% endif %}
+            <div class="table-responsive rounded-3 border shadow-sm" style="max-height: 14rem;">
+                <table class="table table-sm table-striped mb-0 small align-middle">
+                    <thead class="table-light sticky-top"><tr><th class="ps-3">Employee</th><th>IBAN</th><th>Days</th><th class="text-end">Net</th><th class="pe-3"></th></tr></thead>
+                    <tbody>
+                        {% for row in wps_export_preview.preview_rows %}<tr><td class="ps-3">{{ row.employee }}</td><td class="font-monospace small">{{ row.iban }}</td><td>{{ row.working_days }}</td><td class="text-end">{{ row.net_aed|floatformat:2 }}</td><td class="pe-3">{{ row.status }}</td></tr>{% empty %}<tr><td colspan="5" class="text-muted text-center py-4">No rows</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <a class="btn btn-primary btn-sm rounded-3 px-3" href="{% url 'hr:wps_export' %}?company={{ wps_export_preview_company.pk }}&month={{ wps_export_preview_month }}&year={{ wps_export_preview_year }}&download=1"><i class="fas fa-download me-1"></i>Download .SIF</a>
+                <a class="btn btn-success btn-sm rounded-3 px-3" href="{% url 'hr:wps_export' %}?company={{ wps_export_preview_company.pk }}&month={{ wps_export_preview_month }}&year={{ wps_export_preview_year }}&download=1&format=xlsx"><i class="fas fa-file-excel me-1"></i>Excel</a>
+            </div>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        {% if has_ksa_company %}
+        <form method="get" action="{% url 'hr:payroll_list' %}" class="list-filters-toolbar d-flex flex-wrap align-items-end gap-2 gap-md-3">
+            <input type="hidden" name="gosi_preview" value="1"/>
+            {% if filter_company %}<input type="hidden" name="company" value="{{ filter_company }}"/>{% endif %}
+            {% if filter_search %}<input type="hidden" name="search" value="{{ filter_search }}"/>{% endif %}
+            {% if sort_field %}<input type="hidden" name="sort" value="{{ sort_field }}"/>{% endif %}
+            {% if sort_order %}<input type="hidden" name="order" value="{{ sort_order }}"/>{% endif %}
+            <div class="flex-grow-1" style="min-width: 12rem;">
+                <label class="form-label small fw-semibold text-secondary mb-1">GOSI company</label>
+                <select name="gosi_company" class="form-select form-select-sm rounded-3" required>{% for c in gosi_export_companies %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select>
+            </div>
+            <div>
+                <label class="form-label small fw-semibold text-secondary mb-1">GOSI period</label>
+                <div class="d-flex gap-1">
+                    <select name="gosi_month" class="form-select form-select-sm rounded-3" style="width: 4.75rem;">{% for m in export_months %}<option value="{{ m }}" {% if m == gosi_export_preview_month %}selected{% elif not gosi_export_preview_month and m == default_export_month %}selected{% endif %}>{{ m|stringformat:"02d" }}</option>{% endfor %}</select>
+                    <select name="gosi_year" class="form-select form-select-sm rounded-3" style="width: 5.25rem;">{% for y in export_years %}<option value="{{ y }}" {% if y == gosi_export_preview_year %}selected{% elif not gosi_export_preview_year and y == default_export_year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-success btn-sm rounded-3 px-3"><i class="fas fa-eye me-1"></i>Preview</button>
+                <a href="{% url 'hr:gosi_export' %}" class="btn btn-outline-secondary btn-sm rounded-3 px-3">Export page</a>
+            </div>
+        </form>
+        {% if gosi_export_preview %}
+        <div class="mt-3">
+            {% if gosi_export_preview.employee_count == 0 %}
+            <div class="alert alert-warning py-3 small mb-0 rounded-3 border-0">
+                No processed/paid KSA payroll with GOSI applicable for this month/company.
+            </div>
+            {% else %}
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <span class="badge rounded-pill bg-light text-dark border fw-normal">{{ gosi_export_preview.employee_count }} on report</span>
+                <span class="badge rounded-pill bg-light text-dark border fw-normal">SAR {{ gosi_export_preview.grand_total|floatformat:2 }}</span>
+            </div>
+            {% if gosi_export_preview.warnings %}<div class="alert alert-warning py-2 small mb-2 rounded-3 border-0">{% for w in gosi_export_preview.warnings %}<div>{{ w }}</div>{% endfor %}</div>{% endif %}
+            <a class="btn btn-success btn-sm rounded-3 px-3" href="{% url 'hr:gosi_export' %}?company={{ gosi_export_preview_company.pk }}&month={{ gosi_export_preview_month }}&year={{ gosi_export_preview_year }}&download=1"><i class="fas fa-download me-1"></i>Download Excel</a>
+            {% endif %}
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
 <!-- Main table -->
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-hover mb-0 align-middle">
-                <thead class="table-light"><tr><th>Employee</th><th>Company</th><th>Month</th><th class="text-end">Basic</th><th class="text-end">Allowances</th><th class="text-end">Deductions</th><th class="text-end">Net</th><th>Status</th><th class="text-center" width="120">Actions</th></tr></thead>
+                <thead class="table-light">
+                    <tr>
+                        {% if can_edit %}
+                        <th class="text-center" width="44">
+                            <input type="checkbox" class="form-check-input m-0" id="payroll-select-all" title="Select all on this page" aria-label="Select all"/>
+                        </th>
+                        {% endif %}
+                        <th>
+                            <a href="{% url 'hr:payroll_list' %}?{{ sort_links.employee }}" class="erp-sort-link" title="Sort by employee">
+                                Employee{% include 'crm/includes/erp_sort_icon.html' with column='employee' %}
+                            </a>
+                        </th>
+                        <th>
+                            <a href="{% url 'hr:payroll_list' %}?{{ sort_links.month }}" class="erp-sort-link" title="Sort by month">
+                                Month{% include 'crm/includes/erp_sort_icon.html' with column='month' %}
+                            </a>
+                        </th>
+                        <th class="text-end">
+                            <a href="{% url 'hr:payroll_list' %}?{{ sort_links.basic }}" class="erp-sort-link" title="Sort by basic salary">
+                                Basic{% include 'crm/includes/erp_sort_icon.html' with column='basic' %}
+                            </a>
+                        </th>
+                        <th class="text-end">
+                            <a href="{% url 'hr:payroll_list' %}?{{ sort_links.allowances }}" class="erp-sort-link" title="Sort by allowances">
+                                Allowances{% include 'crm/includes/erp_sort_icon.html' with column='allowances' %}
+                            </a>
+                        </th>
+                        <th class="text-end">
+                            <a href="{% url 'hr:payroll_list' %}?{{ sort_links.deductions }}" class="erp-sort-link" title="Sort by deductions">
+                                Deductions{% include 'crm/includes/erp_sort_icon.html' with column='deductions' %}
+                            </a>
+                        </th>
+                        <th class="text-end">
+                            <a href="{% url 'hr:payroll_list' %}?{{ sort_links.net }}" class="erp-sort-link" title="Sort by net salary">
+                                Net{% include 'crm/includes/erp_sort_icon.html' with column='net' %}
+                            </a>
+                        </th>
+                        <th>
+                            <a href="{% url 'hr:payroll_list' %}?{{ sort_links.status }}" class="erp-sort-link" title="Sort by status">
+                                Status{% include 'crm/includes/erp_sort_icon.html' with column='status' %}
+                            </a>
+                        </th>
+                        <th class="text-center" width="120">Actions</th>
+                    </tr>
+                </thead>
                 <tbody>
                     {% for payroll in payrolls %}
                     <tr data-href="{% url 'hr:payroll_detail' payroll.pk %}">
+                        {% if can_edit %}
+                        <td class="text-center" onclick="event.stopPropagation();">
+                            {% if payroll.status == 'draft' or payroll.status == 'processed' %}
+                            <input type="checkbox" class="form-check-input m-0 payroll-row-select" value="{{ payroll.pk }}" data-status="{{ payroll.status }}" data-net="{{ payroll.net_salary }}" aria-label="Select {{ payroll.employee.full_name }}"/>
+                            {% endif %}
+                        </td>
+                        {% endif %}
                         <td>{{ payroll.employee.full_name }}</td>
-                        <td>{{ payroll.company|default:payroll.employee.company|default:"—" }}</td>
                         <td>{{ payroll.month|date:"F Y" }}</td>
                         <td class="text-end">{{ payroll.basic_salary|floatformat:2 }}</td>
                         <td class="text-end">{{ payroll.allowances|floatformat:2 }}</td>
@@ -80,268 +259,188 @@
                             {% endif %}
                         </td>
                     </tr>
-                    {% empty %}<tr><td colspan="9" class="text-center py-5 text-muted"><i class="fas fa-money-check fa-2x mb-2 d-block opacity-50"></i>No payroll records</td></tr>{% endfor %}
+                    {% empty %}<tr><td colspan="{% if can_edit %}9{% else %}8{% endif %}" class="text-center py-5 text-muted"><i class="fas fa-money-check fa-2x mb-2 d-block opacity-50"></i>No payroll records</td></tr>{% endfor %}
                 </tbody>
             </table>
         </div>
     </div>
 </div>
 
-{% if can_edit or has_uae_company or has_ksa_company %}
-<div class="card border-0 shadow-sm mb-4 rounded-3 overflow-hidden">
-    <div class="card-header border-0 py-3 px-3 px-md-4" style="background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(13, 110, 253, 0.04) 100%);">
-        <div class="d-flex align-items-center gap-3">
-            <div class="rounded-3 bg-white shadow-sm border border-primary border-opacity-25 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 3rem; height: 3rem;">
-                <i class="fas fa-toolbox text-primary"></i>
-            </div>
-            <div class="min-w-0">
-                <h5 class="mb-0 fw-bold text-body">Tools</h5>
-                <p class="mb-0 text-muted small">Bulk actions, bank payments, WPS &amp; GOSI exports</p>
-            </div>
-        </div>
-    </div>
-    <div class="card-body p-3 p-md-4">
-        {% if can_edit %}
-        <div class="rounded-3 border bg-body-secondary bg-opacity-10 p-3 p-md-4 mb-4">
-            <div class="d-flex align-items-start gap-2 gap-md-3 mb-3">
-                <span class="rounded-2 bg-warning bg-opacity-15 text-warning d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 2.25rem; height: 2.25rem;">
-                    <i class="fas fa-cogs"></i>
-                </span>
-                <div class="min-w-0">
-                    <h6 class="fw-bold mb-1">Process draft payrolls</h6>
-                    <p class="text-muted small mb-0">Post all <strong>draft</strong> runs for a month to accounting (bulk process).</p>
-                </div>
-            </div>
-            <div class="row g-3 align-items-end">
-                <div class="col-12 col-lg">
-                    <form method="post" action="{% url 'hr:payroll_bulk_process' %}" class="row g-2 g-md-3 align-items-end">
-                        {% csrf_token %}
-                        <div class="col-12 col-sm-6 col-md-auto">
-                            <label class="form-label small fw-semibold text-secondary mb-1" for="bulk-process-month">Month</label>
-                            <input type="month" name="month" id="bulk-process-month" class="form-control form-control-sm rounded-3" required aria-label="Month"/>
-                        </div>
-                        <div class="col-12 col-sm-6 col-md">
-                            <label class="form-label small fw-semibold text-secondary mb-1" for="bulk-process-company">Company scope</label>
-                            <select name="company" id="bulk-process-company" class="form-select form-select-sm rounded-3" aria-label="Company">
-                                <option value="">All companies</option>
-                                {% for c in filter_companies %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
-                            </select>
-                        </div>
-                        <div class="col-12 col-md-auto d-grid d-md-block">
-                            <label class="form-label small d-none d-md-block mb-1">&nbsp;</label>
-                            <button type="submit" class="btn btn-warning btn-sm rounded-3 px-3 fw-semibold" onclick="return confirm('Process all draft payrolls for this month?');" title="Post to accounting">
-                                <i class="fas fa-play me-1"></i>Run bulk process
-                            </button>
-                        </div>
-                    </form>
-                </div>
-                <div class="col-12 col-lg-auto">
-                    <div class="d-flex flex-column align-items-stretch align-items-lg-end gap-1">
-                        <span class="small text-muted d-none d-lg-block">&nbsp;</span>
-                        <button type="button" class="btn btn-sm btn-outline-success rounded-3 px-3" data-bs-toggle="modal" data-bs-target="#genDraftModal">
-                            <i class="fas fa-file-alt me-1"></i>Generate drafts
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="rounded-3 border border-success border-opacity-25 p-3 p-md-4 mb-4" style="background: linear-gradient(180deg, rgba(25, 135, 84, 0.06) 0%, transparent 100%);">
-            <div class="d-flex align-items-start gap-2 gap-md-3 mb-3">
-                <span class="rounded-2 bg-success bg-opacity-15 text-success d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 2.25rem; height: 2.25rem;">
-                    <i class="fas fa-university"></i>
-                </span>
-                <div class="min-w-0">
-                    <h6 class="fw-bold mb-1">Pay all processed</h6>
-                    <p class="text-muted small mb-0">Mark <strong>processed</strong> payrolls as paid from the selected bank (same as the row <i class="fas fa-money-bill-wave text-success"></i> action).</p>
-                </div>
-            </div>
-            <form method="post" action="{% url 'hr:payroll_bulk_pay' %}">
+{% if can_edit %}
+<div class="modal fade" id="payrollPayModal" tabindex="-1" aria-labelledby="payrollPayModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" action="{% url 'hr:payroll_bulk_pay' %}" id="payroll-pay-modal-form">
                 {% csrf_token %}
-                <div class="row g-2 g-md-3 align-items-end">
-                    <div class="col-6 col-md-6 col-lg-2">
-                        <label class="form-label small fw-semibold text-secondary mb-1" for="bulk-pay-month">Month</label>
-                        <input type="month" name="month" id="bulk-pay-month" class="form-control form-control-sm rounded-3" required/>
-                    </div>
-                    <div class="col-6 col-md-6 col-lg-2">
-                        <label class="form-label small fw-semibold text-secondary mb-1" for="bulk-pay-company">Company</label>
-                        <select name="company" id="bulk-pay-company" class="form-select form-select-sm rounded-3">
-                            <option value="">All</option>
-                            {% for c in filter_companies %}<option value="{{ c.pk }}" {% if filter_company == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-12 col-md-8 col-lg-3">
-                        <label class="form-label small fw-semibold text-secondary mb-1" for="bulk-pay-bank">Bank account</label>
-                        <select name="bank_account" id="bulk-pay-bank" class="form-select form-select-sm rounded-3" required>
+                <input type="hidden" name="month" id="payroll-pay-modal-month" value=""/>
+                <div id="payroll-pay-modal-ids"></div>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="payrollPayModalLabel">Pay payroll</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2"><span id="payroll-pay-modal-count" class="fw-semibold">0</span> payroll(s) · Total net <span id="payroll-pay-modal-total" class="fw-bold">AED 0.00</span></p>
+                    <div class="mb-3">
+                        <label class="form-label" for="payroll-pay-modal-bank">Bank account</label>
+                        <select name="bank_account" id="payroll-pay-modal-bank" class="form-select" required>
                             {% for b in payroll_bank_accounts %}<option value="{{ b.pk }}">{{ b.name }} — {{ b.bank_name }}</option>{% empty %}<option value="">— Add in Finance —</option>{% endfor %}
                         </select>
                     </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <label class="form-label small fw-semibold text-secondary mb-1" for="bulk-pay-date">Paid on</label>
-                        <input type="date" name="payment_date" id="bulk-pay-date" class="form-control form-control-sm rounded-3" value="{% now 'Y-m-d' %}"/>
-                    </div>
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <label class="form-label small fw-semibold text-secondary mb-1" for="bulk-pay-ref">Reference</label>
-                        <input type="text" name="reference" id="bulk-pay-ref" class="form-control form-control-sm rounded-3" placeholder="Optional"/>
-                    </div>
-                    <div class="col-12 col-lg-auto d-grid d-lg-block">
-                        <label class="form-label small d-none d-lg-block mb-1">&nbsp;</label>
-                        <button type="submit" class="btn btn-success btn-sm rounded-3 px-4 fw-semibold" onclick="return confirm('Pay all processed payrolls for this month and scope?');">
-                            <i class="fas fa-check me-1"></i>Pay all
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-        {% endif %}
-
-        {% if has_uae_company %}
-        <div class="rounded-3 border border-primary border-opacity-25 p-3 p-md-4 mb-4" style="background: linear-gradient(180deg, rgba(13, 110, 253, 0.05) 0%, transparent 100%);">
-            <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
-                <div class="d-flex align-items-start gap-2 gap-md-3 min-w-0">
-                    <span class="rounded-2 bg-primary bg-opacity-10 text-primary d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 2.25rem; height: 2.25rem;">
-                        <i class="fas fa-file-export"></i>
-                    </span>
-                    <div class="min-w-0">
-                        <h6 class="fw-bold mb-1">WPS SIF <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary fw-normal ms-1">UAE</span></h6>
-                        <p class="text-muted small mb-0">Salary file for <strong>paid</strong> payroll runs — preview, then download .SIF or Excel.</p>
-                    </div>
-                </div>
-            </div>
-            <form method="get" action="{% url 'hr:payroll_list' %}" class="d-flex flex-wrap align-items-end gap-2 gap-md-3">
-                <input type="hidden" name="wps_preview" value="1"/>
-                {% if filter_company %}<input type="hidden" name="company" value="{{ filter_company }}"/>{% endif %}
-                <div class="flex-grow-1" style="min-width: 12rem;">
-                    <label class="form-label small fw-semibold text-secondary mb-1">Company</label>
-                    <select name="wps_company" class="form-select form-select-sm rounded-3" required>{% for c in wps_export_companies %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select>
-                </div>
-                <div>
-                    <label class="form-label small fw-semibold text-secondary mb-1">Period</label>
-                    <div class="d-flex gap-1">
-                        <select name="wps_month" class="form-select form-select-sm rounded-3" style="width: 4.75rem;">{% for m in export_months %}<option value="{{ m }}" {% if m == wps_export_preview_month %}selected{% elif not wps_export_preview_month and m == default_export_month %}selected{% endif %}>{{ m|stringformat:"02d" }}</option>{% endfor %}</select>
-                        <select name="wps_year" class="form-select form-select-sm rounded-3" style="width: 5.25rem;">{% for y in export_years %}<option value="{{ y }}" {% if y == wps_export_preview_year %}selected{% elif not wps_export_preview_year and y == default_export_year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
-                    </div>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm rounded-3 px-3"><i class="fas fa-eye me-1"></i>Preview</button>
-                    <a href="{% url 'hr:wps_export' %}" class="btn btn-outline-secondary btn-sm rounded-3 px-3">Full export page</a>
-                </div>
-            </form>
-            {% if wps_export_preview %}
-            <div class="mt-3 pt-3 border-top border-primary border-opacity-10">
-                <div class="d-flex flex-wrap gap-2 mb-2">
-                    <span class="badge rounded-pill bg-light text-dark border fw-normal">{{ wps_export_preview.employee_count }} employees</span>
-                    <span class="badge rounded-pill bg-light text-dark border fw-normal">AED {{ wps_export_preview.total_aed|floatformat:2 }}</span>
-                    <span class="badge rounded-pill {% if wps_export_preview.missing_iban|length %}text-bg-warning{% else %}bg-light text-dark border{% endif %} fw-normal">{{ wps_export_preview.missing_iban|length }} missing IBAN</span>
-                </div>
-                {% if wps_export_preview.warnings %}<div class="alert alert-warning py-2 small mb-2 rounded-3 border-0">{% for w in wps_export_preview.warnings %}<div>{{ w }}</div>{% endfor %}</div>{% endif %}
-                <div class="table-responsive rounded-3 border shadow-sm" style="max-height: 14rem;">
-                    <table class="table table-sm table-striped mb-0 small align-middle">
-                        <thead class="table-light sticky-top"><tr><th class="ps-3">Employee</th><th>IBAN</th><th>Days</th><th class="text-end">Net</th><th class="pe-3"></th></tr></thead>
-                        <tbody>
-                            {% for row in wps_export_preview.preview_rows %}<tr><td class="ps-3">{{ row.employee }}</td><td class="font-monospace small">{{ row.iban }}</td><td>{{ row.working_days }}</td><td class="text-end">{{ row.net_aed|floatformat:2 }}</td><td class="pe-3">{{ row.status }}</td></tr>{% empty %}<tr><td colspan="5" class="text-muted text-center py-4">No rows</td></tr>{% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <a class="btn btn-primary btn-sm rounded-3 px-3" href="{% url 'hr:wps_export' %}?company={{ wps_export_preview_company.pk }}&month={{ wps_export_preview_month }}&year={{ wps_export_preview_year }}&download=1"><i class="fas fa-download me-1"></i>Download .SIF</a>
-                    <a class="btn btn-success btn-sm rounded-3 px-3" href="{% url 'hr:wps_export' %}?company={{ wps_export_preview_company.pk }}&month={{ wps_export_preview_month }}&year={{ wps_export_preview_year }}&download=1&format=xlsx"><i class="fas fa-file-excel me-1"></i>Excel</a>
-                </div>
-            </div>
-            {% endif %}
-        </div>
-        {% endif %}
-
-        {% if has_ksa_company %}
-        <div class="rounded-3 border border-success border-opacity-25 p-3 p-md-4" style="background: linear-gradient(180deg, rgba(25, 135, 84, 0.05) 0%, transparent 100%);">
-            <div class="d-flex align-items-start gap-2 gap-md-3 mb-3">
-                <span class="rounded-2 bg-success bg-opacity-10 text-success d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 2.25rem; height: 2.25rem;">
-                    <i class="fas fa-file-excel"></i>
-                </span>
-                <div class="min-w-0">
-                    <h6 class="fw-bold mb-1">GOSI report <span class="badge rounded-pill bg-success bg-opacity-10 text-success fw-normal ms-1">KSA · Excel</span></h6>
-                    <p class="text-muted small mb-0">Contributions export for processed/paid KSA payroll — preview summary, then download.</p>
-                </div>
-            </div>
-            <form method="get" action="{% url 'hr:payroll_list' %}" class="d-flex flex-wrap align-items-end gap-2 gap-md-3">
-                <input type="hidden" name="gosi_preview" value="1"/>
-                {% if filter_company %}<input type="hidden" name="company" value="{{ filter_company }}"/>{% endif %}
-                <div class="flex-grow-1" style="min-width: 12rem;">
-                    <label class="form-label small fw-semibold text-secondary mb-1">Company</label>
-                    <select name="gosi_company" class="form-select form-select-sm rounded-3" required>{% for c in gosi_export_companies %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select>
-                </div>
-                <div>
-                    <label class="form-label small fw-semibold text-secondary mb-1">Period</label>
-                    <div class="d-flex gap-1">
-                        <select name="gosi_month" class="form-select form-select-sm rounded-3" style="width: 4.75rem;">{% for m in export_months %}<option value="{{ m }}" {% if m == gosi_export_preview_month %}selected{% elif not gosi_export_preview_month and m == default_export_month %}selected{% endif %}>{{ m|stringformat:"02d" }}</option>{% endfor %}</select>
-                        <select name="gosi_year" class="form-select form-select-sm rounded-3" style="width: 5.25rem;">{% for y in export_years %}<option value="{{ y }}" {% if y == gosi_export_preview_year %}selected{% elif not gosi_export_preview_year and y == default_export_year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select>
-                    </div>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="submit" class="btn btn-success btn-sm rounded-3 px-3"><i class="fas fa-eye me-1"></i>Preview</button>
-                    <a href="{% url 'hr:gosi_export' %}" class="btn btn-outline-secondary btn-sm rounded-3 px-3">Full export page</a>
-                </div>
-            </form>
-            {% if gosi_export_preview %}
-            <div class="mt-3 pt-3 border-top border-success border-opacity-10">
-            {% if gosi_export_preview.employee_count == 0 %}
-            <div class="alert alert-warning py-3 small mb-0 rounded-3 border-0">
-                No processed/paid KSA payroll with GOSI applicable for this month/company. Check employee <strong>location = KSA</strong>, payroll <strong>Processed/Paid</strong>, and KSA compliance.
-            </div>
-            {% else %}
-            <div class="d-flex flex-wrap gap-2 mb-2">
-                <span class="badge rounded-pill bg-light text-dark border fw-normal">{{ gosi_export_preview.employee_count }} on report</span>
-                <span class="badge rounded-pill bg-light text-dark border fw-normal">{{ gosi_export_preview.payrolls_scanned }} payroll row(s)</span>
-                <span class="badge rounded-pill bg-light text-dark border fw-normal">Saudi {{ gosi_export_preview.total_saudi }}</span>
-                <span class="badge rounded-pill bg-light text-dark border fw-normal">Non-Saudi {{ gosi_export_preview.total_non_saudi }}</span>
-                <span class="badge rounded-pill bg-success bg-opacity-10 text-success border border-success border-opacity-25 fw-normal">SAR {{ gosi_export_preview.grand_total|floatformat:2 }}</span>
-            </div>
-            {% if gosi_export_preview.warnings %}<div class="alert alert-warning py-2 small mb-2 rounded-3 border-0">{% for w in gosi_export_preview.warnings %}<div>{{ w }}</div>{% endfor %}</div>{% endif %}
-            <a class="btn btn-success btn-sm rounded-3 px-3" href="{% url 'hr:gosi_export' %}?company={{ gosi_export_preview_company.pk }}&month={{ gosi_export_preview_month }}&year={{ gosi_export_preview_year }}&download=1"><i class="fas fa-download me-1"></i>Download Excel</a>
-            {% endif %}
-            </div>
-            {% endif %}
-        </div>
-        {% endif %}
-    </div>
-</div>
-{% endif %}
-
-{% if can_edit %}
-<div class="modal fade" id="genDraftModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form method="post" action="{% url 'hr:payroll_generate_drafts' %}">
-                {% csrf_token %}
-                <div class="modal-header"><h5 class="modal-title">Generate draft payrolls</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Month</label>
-                        <input type="month" name="month" class="form-control" required/>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Company (optional)</label>
-                        <select name="company" class="form-select">
-                            <option value="">All</option>
-                            {% for c in filter_companies %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="mb-0">
-                        <label class="form-label">Employee location (optional)</label>
-                        <select name="location" class="form-select">
-                            <option value="">Any</option>
-                            <option value="UAE">UAE</option>
-                            <option value="KSA">KSA</option>
-                        </select>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label" for="payroll-pay-modal-date">Paid on</label>
+                            <input type="date" name="payment_date" id="payroll-pay-modal-date" class="form-control" value="{% now 'Y-m-d' %}"/>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" for="payroll-pay-modal-ref">Reference</label>
+                            <input type="text" name="reference" id="payroll-pay-modal-ref" class="form-control" placeholder="Optional"/>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Generate</button>
+                    <button type="submit" class="btn btn-success">Confirm payment</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+<script>
+(function () {
+    var monthEl = document.getElementById('payroll-bulk-month');
+    var previewUrl = '{% url "hr:payroll_bulk_pay_preview" %}';
+    function syncMonth() {
+        if (!monthEl) return;
+        var v = monthEl.value || '';
+        document.querySelectorAll('.js-payroll-bulk-month').forEach(function (h) { h.value = v; });
+    }
+    if (monthEl) {
+        monthEl.addEventListener('change', syncMonth);
+        syncMonth();
+    }
+    window.payrollBulkConfirm = function (action) {
+        syncMonth();
+        if (!monthEl || !monthEl.value) {
+            if (monthEl) monthEl.reportValidity();
+            return false;
+        }
+        if (action === 'generate') {
+            return confirm('Generate draft payrolls for this month?');
+        }
+        return true;
+    };
+    window.payrollBulkByMonth = function (action) {
+        syncMonth();
+        if (!monthEl || !monthEl.value) {
+            if (monthEl) monthEl.reportValidity();
+            return false;
+        }
+        var idBox = document.getElementById('payroll-bulk-process-ids');
+        if (idBox) idBox.innerHTML = '';
+        if (action === 'process') {
+            return confirm('Process all draft payrolls for this month?');
+        }
+        return true;
+    };
+    function selectedRows(status) {
+        var boxes = document.querySelectorAll('.payroll-row-select:checked');
+        var out = [];
+        boxes.forEach(function (cb) {
+            if (!status || cb.getAttribute('data-status') === status) {
+                out.push(cb);
+            }
+        });
+        return out;
+    }
+    window.payrollProcessSelected = function () {
+        var drafts = selectedRows('draft');
+        if (!drafts.length) {
+            alert('Select at least one draft payroll row.');
+            return;
+        }
+        if (!confirm('Process ' + drafts.length + ' selected draft payroll(s)?')) {
+            return;
+        }
+        var idBox = document.getElementById('payroll-bulk-process-ids');
+        var form = document.getElementById('payroll-bulk-process-form');
+        if (!idBox || !form) return;
+        idBox.innerHTML = '';
+        if (monthEl) {
+            var m = form.querySelector('input[name="month"]');
+            if (m) m.value = '';
+        }
+        drafts.forEach(function (cb) {
+            var inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'payroll_ids';
+            inp.value = cb.value;
+            idBox.appendChild(inp);
+        });
+        form.submit();
+    };
+    window.payrollOpenPayModal = function (mode) {
+        var ids = [];
+        if (mode === 'selected') {
+            var processed = selectedRows('processed');
+            if (!processed.length) {
+                alert('Select at least one processed (unpaid) payroll row.');
+                return;
+            }
+            processed.forEach(function (cb) { ids.push(cb.value); });
+        } else {
+            syncMonth();
+            if (!monthEl || !monthEl.value) {
+                if (monthEl) monthEl.reportValidity();
+                return;
+            }
+        }
+        var qs = new URLSearchParams();
+        if (mode === 'selected') {
+            ids.forEach(function (id) { qs.append('payroll_ids', id); });
+        } else {
+            qs.set('month', monthEl.value);
+        }
+        fetch(previewUrl + '?' + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.count) {
+                    alert(data.error || 'No processed payrolls ready to pay for this selection.');
+                    return;
+                }
+                document.getElementById('payroll-pay-modal-count').textContent = data.count;
+                document.getElementById('payroll-pay-modal-total').textContent = 'AED ' + data.total;
+                var idBox = document.getElementById('payroll-pay-modal-ids');
+                var monthInput = document.getElementById('payroll-pay-modal-month');
+                idBox.innerHTML = '';
+                if (mode === 'selected') {
+                    monthInput.value = '';
+                    ids.forEach(function (id) {
+                        var inp = document.createElement('input');
+                        inp.type = 'hidden';
+                        inp.name = 'payroll_ids';
+                        inp.value = id;
+                        idBox.appendChild(inp);
+                    });
+                } else {
+                    monthInput.value = monthEl.value;
+                }
+                var modalEl = document.getElementById('payrollPayModal');
+                if (modalEl && window.bootstrap) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+            })
+            .catch(function () { alert('Could not load payment summary.'); });
+    };
+    var selectAll = document.getElementById('payroll-select-all');
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            document.querySelectorAll('.payroll-row-select').forEach(function (cb) {
+                cb.checked = selectAll.checked;
+            });
+        });
+    }
+})();
+</script>
 {% endif %}
+
 {% endblock %}

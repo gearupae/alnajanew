@@ -533,6 +533,14 @@ def payroll_payslip_pdf(request, pk):
 
 
 # --- Bulk payroll process ---
+def _payroll_ids_from_post(request):
+    ids = []
+    for raw in request.POST.getlist('payroll_ids'):
+        if str(raw).isdigit():
+            ids.append(int(raw))
+    return ids
+
+
 @login_required
 def payroll_bulk_process_month(request):
     if request.method != 'POST':
@@ -541,17 +549,20 @@ def payroll_bulk_process_month(request):
         messages.error(request, 'Permission denied.')
         return redirect('hr:payroll_list')
 
-    raw = request.POST.get('month', '')
-    try:
-        y, m = [int(x) for x in raw.split('-')[:2]]
-        mf = date(y, m, 1)
-    except Exception:
-        messages.error(request, 'Invalid month.')
-        return redirect('hr:payroll_list')
-
     from apps.core.audit import audit_payroll_process
 
-    qs = Payroll.objects.filter(month=mf, status='draft', is_active=True)
+    selected_ids = _payroll_ids_from_post(request)
+    if selected_ids:
+        qs = Payroll.objects.filter(pk__in=selected_ids, status='draft', is_active=True)
+    else:
+        raw = request.POST.get('month', '')
+        try:
+            y, m = [int(x) for x in raw.split('-')[:2]]
+            mf = date(y, m, 1)
+        except Exception:
+            messages.error(request, 'Invalid month.')
+            return redirect('hr:payroll_list')
+        qs = Payroll.objects.filter(month=mf, status='draft', is_active=True)
     cid = request.POST.get('company')
     if cid and str(cid).isdigit():
         co = Company.objects.filter(pk=int(cid), is_active=True).first()
@@ -586,14 +597,6 @@ def payroll_bulk_pay_month(request):
         messages.error(request, 'Permission denied.')
         return redirect('hr:payroll_list')
 
-    raw = request.POST.get('month', '')
-    try:
-        y, m = [int(x) for x in raw.split('-')[:2]]
-        mf = date(y, m, 1)
-    except Exception:
-        messages.error(request, 'Invalid month.')
-        return redirect('hr:payroll_list')
-
     from apps.finance.models import BankAccount
 
     bank_account_id = request.POST.get('bank_account')
@@ -613,12 +616,29 @@ def payroll_bulk_pay_month(request):
 
     reference = (request.POST.get('reference') or '').strip()
 
-    qs = Payroll.objects.filter(
-        month=mf,
-        status='processed',
-        is_active=True,
-        payment_journal_entry__isnull=True,
-    ).select_related('employee', 'company')
+    selected_ids = _payroll_ids_from_post(request)
+    if selected_ids:
+        qs = Payroll.objects.filter(
+            pk__in=selected_ids,
+            status='processed',
+            is_active=True,
+            payment_journal_entry__isnull=True,
+        ).select_related('employee', 'company')
+    else:
+        raw = request.POST.get('month', '')
+        try:
+            y, m = [int(x) for x in raw.split('-')[:2]]
+            mf = date(y, m, 1)
+        except Exception:
+            messages.error(request, 'Invalid month.')
+            return redirect('hr:payroll_list')
+        qs = Payroll.objects.filter(
+            month=mf,
+            status='processed',
+            is_active=True,
+            payment_journal_entry__isnull=True,
+        ).select_related('employee', 'company')
+
     cid = request.POST.get('company')
     if cid and str(cid).isdigit():
         co = Company.objects.filter(pk=int(cid), is_active=True).first()
@@ -626,7 +646,7 @@ def payroll_bulk_pay_month(request):
             qs = payrolls_for_company_entity(qs, co)
 
     if not qs.exists():
-        messages.warning(request, 'No processed (unpaid) payrolls found for that month and filter.')
+        messages.warning(request, 'No processed (unpaid) payrolls found for that selection.')
         return redirect('hr:payroll_list')
 
     from apps.hr import hr_notifications
@@ -651,6 +671,37 @@ def payroll_bulk_pay_month(request):
     if err:
         messages.warning(request, 'Some failed: ' + '; '.join(err[:8]))
     return redirect('hr:payroll_list')
+
+
+@login_required
+def payroll_bulk_pay_preview(request):
+    """JSON: count and net total for bulk pay (by month or selected payroll ids)."""
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'hr', 'view')):
+        return JsonResponse({'error': 'Permission denied.'}, status=403)
+
+    ids = [int(x) for x in request.GET.getlist('payroll_ids') if str(x).isdigit()]
+    unpaid_qs = Payroll.objects.filter(
+        status='processed',
+        is_active=True,
+        payment_journal_entry__isnull=True,
+    )
+    if ids:
+        qs = unpaid_qs.filter(pk__in=ids)
+    else:
+        raw = (request.GET.get('month') or '').strip()
+        try:
+            y, m = [int(x) for x in raw.split('-')[:2]]
+            mf = date(y, m, 1)
+        except Exception:
+            return JsonResponse({'count': 0, 'total': '0.00', 'error': 'Invalid month.'})
+        qs = unpaid_qs.filter(month=mf)
+
+    agg = qs.aggregate(total=Sum('net_salary'))
+    total = agg['total'] or 0
+    return JsonResponse({
+        'count': qs.count(),
+        'total': f'{total:.2f}',
+    })
 
 
 @login_required

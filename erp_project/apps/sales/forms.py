@@ -7,6 +7,7 @@ VAT is ALWAYS derived from a TaxCode:
 """
 from django import forms
 from django.contrib.auth import get_user_model
+from django.db.models import Prefetch
 from django.forms.models import BaseInlineFormSet
 from decimal import Decimal
 from .models import Estimate, EstimateItem, Invoice, InvoiceItem, CreditNote, CreditNoteLine
@@ -100,7 +101,20 @@ class EstimateForm(forms.ModelForm):
         # Keep Django validation required but omit HTML required (blocks Select2 clear).
         self.fields['customer'].widget.is_required = False
         self.fields['customer'].widget.attrs['class'] = 'form-select estimate-customer-select'
-        self.fields['project'].queryset = Project.objects.filter(is_active=True).order_by('-created_at')
+        from .picker_labels import estimate_project_choice_label
+
+        self.fields['project'].queryset = (
+            Project.objects.filter(is_active=True)
+            .prefetch_related(
+                Prefetch(
+                    'estimates',
+                    queryset=Estimate.objects.filter(is_active=True).order_by('-date', '-pk'),
+                    to_attr='_prefetched_estimates_active',
+                )
+            )
+            .order_by('-created_at')
+        )
+        self.fields['project'].label_from_instance = estimate_project_choice_label
         self.fields['project'].required = False
         self.fields['project'].empty_label = '— Select project —'
         self.fields['project'].widget.is_required = False

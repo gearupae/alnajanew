@@ -13,100 +13,7 @@
     </div>
 
     <div class="estimate-container pdf-with-letterhead">
-        {% include 'pdf/includes/letterhead_header.html' %}
-        <div class="title-strip">
-            <div class="title-strip-main">
-                <div class="estimate-title-text">{{ invoice.document_title|default:"TAX INVOICE" }}</div>
-                <div class="estimate-number">{{ invoice.invoice_number }}</div>
-            </div>
-        </div>
-
-        <div class="addr-grid">
-            <div class="addr-block addr-to">
-                <div class="addr-label">To</div>
-                {% if invoice.customer.company %}
-                <div class="addr-name">{{ invoice.customer.company }}</div>
-                {% if invoice.customer.name %}
-                <div class="addr-lines" style="font-weight:600;margin-bottom:4px;">Attn: {{ invoice.customer.name }}</div>
-                {% endif %}
-                {% else %}
-                <div class="addr-name">{{ invoice.customer.name }}</div>
-                {% endif %}
-                <div class="addr-lines">
-                    {% if invoice.customer.address %}
-                    <div>{{ invoice.customer.address }}</div>
-                    {% endif %}
-                    {% if invoice.customer.city or invoice.customer.country %}
-                    <div>{% if invoice.customer.city %}{{ invoice.customer.city }}{% endif %}{% if invoice.customer.city and invoice.customer.country %}, {% endif %}{% if invoice.customer.country %}{{ invoice.customer.country }}{% endif %}</div>
-                    {% endif %}
-                    {% if invoice.customer.phone %}
-                    <div>Tel: {{ invoice.customer.phone }}</div>
-                    {% endif %}
-                    {% if invoice.customer.email %}
-                    <div>{{ invoice.customer.email }}</div>
-                    {% endif %}
-                    {% if invoice.customer.website %}
-                    <div>{{ invoice.customer.website }}</div>
-                    {% endif %}
-                    {% if invoice.customer.trn %}
-                    <div class="trn">VAT / TRN: {{ invoice.customer.trn }}</div>
-                    {% endif %}
-                </div>
-                <div class="addr-to-estimate-details">
-                    <div class="addr-label">Invoice details</div>
-                    <div class="addr-to-detail-row">
-                        <span class="addr-to-detail-label">Invoice date</span>
-                        <span class="addr-to-detail-value">{{ invoice.invoice_date|date:"d/m/Y" }}</span>
-                    </div>
-                    {% if invoice.due_date %}
-                    <div class="addr-to-detail-row">
-                        <span class="addr-to-detail-label">Due date</span>
-                        <span class="addr-to-detail-value">{{ invoice.due_date|date:"d/m/Y" }}</span>
-                    </div>
-                    {% endif %}
-                    <div class="addr-to-detail-row">
-                        <span class="addr-to-detail-label">Supply date</span>
-                        <span class="addr-to-detail-value">{{ invoice.invoice_date|date:"d/m/Y" }}</span>
-                    </div>
-                    {% if invoice.customer.customer_number %}
-                    <div class="addr-to-detail-row">
-                        <span class="addr-to-detail-label">Customer ID</span>
-                        <span class="addr-to-detail-value">{{ invoice.customer.customer_number }}</span>
-                    </div>
-                    {% endif %}
-                    {% if invoice.estimate %}
-                    <div class="addr-to-detail-row">
-                        <span class="addr-to-detail-label">Estimate ref</span>
-                        <span class="addr-to-detail-value">{{ invoice.estimate.estimate_number }}</span>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-            <div class="addr-block addr-from">
-                <div class="addr-label">From</div>
-                {% if company.logo and logo_absolute_url %}
-                <img src="{{ logo_absolute_url }}" alt="{{ company.company_name }}" class="addr-from-logo">
-                {% endif %}
-                <div class="addr-name">{{ company.company_name }}</div>
-                <div class="addr-lines">
-                    {% if company.address %}
-                    <div>{{ company.address|linebreaksbr }}</div>
-                    {% endif %}
-                    {% if company.phone %}
-                    <div>Tel: {{ company.phone }}</div>
-                    {% endif %}
-                    {% if company.email %}
-                    <div>{{ company.email }}</div>
-                    {% endif %}
-                    {% if company.website %}
-                    <div>{{ company.website }}</div>
-                    {% endif %}
-                    {% if company.tax_id %}
-                    <div class="trn">VAT / TRN: {{ company.tax_id }}</div>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
+        {% include 'pdf/includes/estimate_quotation_header.html' %}
 
         <table class="items-table">
             <thead>
@@ -202,28 +109,10 @@
             </div>
         </div>
 
+        <p style="margin-top:12px;font-size:8px;line-height:1.5;color:#737373;">
+            Tax invoice issued in accordance with UAE Federal Decree-Law No. 8 of 2017 on Value Added Tax. Computer-generated document.
+        </p>
         {% include 'pdf/includes/letterhead_footer.html' %}
-        <footer class="doc-footer">
-            <div class="doc-footer-line">
-                <div class="doc-footer-company">
-                    <strong>{{ company.company_name }}</strong>
-                    {% if company.address %}<br>{{ company.address|linebreaksbr }}{% endif %}
-                    {% if company.phone %}<br>Tel: {{ company.phone }}{% endif %}
-                    {% if company.email %}<br>{{ company.email }}{% endif %}
-                    {% if company.website %}<br>{{ company.website }}{% endif %}
-                    {% if company.tax_id %}<br>VAT / TRN: {{ company.tax_id }}{% endif %}
-                </div>
-                <div class="doc-footer-page">
-                    Ref: {{ invoice.invoice_number }}
-                    <br>
-                    <span style="color:#a3a3a3;">Page</span> 1
-                </div>
-            </div>
-            <p style="margin-top:10px;font-size:8px;line-height:1.5;color:#737373;">
-                Tax invoice issued in accordance with UAE Federal Decree-Law No. 8 of 2017 on Value Added Tax. Computer-generated document.
-            </p>
-            <p style="margin-top:8px;text-align:center;color:#a3a3a3;">Thank you for your business.</p>
-        </footer>
     </div>
 
     <script>

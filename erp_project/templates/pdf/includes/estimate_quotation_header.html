@@ -1,4 +1,5 @@
-{# Compact quotation header: company + doc no., then To (left) vs key details (right) #}
+{# Compact branded header (proforma / quotation style) — company + doc no., To vs details #}
+{% with party=pdf_party|default:estimate.customer %}
 <div class="pdf-quotation-header pdf-quotation-header--compact">
     <div class="pdf-q-top">
         <div class="pdf-q-company">
@@ -31,30 +32,46 @@
         </div>
     </div>
 
+    {% if party or estimate or pdf_header_meta_rows %}
     <div class="pdf-q-split">
         <div class="pdf-q-col pdf-q-col-to">
-            <div class="addr-label">To</div>
-            {% if estimate.customer.company %}
-            <div class="addr-name">{{ estimate.customer.company }}</div>
-            {% if estimate.customer.name %}
-            <div class="addr-lines"><strong>Attn:</strong> {{ estimate.customer.name }}</div>
-            {% endif %}
-            {% else %}
-            <div class="addr-name">{{ estimate.customer.name }}</div>
-            {% endif %}
-            <div class="addr-lines">
-                {% if estimate.customer.address %}<div>{{ estimate.customer.address }}</div>{% endif %}
-                {% if estimate.customer.city or estimate.customer.country %}
-                <div>{% if estimate.customer.city %}{{ estimate.customer.city }}{% endif %}{% if estimate.customer.city and estimate.customer.country %}, {% endif %}{% if estimate.customer.country %}{{ estimate.customer.country }}{% endif %}</div>
+            <div class="addr-label">{{ pdf_to_label|default:"To" }}</div>
+            {% if party %}
+                {% if party.company %}
+                <div class="addr-name">{{ party.company }}</div>
+                {% if party.name %}
+                <div class="addr-lines"><strong>Attn:</strong> {{ party.name }}</div>
                 {% endif %}
-                {% if estimate.customer.phone %}<div>{{ estimate.customer.phone }}</div>{% endif %}
-                {% if estimate.customer.email %}<div>{{ estimate.customer.email }}</div>{% endif %}
-                {% if estimate.customer.trn %}<div class="trn">TRN {{ estimate.customer.trn }}</div>{% endif %}
-            </div>
+                {% elif party.name %}
+                <div class="addr-name">{{ party.name }}</div>
+                {% if party.contact_person %}
+                <div class="addr-lines"><strong>Attn:</strong> {{ party.contact_person }}</div>
+                {% endif %}
+                {% endif %}
+                <div class="addr-lines">
+                    {% if party.address %}<div>{{ party.address|linebreaksbr }}</div>{% endif %}
+                    {% if party.city or party.country %}
+                    <div>{% if party.city %}{{ party.city }}{% endif %}{% if party.city and party.country %}, {% endif %}{% if party.country %}{{ party.country }}{% endif %}</div>
+                    {% endif %}
+                    {% if party.phone %}<div>{{ party.phone }}</div>{% endif %}
+                    {% if party.email %}<div>{{ party.email }}</div>{% endif %}
+                    {% if party.trn %}<div class="trn">TRN {{ party.trn }}</div>{% endif %}
+                </div>
+            {% else %}
+                <div class="addr-lines text-muted">—</div>
+            {% endif %}
         </div>
         <div class="pdf-q-col pdf-q-col-meta">
             <div class="addr-label">{{ pdf_details_heading|default:"Details" }}</div>
             <div class="pdf-q-meta-list">
+                {% if pdf_header_meta_rows %}
+                    {% for row in pdf_header_meta_rows %}
+                    <div class="pdf-q-meta-row{% if row.stack %} pdf-q-meta-row--stack{% endif %}">
+                        <span>{{ row.label }}</span>
+                        <span>{{ row.value }}</span>
+                    </div>
+                    {% endfor %}
+                {% elif estimate %}
                 <div class="pdf-q-meta-row">
                     <span>{{ pdf_date_label|default:"Date" }}</span>
                     <span>{{ estimate.date|date:"d/m/Y" }}</span>
@@ -80,7 +97,10 @@
                     <span>{{ estimate.scope_display_labels|join:", " }}</span>
                 </div>
                 {% endif %}
+                {% endif %}
             </div>
         </div>
     </div>
+    {% endif %}
 </div>
+{% endwith %}

@@ -967,7 +967,8 @@ def attendance_public_employee_search(request):
     from .public_attendance_resolve import public_employee_search_rows
 
     q = (request.GET.get('q') or request.GET.get('term') or '').strip()
-    return JsonResponse({'results': public_employee_search_rows(q)})
+    require_user = request.GET.get('require_user') == '1'
+    return JsonResponse({'results': public_employee_search_rows(q, require_user=require_user)})
 
 
 @require_GET

@@ -2259,7 +2259,11 @@ def project_gatepass_delete(request, project_pk, pk):
 @login_required
 def project_delivery_note_pdf(request, pk):
     """Printable delivery note listing items delivered to the project site."""
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import (
+        compact_pdf_header_for_delivery_note,
+        merge_pdf_branding_with_compact_header,
+        pdf_meta_row,
+    )
 
     project = get_object_or_404(
         Project.objects.select_related('customer', 'manager'),
@@ -2277,18 +2281,29 @@ def project_delivery_note_pdf(request, pk):
 
     note_date = max((row['delivered_date'] for row in lines if row.get('delivered_date')), default=date.today())
 
-    context = merge_pdf_branding(
+    total_qty = sum((row['quantity'] for row in lines), Decimal('0'))
+    note_number = f'DN-{project.project_code}'
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'project': project,
             'lines': lines,
-            'note_number': f'DN-{project.project_code}',
+            'note_number': note_number,
             'note_date': note_date,
-            'total_qty': sum((row['quantity'] for row in lines), Decimal('0')),
+            'total_qty': total_qty,
             'page_title': f'Delivery note — {project.project_code}',
             'back_url': reverse('projects:project_detail', kwargs={'pk': project.pk}),
             'back_label': 'Back to project',
         },
+        compact_pdf_header_for_delivery_note(
+            project,
+            note_number=note_number,
+            note_date=note_date,
+            extra_rows=[
+                pdf_meta_row('Total line items', len(lines)),
+                pdf_meta_row('Total quantity', f'{total_qty:,.2f}'),
+            ],
+        ),
     )
 
     return render(request, 'projects/project_delivery_note_pdf.html', context)
@@ -2297,7 +2312,11 @@ def project_delivery_note_pdf(request, pk):
 @login_required
 def item_delivery_note_pdf(request, pk):
     """Printable delivery note for a single item delivery record."""
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import (
+        compact_pdf_header_for_delivery_note,
+        merge_pdf_branding_with_compact_header,
+        pdf_meta_row,
+    )
 
     delivery = get_object_or_404(
         ProjectItemDelivery.objects.select_related(
@@ -2315,18 +2334,29 @@ def item_delivery_note_pdf(request, pk):
 
     lines = delivery_note_lines_for_record(delivery)
 
-    context = merge_pdf_branding(
+    total_qty = sum((row['quantity'] for row in lines), Decimal('0'))
+    note_number = f'DN-{project.project_code}-{delivery.pk}'
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'project': project,
             'lines': lines,
-            'note_number': f'DN-{project.project_code}-{delivery.pk}',
+            'note_number': note_number,
             'note_date': delivery.delivered_date,
-            'total_qty': sum((row['quantity'] for row in lines), Decimal('0')),
+            'total_qty': total_qty,
             'page_title': f'Delivery note — {delivery.item.name}',
             'back_url': reverse('projects:item_delivery_detail', kwargs={'pk': delivery.pk}),
             'back_label': 'Back to delivery',
         },
+        compact_pdf_header_for_delivery_note(
+            project,
+            note_number=note_number,
+            note_date=delivery.delivered_date,
+            extra_rows=[
+                pdf_meta_row('Total line items', len(lines)),
+                pdf_meta_row('Total quantity', f'{total_qty:,.2f}'),
+            ],
+        ),
     )
 
     return render(request, 'projects/project_delivery_note_pdf.html', context)
@@ -2355,7 +2385,10 @@ def project_report_pdf(request, pk):
         messages.error(request, 'Permission denied.')
         return redirect('projects:project_detail', pk=pk)
 
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import (
+        compact_pdf_header_for_project_report,
+        merge_pdf_branding_with_compact_header,
+    )
 
     report = build_project_report_internal(project=project, user=request.user)
 
@@ -2363,7 +2396,7 @@ def project_report_pdf(request, pk):
         'due_date', 'start_date', 'priority', 'name'
     )
 
-    context = merge_pdf_branding(
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'project': project,
@@ -2373,6 +2406,7 @@ def project_report_pdf(request, pk):
             'page_title': f'Project report — {project.project_code}',
             'print_button_label': 'Print report',
         },
+        compact_pdf_header_for_project_report(project, report),
     )
 
     return render(request, 'projects/project_report_pdf.html', context)

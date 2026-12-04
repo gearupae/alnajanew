@@ -504,20 +504,21 @@ def credit_note_pdf(request, pk):
         messages.error(request, 'Permission denied.')
         return redirect('sales:credit_note_list')
 
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import compact_pdf_header_for_credit_note, merge_pdf_branding_with_compact_header
 
     prior = CreditNote.posted_total_for_invoice(
         cn.original_invoice,
         exclude_pk=cn.pk if cn.status == 'posted' else None,
     )
     is_pdf_download = request.GET.get('format') == 'pdf'
-    context = merge_pdf_branding(
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'credit_note': cn,
             'prior_credited': prior,
             'original_invoice_total': cn.original_invoice.total_amount,
         },
+        compact_pdf_header_for_credit_note(cn),
         for_weasyprint=is_pdf_download,
     )
 

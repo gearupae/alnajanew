@@ -987,6 +987,66 @@ def leave_reject(request, pk):
     return redirect('hr:leave_list')
 
 
+PAYROLL_LIST_SORT_KEYS = frozenset(
+    {'employee', 'month', 'basic', 'allowances', 'deductions', 'net', 'status'}
+)
+
+
+def _payroll_list_default_sort():
+    return 'month'
+
+
+def _parse_payroll_list_sort(request_get):
+    default = _payroll_list_default_sort()
+    sort_key = (request_get.get('sort') or default).strip()
+    if sort_key not in PAYROLL_LIST_SORT_KEYS:
+        sort_key = default
+    order = (request_get.get('order') or 'desc').lower()
+    if order not in ('asc', 'desc'):
+        order = 'desc'
+    return sort_key, order
+
+
+def _payroll_list_ordering(request_get):
+    sort_key, order = _parse_payroll_list_sort(request_get)
+    desc = order == 'desc'
+    if sort_key == 'employee':
+        if desc:
+            return ['-employee__first_name', '-employee__last_name', '-employee__employee_code']
+        return ['employee__first_name', 'employee__last_name', 'employee__employee_code']
+    field_map = {
+        'month': 'month',
+        'basic': 'basic_salary',
+        'allowances': 'allowances',
+        'deductions': 'deductions',
+        'net': 'net_salary',
+        'status': 'status',
+    }
+    f = field_map[sort_key]
+    return [f'-{f}' if desc else f]
+
+
+def _payroll_list_sort_querystring(request_get, field):
+    params = request_get.copy()
+    params.pop('page', None)
+    default_sort = _payroll_list_default_sort()
+    if field not in PAYROLL_LIST_SORT_KEYS:
+        field = default_sort
+    current = params.get('sort') or default_sort
+    if current not in PAYROLL_LIST_SORT_KEYS:
+        current = default_sort
+    order = (params.get('order') or 'desc').lower()
+    if order not in ('asc', 'desc'):
+        order = 'desc'
+    if current == field:
+        params['sort'] = field
+        params['order'] = 'asc' if order == 'desc' else 'desc'
+    else:
+        params['sort'] = field
+        params['order'] = 'asc'
+    return params.urlencode()
+
+
 class PayrollListView(PermissionRequiredMixin, ListView):
     model = Payroll
     template_name = 'hr/payroll_list.html'
@@ -1001,7 +1061,14 @@ class PayrollListView(PermissionRequiredMixin, ListView):
             co = Company.objects.filter(pk=int(cid), is_active=True).first()
             if co:
                 qs = qs.filter(Q(company_id=co.pk) | Q(company__isnull=True, employee__company_id=co.pk))
-        return qs.order_by('-month', 'employee__employee_code')
+        search = (self.request.GET.get('search') or '').strip()
+        if search:
+            qs = qs.filter(
+                Q(employee__first_name__icontains=search)
+                | Q(employee__last_name__icontains=search)
+                | Q(employee__employee_code__icontains=search)
+            )
+        return qs.order_by(*_payroll_list_ordering(self.request.GET))
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -1018,6 +1085,13 @@ class PayrollListView(PermissionRequiredMixin, ListView):
         context['processed_payrolls'] = all_payrolls.filter(status='processed').count()
         context['filter_companies'] = Company.objects.filter(is_active=True).order_by('name')
         context['filter_company'] = self.request.GET.get('company') or ''
+        sort_key, sort_order = _parse_payroll_list_sort(self.request.GET)
+        context['sort_field'] = sort_key
+        context['sort_order'] = sort_order
+        context['filter_search'] = (self.request.GET.get('search') or '').strip()
+        context['sort_links'] = {
+            key: _payroll_list_sort_querystring(self.request.GET, key) for key in sorted(PAYROLL_LIST_SORT_KEYS)
+        }
         if context.get('can_edit'):
             from apps.finance.models import BankAccount
 

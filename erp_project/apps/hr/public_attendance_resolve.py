@@ -50,13 +50,15 @@ def resolve_employee_for_public_attendance(raw: str) -> tuple[Employee | None, s
     return None, 'Several employees match — enter your full employee code (e.g. EMP-2026-0002).'
 
 
-def public_employee_search_rows(query: str, *, limit: int = 20) -> list[dict]:
+def public_employee_search_rows(query: str, *, limit: int = 20, require_user: bool = False) -> list[dict]:
     q = (query or '').strip()
     if len(q) < 2:
         return []
+    qs = Employee.objects.filter(is_active=True)
+    if require_user:
+        qs = qs.filter(user_id__isnull=False)
     rows = (
-        Employee.objects.filter(is_active=True)
-        .annotate(_full=Concat('first_name', Value(' '), 'last_name'))
+        qs.annotate(_full=Concat('first_name', Value(' '), 'last_name'))
         .filter(
             Q(employee_code__icontains=q)
             | Q(first_name__icontains=q)

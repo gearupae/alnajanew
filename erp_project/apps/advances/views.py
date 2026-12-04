@@ -191,7 +191,11 @@ def customer_advance_receipt_pdf(request, pk):
         messages.error(request, 'Permission denied.')
         return redirect('crm:customer_list')
 
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import (
+        compact_pdf_header_for_customer_advance,
+        merge_pdf_branding_with_compact_header,
+        pdf_meta_row,
+    )
 
     def number_to_words(n):
         ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
@@ -234,7 +238,13 @@ def customer_advance_receipt_pdf(request, pk):
         line_vat_rate = Decimal('0')
 
     output_format = request.GET.get('format', 'html')
-    context = merge_pdf_branding(
+    header = compact_pdf_header_for_customer_advance(advance)
+    if advance.customer and advance.customer.customer_number:
+        header['pdf_header_meta_rows'].append(
+            pdf_meta_row('Customer ID', advance.customer.customer_number)
+        )
+
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'advance': advance,
@@ -243,6 +253,7 @@ def customer_advance_receipt_pdf(request, pk):
             'is_pdf': True,
             'line_vat_rate': line_vat_rate,
         },
+        header,
         for_weasyprint=output_format == 'pdf',
     )
 

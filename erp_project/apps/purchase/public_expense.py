@@ -12,19 +12,37 @@ from django.utils.text import get_valid_filename
 from apps.hr.models import Employee
 
 
+def _strip_employee_lookup_display(raw: str) -> str:
+    """If user picked typeahead row 'CODE — Name', keep only the code."""
+    raw = (raw or '').strip()
+    sep = ' — '
+    if sep in raw:
+        return raw.split(sep, 1)[0].strip()
+    return raw
+
+
 def resolve_employee_for_public_expense(code: str):
-    """Return (employee, error_message)."""
-    code = (code or '').strip()
-    if not code:
-        return None, 'Employee code is required.'
+    """Return (employee, error_message). Match by code or name (public typeahead)."""
+    from apps.hr.public_attendance_resolve import resolve_employee_for_public_attendance
+
+    raw = _strip_employee_lookup_display(code)
+    if not raw:
+        return None, 'Employee code or name is required.'
+
     emp = (
-        Employee.objects.filter(employee_code__iexact=code, is_active=True)
+        Employee.objects.filter(employee_code__iexact=raw, is_active=True)
         .select_related('user')
         .first()
     )
     if not emp:
-        return None, 'Employee not found for this code.'
-    if not emp.user_id:
+        emp, err = resolve_employee_for_public_attendance(raw)
+        if err:
+            if err == 'Employee not found.':
+                return None, 'Employee not found — search by code or name.'
+            return None, err
+        emp = Employee.objects.filter(pk=emp.pk).select_related('user').first()
+
+    if not emp or not emp.user_id:
         return (
             None,
             'Your employee profile is not linked to a user account. Contact HR or finance.',

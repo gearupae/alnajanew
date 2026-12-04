@@ -466,17 +466,18 @@ def debit_note_pdf(request, pk):
         messages.error(request, 'Permission denied.')
         return redirect('purchase:debit_note_list')
 
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import compact_pdf_header_for_debit_note, merge_pdf_branding_with_compact_header
 
     prior = DebitNote.posted_total_for_bill(dn.original_bill, exclude_pk=dn.pk if dn.status == 'posted' else None)
     is_pdf_download = request.GET.get('format') == 'pdf'
-    context = merge_pdf_branding(
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'debit_note': dn,
             'prior_debited': prior,
             'original_bill_total': dn.original_bill.total_amount,
         },
+        compact_pdf_header_for_debit_note(dn),
         for_weasyprint=is_pdf_download,
     )
 

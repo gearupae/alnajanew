@@ -307,15 +307,16 @@ def contract_pdf(request, pk):
         messages.error(request, 'Permission denied.')
         return redirect('contracts:contract_list')
 
-    from apps.core.pdf_branding import merge_pdf_branding
+    from apps.core.pdf_branding import compact_pdf_header_for_contract, merge_pdf_branding_with_compact_header
 
-    context = merge_pdf_branding(
+    context = merge_pdf_branding_with_compact_header(
         request,
         {
             'contract': contract,
             'page_title': f'Contract — {contract.contract_number}',
             'print_button_label': 'Print contract',
         },
+        compact_pdf_header_for_contract(contract),
     )
 
     return render(request, 'contracts/contract_pdf.html', context)
