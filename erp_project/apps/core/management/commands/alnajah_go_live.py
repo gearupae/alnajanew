@@ -364,6 +364,16 @@ CATEGORY_RULES = [  # first match wins (checked against lower-cased "description
 NOT_VERIFIED = {'', 'to be verified', 'to verify'}
 
 
+def join_place(*parts):
+    """'City, State' without blanks or a repeated value (case-insensitive)."""
+    out = []
+    for p in parts:
+        p = (p or '').strip(' ,')
+        if p and p.lower() not in (o.lower() for o in out):
+            out.append(p)
+    return ', '.join(out)[:100]
+
+
 def money(v) -> Decimal:
     return Decimal(str(v)).quantize(TWO, rounding=ROUND_HALF_UP)
 
@@ -602,7 +612,8 @@ class Command(BaseCommand):
             self.customers[c['source_id']] = Customer.objects.create(
                 customer_number='' if is_new else c['source_id'],
                 name=c['contact'], company=c['company'], email=c['email'], phone=phone,
-                address=c['address'], city=c['city'] or c['state'], country=c['country'],
+                address=c['address'], country=c['country'],
+                city=join_place(c['city'], c['state']),
                 trn=c['trn'][:20], customer_type='customer', status='active',
                 business_segment='b2b' if c['trn'] else '', notes='\n'.join(notes),
             )
@@ -773,8 +784,9 @@ class Command(BaseCommand):
             if cat_name not in categories:
                 categories[cat_name] = (Category.objects.filter(name__iexact=cat_name).first()
                                         or Category.objects.create(name=cat_name))
-            brand = main['brand'] if main['brand'].lower() not in NOT_VERIFIED else ''
-            origin = main['origin'] if main['origin'].lower() not in NOT_VERIFIED else ''
+            # prefer the row holding the stock, else any merged row that has a verified value
+            pick = lambda k: next((r[k] for r in [main, *rows] if r[k].lower() not in NOT_VERIFIED), '')  # noqa: E731
+            brand, origin = pick('brand'), pick('origin')
             desc = '; '.join(p for p in (
                 f'Origin: {origin}' if origin else '',
                 f"Stock sheet Sl. No {', '.join(str(r['sl_no']) for r in rows)}",
