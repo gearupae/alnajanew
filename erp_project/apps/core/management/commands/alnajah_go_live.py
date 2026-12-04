@@ -726,6 +726,8 @@ class Command(BaseCommand):
                              'credit': -party_net if party_net < 0 else Decimal('0')})
         gl = post_entry('gl', f'Trial balance as at {self.as_of:%d-%m-%Y}', gl_lines)
         self.gl_entry = gl
+        for bank in self.banks.values():  # BankAccount.current_balance is a cached copy of its GL balance
+            bank.update_balance()
         self.stdout.write(f'   GL entry {gl.entry_number}: Dr {gl.total_debit:,.2f} / Cr {gl.total_credit:,.2f}; '
                           f'{n_ar} customer (AR) and {n_ap} vendor (AP) entries; '
                           f'{EmployeeAdvance.objects.count()} salary advances')
