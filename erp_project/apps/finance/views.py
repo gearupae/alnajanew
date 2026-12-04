@@ -4688,10 +4688,12 @@ def ar_aging(request):
     else:
         today = date.today()
     
-    # Get ALL AR accounts (1200, 1210, etc.)
-    ar_accounts = Account.objects.filter(
-        code__startswith='12', account_type=AccountType.ASSET, is_active=True
-    )
+    # AR control account(s) from Account Mapping; legacy 12xx code pattern as fallback
+    ar_accounts = AccountMapping.control_accounts(AccountMapping.AR_CONTROL_TYPES)
+    if not ar_accounts.exists():
+        ar_accounts = Account.objects.filter(
+            code__startswith='12', account_type=AccountType.ASSET, is_active=True
+        )
     
     if not ar_accounts.exists():
         messages.warning(request, 'Accounts Receivable account not found in Chart of Accounts.')
@@ -4855,10 +4857,13 @@ def ap_aging(request):
     else:
         today = date.today()
     
-    # Trade payables only (exclude GRN Clearing / accrual accounts)
-    ap_accounts = list(Account.objects.filter(
-        code='2000', account_type=AccountType.LIABILITY, is_active=True,
-    ).order_by('code'))
+    # Trade payables only (exclude GRN Clearing / accrual accounts): mapped AP control
+    # account(s), legacy code 2000 as fallback
+    ap_accounts = list(AccountMapping.control_accounts(AccountMapping.AP_CONTROL_TYPES).order_by('code'))
+    if not ap_accounts:
+        ap_accounts = list(Account.objects.filter(
+            code='2000', account_type=AccountType.LIABILITY, is_active=True,
+        ).order_by('code'))
 
     if not ap_accounts:
         messages.warning(request, 'Accounts Payable account not found in Chart of Accounts.')

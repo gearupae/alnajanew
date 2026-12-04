@@ -791,8 +791,11 @@ class JournalEntry(BaseModel):
                 )
 
             if has_expense_debit and has_bank_credit and not skip_ap_warning:
+                ap_controls = AccountMapping.control_accounts(AccountMapping.AP_CONTROL_TYPES)
+                if not ap_controls.exists():
+                    ap_controls = Account.objects.filter(code='2000')
                 ap_balance = JournalEntryLine.objects.filter(
-                    account__code='2000',
+                    account__in=ap_controls,
                     journal_entry__status='posted',
                 ).aggregate(
                     dr=Sum('debit'), cr=Sum('credit'),
@@ -3454,6 +3457,9 @@ class OpeningBalanceEntry(BaseModel):
             description=f"Opening Balance: {self.get_entry_type_display()} - {self.description}",
             fiscal_year=self.fiscal_year,
             entry_type='opening',
+            # Opening balances legitimately carry VAT / control-account balances;
+            # posting guards only allow that for the opening_balance source.
+            source_module='opening_balance',
         )
         
         # Create journal lines
@@ -4126,6 +4132,15 @@ class AccountMapping(models.Model):
                     f"Please configure in Finance → Account Mapping."
                 )
             return None
+
+    AR_CONTROL_TYPES = ('sales_invoice_receivable', 'customer_receipt_ar_clear')
+    AP_CONTROL_TYPES = ('vendor_bill_payable', 'vendor_payment_ap_clear')
+
+    @classmethod
+    def control_accounts(cls, transaction_types):
+        """Active accounts mapped to any of the given transaction types (e.g. AR/AP control)."""
+        ids = cls.objects.filter(transaction_type__in=transaction_types).values_list('account_id', flat=True)
+        return Account.objects.filter(pk__in=ids, is_active=True)
 
     @classmethod
     def require_account(cls, transaction_type, *, not_configured_message=None):

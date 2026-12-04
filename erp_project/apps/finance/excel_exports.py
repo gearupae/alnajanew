@@ -673,15 +673,17 @@ def export_ap_aging(vendors, as_of_date):
     style_title_row(ws2, 1, 'AP GL Reconciliation', 4)
     ws2.cell(row=2, column=1, value=f'As of: {as_of_date}')
 
-    from apps.finance.models import Account, JournalEntryLine, GL_REPORT_STATUSES
+    from apps.finance.models import Account, AccountMapping, JournalEntryLine, GL_REPORT_STATUSES
     from django.db.models import Sum
     from django.db.models.functions import Coalesce
     from decimal import Decimal
 
-    ap_account = Account.objects.filter(code='2000', is_active=True).first()
-    if ap_account:
+    ap_accounts = list(AccountMapping.control_accounts(AccountMapping.AP_CONTROL_TYPES))
+    if not ap_accounts:
+        ap_accounts = list(Account.objects.filter(code='2000', is_active=True)[:1])
+    if ap_accounts:
         agg = JournalEntryLine.objects.filter(
-            account=ap_account, journal_entry__status__in=GL_REPORT_STATUSES,
+            account__in=ap_accounts, journal_entry__status__in=GL_REPORT_STATUSES,
         ).aggregate(
             d=Coalesce(Sum('debit'), Decimal('0')),
             c=Coalesce(Sum('credit'), Decimal('0')),
