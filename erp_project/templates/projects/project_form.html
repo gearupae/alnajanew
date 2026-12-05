@@ -214,6 +214,12 @@ $(function () {
                     {% if form.contract_value.errors %}<div class="text-danger small">{{ form.contract_value.errors }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
+                    <label class="form-label">Received before go-live</label>
+                    {{ form.opening_received_amount }}
+                    <div class="form-text">Paid before this project was entered in the ERP (not posted to accounts).</div>
+                    {% if form.opening_received_amount.errors %}<div class="text-danger small">{{ form.opening_received_amount.errors }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
                     <label class="form-label">LPO number</label>
                     {{ form.lpo_number }}
                     {% if form.lpo_number.errors %}<div class="text-danger small">{{ form.lpo_number.errors }}</div>{% endif %}

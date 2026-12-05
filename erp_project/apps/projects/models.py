@@ -130,6 +130,14 @@ class Project(BaseModel):
         help_text='Expected cost to deliver this project',
     )
     contract_value = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
+    opening_received_amount = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name='Received before go-live',
+        help_text='Amount the customer paid for this project before it was set up in the ERP '
+                  '(not posted to accounts; counted in project Received / Balance).',
+    )
     lpo_number = models.CharField(
         max_length=100,
         blank=True,

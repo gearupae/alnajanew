@@ -304,6 +304,7 @@
                     <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Received</div>
     <div class="overview-value fw-semibold text-success">{% if project_received_amount > 0 %}AED {{ project_received_amount|floatformat:2 }}{% else %}—{% endif %}</div>
+    {% if project.opening_received_amount > 0 %}<div class="small text-muted">incl. AED {{ project.opening_received_amount|floatformat:2 }} before go-live</div>{% endif %}
 </div>
                     <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Balance</div>

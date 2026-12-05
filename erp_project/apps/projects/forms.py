@@ -90,7 +90,7 @@ class ProjectForm(forms.ModelForm):
             'is_active', 'name', 'description', 'customer', 'manager', 'status',
             'status_attachment',
             'start_date', 'end_date', 'billing_type', 'budget', 'estimated_cost',
-            'contract_value', 'lpo_number', 'payment_terms',
+            'contract_value', 'opening_received_amount', 'lpo_number', 'payment_terms',
             'expense_account', 'revenue_account',
             'members', 'technicians',
         ]
@@ -168,6 +168,8 @@ class ProjectForm(forms.ModelForm):
         self.fields['budget'].widget.attrs.setdefault('step', '0.01')
         self.fields['estimated_cost'].widget.attrs.setdefault('step', '0.01')
         self.fields['contract_value'].widget.attrs.setdefault('step', '0.01')
+        self.fields['opening_received_amount'].widget.attrs.setdefault('step', '0.01')
+        self.fields['opening_received_amount'].required = False
         self.fields['lpo_number'].label = 'LPO number'
         self.fields['lpo_number'].required = False
         self.fields['payment_terms'].label = 'Payment terms'
@@ -182,6 +184,9 @@ class ProjectForm(forms.ModelForm):
             self.fields['status'].help_text = (
                 'Status stays Draft until a configured approver approves the conversion from quotation.'
             )
+
+    def clean_opening_received_amount(self):
+        return self.cleaned_data.get('opening_received_amount') or Decimal('0.00')
 
     def clean(self):
         cleaned = super().clean()

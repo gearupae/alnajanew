@@ -49,7 +49,8 @@ def project_receipt_totals(project) -> dict:
     """
     Cash received from the customer for this project.
 
-    Includes posted customer advances (total incl. VAT) plus invoice payments,
+    Includes the amount received before go-live (Project.opening_received_amount), posted customer
+    advances (total incl. VAT) plus invoice payments,
     without double-counting advance amounts already applied to linked invoices.
     """
     invoices = _linked_invoices_for_project(project)
@@ -73,7 +74,8 @@ def project_receipt_totals(project) -> dict:
             is_active=True,
         ).aggregate(total=Sum('amount_applied'))['total'] or Decimal('0.00')
 
-    received = (advance_received + invoice_paid - advance_applied).quantize(Decimal('0.01'))
+    opening_received = getattr(project, 'opening_received_amount', None) or Decimal('0.00')
+    received = (opening_received + advance_received + invoice_paid - advance_applied).quantize(Decimal('0.01'))
     contract = project.contract_value or Decimal('0.00')
     if contract > 0:
         balance = (contract - received).quantize(Decimal('0.01'))
@@ -85,5 +87,6 @@ def project_receipt_totals(project) -> dict:
         'received_amount': received,
         'advance_received': advance_received.quantize(Decimal('0.01')),
         'invoice_paid': invoice_paid.quantize(Decimal('0.01')),
+        'opening_received': opening_received.quantize(Decimal('0.01')),
         'balance_amount': balance,
     }
