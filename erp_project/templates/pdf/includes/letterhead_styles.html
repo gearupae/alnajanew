@@ -19,13 +19,25 @@
     }
 
     .pdf-letterhead-top {
-        display: flex;
-        align-items: center;
-        min-height: 96px;
-        padding: 8px 16px 8px 14px;
+        min-height: 92px;
+        padding: 0;
         background: var(--pdf-panel);
         position: relative;
         overflow: hidden;
+    }
+
+    .pdf-letterhead-top-row {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        position: relative;
+        z-index: 2;
+    }
+
+    .pdf-letterhead-top-row td {
+        border: none;
+        padding: 10px 12px;
+        vertical-align: middle;
     }
 
     /* Stationery corner: white parallelogram + cyan parallelogram (ANJ LH) */
@@ -219,15 +231,12 @@
     }
 
     .pdf-letterhead-brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-width: 0;
+        width: 34%;
+        max-width: 34%;
         position: relative;
         z-index: 2;
-        justify-self: start;
-        flex-shrink: 0;
-        max-width: 40%;
+        padding-left: 16px !important;
+        padding-right: 8px !important;
     }
 
     .pdf-letterhead-logo {
@@ -239,14 +248,13 @@
 
     .pdf-letterhead-logo--solo {
         display: block;
-        height: 84px;
+        height: 72px;
         width: auto;
-        max-height: 84px;
-        max-width: 300px;
+        max-height: 72px;
+        max-width: 220px;
         object-fit: contain;
         object-position: left center;
         background: transparent;
-        image-rendering: auto;
     }
 
     .pdf-letterhead-names {
@@ -277,28 +285,23 @@
 
     .pdf-letterhead-title-block {
         position: relative;
-        flex: 1 1 auto;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
         text-align: center;
-        padding: 6px 8px;
         z-index: 2;
-        min-width: 0;
+        width: 44%;
+        padding-left: 4px !important;
+        padding-right: 4px !important;
     }
 
     .pdf-letterhead-top-spacer {
-        flex: 0 0 22%;
-        max-width: 22%;
-        align-self: stretch;
+        width: 22%;
+        padding: 0 !important;
     }
 
     .pdf-letterhead-ar {
-        font-size: 16pt;
+        font-size: 13pt;
         font-weight: 700;
         color: #0d4a86;
-        letter-spacing: 0.45em;
+        letter-spacing: 0.14em;
         line-height: 1.35;
         margin-bottom: 3px;
         text-align: center;
@@ -307,7 +310,7 @@
     }
 
     .pdf-letterhead-subtitle-en {
-        font-size: 10.5pt;
+        font-size: 10pt;
         font-weight: 600;
         color: #4a4a4a;
         line-height: 1.35;
