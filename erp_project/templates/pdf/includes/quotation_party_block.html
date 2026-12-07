@@ -1,0 +1,79 @@
+<div class="pdf-quotation-header pdf-quotation-header--doc-meta">
+    <div class="pdf-q-doc-bar">
+        <span class="pdf-doc-type">{{ document_heading|default:"QUOTATION" }}</span>
+        <span class="pdf-doc-ref">{{ document_number|default:"—" }}</span>
+    </div>
+
+    {% if party or pdf_header_meta_rows or estimate %}
+    <table class="pdf-q-split" role="presentation">
+        <tr>
+            <td class="pdf-q-col pdf-q-col-to">
+                <div class="addr-label">{{ pdf_to_label|default:"To" }}</div>
+                {% if party %}
+                    {% if party.company %}
+                    <div class="addr-name">{{ party.company }}</div>
+                    {% if party.name %}
+                    <div class="addr-lines"><strong>Attn:</strong> {{ party.name }}</div>
+                    {% endif %}
+                    {% elif party.name %}
+                    <div class="addr-name">{{ party.name }}</div>
+                    {% if party.contact_person %}
+                    <div class="addr-lines"><strong>Attn:</strong> {{ party.contact_person }}</div>
+                    {% endif %}
+                    {% endif %}
+                    <div class="addr-lines">
+                        {% if party.address %}<div>{{ party.address|linebreaksbr }}</div>{% endif %}
+                        {% if party.city or party.country %}
+                        <div>{% if party.city %}{{ party.city }}{% endif %}{% if party.city and party.country %}, {% endif %}{% if party.country %}{{ party.country }}{% endif %}</div>
+                        {% endif %}
+                        {% if party.phone %}<div>{{ party.phone }}</div>{% endif %}
+                        {% if party.email %}<div>{{ party.email }}</div>{% endif %}
+                        {% if party.trn %}<div class="trn">TRN {{ party.trn }}</div>{% endif %}
+                    </div>
+                {% else %}
+                    <div class="addr-lines text-muted">—</div>
+                {% endif %}
+            </td>
+            <td class="pdf-q-col pdf-q-col-meta">
+                <div class="addr-label">{{ pdf_details_heading|default:"Details" }}</div>
+                <table class="pdf-q-meta-table" role="presentation">
+                    {% if pdf_header_meta_rows %}
+                        {% for row in pdf_header_meta_rows %}
+                        <tr>
+                            <th>{{ row.label }}</th>
+                            <td>{{ row.value }}</td>
+                        </tr>
+                        {% endfor %}
+                    {% elif estimate %}
+                        <tr>
+                            <th>{{ pdf_date_label|default:"Date" }}</th>
+                            <td>{{ estimate.date|date:"d/m/Y" }}</td>
+                        </tr>
+                        <tr>
+                            <th>Valid until</th>
+                            <td>{{ estimate.valid_until|date:"d/m/Y"|default:"On request" }}</td>
+                        </tr>
+                        {% if estimate.type_of_work %}
+                        <tr>
+                            <th>Work</th>
+                            <td>{{ estimate.get_type_of_work_display }}</td>
+                        </tr>
+                        {% endif %}
+                        {% if estimate.scope_of_work %}
+                        <tr>
+                            <th>Scope</th>
+                            <td>{{ estimate.scope_of_work_label }}</td>
+                        </tr>
+                        {% elif estimate.scope %}
+                        <tr>
+                            <th>Scope</th>
+                            <td>{{ estimate.scope_display_labels|join:", " }}</td>
+                        </tr>
+                        {% endif %}
+                    {% endif %}
+                </table>
+            </td>
+        </tr>
+    </table>
+    {% endif %}
+</div>

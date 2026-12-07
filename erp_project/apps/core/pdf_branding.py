@@ -8,6 +8,32 @@ from pathlib import Path
 from django.conf import settings
 
 from apps.settings_app.models import CompanySettings
+import re
+
+
+def split_company_display_name(company_name: str) -> tuple[str, str]:
+    """e.g. AL NAJAH PIPELINE INSTALLATION → (AL NAJAH, PIPELINE INSTALLATION)."""
+    name = (company_name or '').strip()
+    if not name:
+        return '', ''
+    match = re.match(r'^(.+?)\s+(PIPELINE\s+.+)$', name, re.IGNORECASE)
+    if match:
+        primary = match.group(1).strip()
+        tagline = match.group(2).strip().upper()
+        return primary, tagline
+    words = name.split()
+    if len(words) >= 3:
+        return ' '.join(words[:2]), ' '.join(words[2:]).upper()
+    if len(words) == 2:
+        return words[0], words[1].upper()
+    return name, ''
+
+
+def pdf_website_display(url: str) -> str:
+    raw = (url or '').strip()
+    if not raw:
+        return ''
+    return re.sub(r'^https?://', '', raw, flags=re.IGNORECASE).rstrip('/')
 
 
 def pdf_media_absolute_url(request, file_field, *, for_weasyprint: bool = False) -> str:
@@ -61,6 +87,9 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
             if p:
                 phones.append(p)
 
+    company_primary, company_tagline = split_company_display_name(company.company_name)
+    phone_display = ', '.join(phones) if phones else (company.phone or '').strip()
+
     return {
         'company': company,
         'logo_absolute_url': logo_absolute_url,
@@ -71,6 +100,10 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
         'pdf_footer_services': footer_services,
         'pdf_footer_service_items': [s.strip() for s in footer_services.split('|') if s.strip()],
         'pdf_company_phones': phones,
+        'pdf_company_phone_display': phone_display,
+        'pdf_company_name_primary': company_primary,
+        'pdf_company_name_tagline': company_tagline,
+        'pdf_website_display': pdf_website_display(company.website),
         'pdf_lpg_badge_label': services_badge,
     }
 
@@ -171,8 +204,9 @@ def compact_pdf_header_for_purchase_order(po) -> dict:
         rows.append(pdf_meta_row('Purchase request', po.purchase_request.pr_number))
     if po.service_request_id:
         rows.append(pdf_meta_row('Service request', po.service_request.sr_number))
-    if po.payment_terms:
-        rows.append(pdf_meta_row('Payment terms', po.payment_terms))
+    vendor_terms = getattr(po.vendor, 'payment_terms', None) if po.vendor_id else None
+    if vendor_terms:
+        rows.append(pdf_meta_row('Payment terms', vendor_terms))
     return compact_pdf_header_context(
         heading='PURCHASE ORDER',
         number=po.po_number,

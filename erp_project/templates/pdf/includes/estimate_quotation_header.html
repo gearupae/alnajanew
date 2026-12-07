@@ -1,106 +1,15 @@
-{# Compact branded header (proforma / quotation style) — company + doc no., To vs details #}
-{% with party=pdf_party|default:estimate.customer %}
-<div class="pdf-quotation-header pdf-quotation-header--compact">
-    <div class="pdf-q-top">
-        <div class="pdf-q-company">
-            {% if logo_absolute_url %}
-            <img src="{{ logo_absolute_url }}" alt="" class="pdf-q-logo">
-            {% endif %}
-            <div class="pdf-q-company-text">
-                <div class="pdf-q-company-name">{{ company.company_name }}</div>
-                {% if company.address %}<div class="pdf-q-addr">{{ company.address|linebreaksbr }}</div>{% endif %}
-                <div class="pdf-q-contact-inline">
-                    {% if company.phone %}{{ company.phone }}{% endif %}
-                    {% if company.email %}{% if company.phone %} · {% endif %}{{ company.email }}{% endif %}
-                    {% if company.tax_id %}{% if company.phone or company.email %} · {% endif %}TRN {{ company.tax_id }}{% endif %}
-                </div>
-            </div>
-            {% if pdf_stamp_url or pdf_footer_badge_url or pdf_image_1_url or pdf_image_2_url %}
-            <div class="pdf-q-badges">
-                {% if pdf_stamp_url or pdf_image_1_url %}
-                <img src="{{ pdf_stamp_url|default:pdf_image_1_url }}" alt="">
-                {% endif %}
-                {% if pdf_footer_badge_url or pdf_image_2_url %}
-                <img src="{{ pdf_footer_badge_url|default:pdf_image_2_url }}" alt="">
-                {% endif %}
-            </div>
-            {% endif %}
-        </div>
-        <div class="pdf-q-doc-id">
-            <span class="pdf-doc-type">{{ document_heading|default:estimate.document_title|default:"QUOTATION" }}</span>
-            <span class="pdf-doc-ref">{{ document_number|default:estimate.display_estimate_number }}</span>
-        </div>
-    </div>
-
-    {% if party or estimate or pdf_header_meta_rows %}
-    <div class="pdf-q-split">
-        <div class="pdf-q-col pdf-q-col-to">
-            <div class="addr-label">{{ pdf_to_label|default:"To" }}</div>
-            {% if party %}
-                {% if party.company %}
-                <div class="addr-name">{{ party.company }}</div>
-                {% if party.name %}
-                <div class="addr-lines"><strong>Attn:</strong> {{ party.name }}</div>
-                {% endif %}
-                {% elif party.name %}
-                <div class="addr-name">{{ party.name }}</div>
-                {% if party.contact_person %}
-                <div class="addr-lines"><strong>Attn:</strong> {{ party.contact_person }}</div>
-                {% endif %}
-                {% endif %}
-                <div class="addr-lines">
-                    {% if party.address %}<div>{{ party.address|linebreaksbr }}</div>{% endif %}
-                    {% if party.city or party.country %}
-                    <div>{% if party.city %}{{ party.city }}{% endif %}{% if party.city and party.country %}, {% endif %}{% if party.country %}{{ party.country }}{% endif %}</div>
-                    {% endif %}
-                    {% if party.phone %}<div>{{ party.phone }}</div>{% endif %}
-                    {% if party.email %}<div>{{ party.email }}</div>{% endif %}
-                    {% if party.trn %}<div class="trn">TRN {{ party.trn }}</div>{% endif %}
-                </div>
-            {% else %}
-                <div class="addr-lines text-muted">—</div>
-            {% endif %}
-        </div>
-        <div class="pdf-q-col pdf-q-col-meta">
-            <div class="addr-label">{{ pdf_details_heading|default:"Details" }}</div>
-            <div class="pdf-q-meta-list">
-                {% if pdf_header_meta_rows %}
-                    {% for row in pdf_header_meta_rows %}
-                    <div class="pdf-q-meta-row{% if row.stack %} pdf-q-meta-row--stack{% endif %}">
-                        <span>{{ row.label }}</span>
-                        <span>{{ row.value }}</span>
-                    </div>
-                    {% endfor %}
-                {% elif estimate %}
-                <div class="pdf-q-meta-row">
-                    <span>{{ pdf_date_label|default:"Date" }}</span>
-                    <span>{{ estimate.date|date:"d/m/Y" }}</span>
-                </div>
-                <div class="pdf-q-meta-row">
-                    <span>Valid until</span>
-                    <span>{{ estimate.valid_until|date:"d/m/Y"|default:"On request" }}</span>
-                </div>
-                {% if estimate.type_of_work %}
-                <div class="pdf-q-meta-row">
-                    <span>Work</span>
-                    <span>{{ estimate.get_type_of_work_display }}</span>
-                </div>
-                {% endif %}
-                {% if estimate.scope_of_work %}
-                <div class="pdf-q-meta-row pdf-q-meta-row--stack">
-                    <span>Scope</span>
-                    <span>{{ estimate.scope_of_work_label }}</span>
-                </div>
-                {% elif estimate.scope %}
-                <div class="pdf-q-meta-row pdf-q-meta-row--stack">
-                    <span>Scope</span>
-                    <span>{{ estimate.scope_display_labels|join:", " }}</span>
-                </div>
-                {% endif %}
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    {% endif %}
-</div>
+{# Branded letterhead + document meta (To / details) — used on all ERP PDFs #}
+{% include 'pdf/includes/letterhead_header.html' %}
+{% if pdf_party %}
+{% with party=pdf_party %}
+{% include 'pdf/includes/quotation_party_block.html' %}
 {% endwith %}
+{% elif estimate %}
+{% with party=estimate.customer %}
+{% include 'pdf/includes/quotation_party_block.html' %}
+{% endwith %}
+{% else %}
+{% with party=None %}
+{% include 'pdf/includes/quotation_party_block.html' %}
+{% endwith %}
+{% endif %}

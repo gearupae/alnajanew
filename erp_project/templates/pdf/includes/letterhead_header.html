@@ -1,2 +1,60 @@
-{# Legacy include — same compact header as quotations / proforma #}
-{% include 'pdf/includes/estimate_quotation_header.html' %}
+{# Al Najah branded PDF header — top panel + contact/certification row (matches company stationery) #}
+<header class="pdf-letterhead-header" role="banner">
+    <div class="pdf-letterhead-top">
+        <div class="pdf-letterhead-brand">
+            {% if logo_absolute_url %}
+            <img src="{{ logo_absolute_url }}" alt="" class="pdf-letterhead-logo pdf-letterhead-logo--solo">
+            {% else %}
+            <div class="pdf-letterhead-names">
+                <div class="pdf-letterhead-company">{{ pdf_company_name_primary|default:company.company_name }}</div>
+                {% if pdf_company_name_tagline %}
+                <span class="pdf-letterhead-company-sub">{{ pdf_company_name_tagline }}</span>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        <div class="pdf-letterhead-title-block">
+            <div class="pdf-letterhead-ar" dir="rtl" lang="ar">{{ pdf_header_subtitle_ar }}</div>
+            <div class="pdf-letterhead-subtitle-en">{{ pdf_header_subtitle }}</div>
+        </div>
+        <div class="pdf-letterhead-top-spacer" aria-hidden="true"></div>
+        <div class="pdf-letterhead-top-accent" aria-hidden="true"></div>
+    </div>
+
+    <div class="pdf-letterhead-contacts pdf-letterhead-contacts--header">
+        {% if pdf_company_phone_display or company.phone %}
+        <div class="pdf-letterhead-contact">
+            <span class="pdf-letterhead-contact-icon" aria-hidden="true">☎</span>
+            <span>{{ pdf_company_phone_display|default:company.phone }}</span>
+        </div>
+        {% endif %}
+        {% if company.email %}
+        <div class="pdf-letterhead-contact">
+            <span class="pdf-letterhead-contact-icon" aria-hidden="true">✉</span>
+            <span>{{ company.email }}</span>
+        </div>
+        {% endif %}
+        {% if company.website %}
+        <div class="pdf-letterhead-contact">
+            <span class="pdf-letterhead-contact-icon" aria-hidden="true">🌐</span>
+            <span>{{ pdf_website_display|default:company.website }}</span>
+        </div>
+        {% endif %}
+        <table class="pdf-letterhead-badges" role="presentation">
+            <tr>
+                {% if pdf_stamp_url or pdf_image_1_url %}
+                <td>
+                    <img src="{{ pdf_stamp_url|default:pdf_image_1_url }}" alt="" class="pdf-letterhead-badge-img" width="68" height="42">
+                </td>
+                {% endif %}
+                {% if pdf_footer_badge_url or pdf_image_2_url %}
+                <td>
+                    <img src="{{ pdf_footer_badge_url|default:pdf_image_2_url }}" alt="" class="pdf-letterhead-badge-img" width="42" height="42">
+                </td>
+                {% endif %}
+            </tr>
+        </table>
+    </div>
+</header>
+{# Running copy for WeasyPrint page margins — hidden on screen, taken out of flow in PDF #}
+{% include 'pdf/includes/letterhead_footer.html' with pdf_footer_role='running' %}

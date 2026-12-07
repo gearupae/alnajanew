@@ -3,7 +3,25 @@
     <style>
         @page {
             size: A4;
-            margin: 14mm;
+            /* Room for repeating letterhead (running header + footer) on every page. */
+            margin: 40mm 14mm 30mm 14mm;
+
+            /* @top-left + explicit width: full content width (not the center third). */
+            @top-left {
+                content: element(pdf-header);
+                width: 182mm;
+                margin: 0;
+                padding: 0;
+                vertical-align: top;
+            }
+
+            @bottom-left {
+                content: element(pdf-footer);
+                width: 182mm;
+                margin: 0;
+                padding: 0;
+                vertical-align: bottom;
+            }
         }
 
         * {
@@ -32,7 +50,7 @@
 
         body {
             font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            font-size: 11px;
+            font-size: 10pt;
             line-height: 1.45;
             color: var(--ink-soft);
             background: var(--white);
@@ -41,7 +59,7 @@
         .estimate-container {
             max-width: 210mm;
             margin: 0 auto;
-            padding: 12px 12px 16px;
+            padding: 12px 28px 16px;
             background: var(--white);
         }
 
@@ -66,7 +84,7 @@
         }
 
         .addr-label {
-            font-size: 9px;
+            font-size: 9pt;
             text-transform: uppercase;
             letter-spacing: 0.12em;
             color: var(--graphite);
@@ -82,14 +100,14 @@
         }
 
         .addr-name {
-            font-size: 14px;
+            font-size: 11pt;
             font-weight: 700;
             color: var(--ink);
             margin-bottom: 6px;
         }
 
         .addr-lines {
-            font-size: 10px;
+            font-size: 10pt;
             color: var(--ink-soft);
             line-height: 1.55;
         }
@@ -170,7 +188,7 @@
             justify-content: space-between;
             gap: 8px;
             padding: 4px 0;
-            font-size: 9px;
+            font-size: 9pt;
             border-bottom: 1px solid var(--mist);
         }
 
@@ -194,7 +212,7 @@
             padding: 8px 10px;
             background: var(--white);
             border: 1px solid var(--mist);
-            font-size: 10px;
+            font-size: 10pt;
             color: var(--ink-soft);
         }
 
@@ -210,7 +228,7 @@
             color: var(--head-text);
             padding: 9px 6px;
             text-align: left;
-            font-size: 9px;
+            font-size: 9pt;
             text-transform: uppercase;
             letter-spacing: 0.04em;
             border: 1px solid var(--head-border);
@@ -224,7 +242,7 @@
         .items-table tbody td {
             padding: 8px 6px;
             border-bottom: 1px solid var(--mist);
-            font-size: 10px;
+            font-size: 10pt;
         }
 
         .items-table tbody td.text-center { text-align: center; }
@@ -237,7 +255,7 @@
         .group-row td {
             background: var(--mist) !important;
             font-weight: 700;
-            font-size: 9px;
+            font-size: 9pt;
             text-transform: uppercase;
             color: var(--ink-soft);
             letter-spacing: 0.04em;
@@ -246,15 +264,15 @@
         .group-total-row td {
             background: var(--paper) !important;
             font-weight: 700;
-            font-size: 10px;
+            font-size: 10pt;
             color: var(--ink);
             border-top: 1px solid var(--mist);
             white-space: nowrap;
         }
 
-        .item-number { color: var(--silver); font-size: 9px; }
+        .item-number { color: var(--silver); font-size: 9pt; }
         .item-description { font-weight: 500; color: var(--ink); }
-        .item-brand { font-size: 9px; color: var(--graphite); }
+        .item-brand { font-size: 9pt; color: var(--graphite); }
 
         /* Totals */
         .totals-section {
@@ -272,7 +290,7 @@
             justify-content: space-between;
             padding: 7px 12px;
             border-bottom: 1px solid var(--mist);
-            font-size: 10px;
+            font-size: 10pt;
         }
 
         .totals-row.subtotal { background: var(--white); }
@@ -281,7 +299,7 @@
         .totals-row.total {
             background: var(--head-bg);
             color: var(--head-text);
-            font-size: 13px;
+            font-size: 11pt;
             font-weight: 700;
             border: 1px solid var(--head-border);
             margin-top: 2px;
@@ -303,11 +321,11 @@
             border: 1px solid var(--mist);
             padding: 12px;
             margin-bottom: 16px;
-            font-size: 10px;
+            font-size: 10pt;
         }
 
         .amount-words-label {
-            font-size: 9px;
+            font-size: 9pt;
             text-transform: uppercase;
             letter-spacing: 0.08em;
             color: var(--graphite);
@@ -452,6 +470,17 @@
             }
             .no-print { display: none !important; }
             .estimate-container { padding: 0; max-width: none; }
+
+            .pdf-document-end {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .acceptance-section {
+                break-inside: avoid;
+                page-break-inside: avoid;
+                margin-top: 14px;
+            }
         }
 
         .print-actions {

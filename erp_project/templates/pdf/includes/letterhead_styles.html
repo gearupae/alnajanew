@@ -1,200 +1,184 @@
 <style>
     :root {
-        --pdf-navy: #0c2340;
+        --pdf-navy: #0b2d4d;
         --pdf-navy-deep: #081a2e;
-        --pdf-sky: #5eb8e8;
+        --pdf-sky: #78c9e4;
+        --pdf-sky-mid: #78c9e4;
         --pdf-sky-soft: #d9eef9;
-        --pdf-panel: #ececec;
+        --pdf-panel: #f4f4f4;
     }
 
     .pdf-letterhead-header {
-        background: var(--pdf-panel);
-        border-radius: 12px;
-        padding: 14px 16px 12px;
-        margin-bottom: 14px;
-        position: relative;
+        margin-bottom: 4px;
+        break-inside: avoid;
+        page-break-inside: avoid;
         overflow: hidden;
-        border: 1px solid #d4d4d4;
+        background: #fff;
+        width: 100%;
+        max-width: 100%;
     }
 
-    /* Compact quotation header (estimate / proforma PDF) */
-    .pdf-quotation-header--compact {
+    .pdf-letterhead-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 78px;
+        padding: 14px 16px 12px;
+        background: var(--pdf-panel);
+        position: relative;
+        overflow: hidden;
+    }
+
+    /* Solid cyan corner from stationery (ANJ LH) — parallelogram clipped by the header */
+    .pdf-letterhead-top-accent {
+        position: absolute;
+        top: 0;
+        right: -36px;
+        width: 210px;
+        height: 100%;
+        background: var(--pdf-sky);
+        transform: skewX(-22deg);
+        transform-origin: top right;
+        pointer-events: none;
+        z-index: 0;
+    }
+
+    /* Document meta block below letterhead */
+    .pdf-quotation-header--doc-meta {
         border: 1px solid #ddd;
-        border-radius: 6px;
-        margin-bottom: 10px;
+        border-radius: 0;
+        margin-bottom: 8px;
+        margin-top: 0;
         background: #fff;
         overflow: hidden;
         break-inside: avoid;
         page-break-inside: avoid;
     }
 
-    .pdf-q-top {
+    .pdf-q-doc-bar {
         display: flex;
-        align-items: flex-start;
         justify-content: space-between;
-        gap: 10px;
-        padding: 8px 10px;
-        border-bottom: 1px solid #e8e8e8;
-        background: #f7f7f7;
+        align-items: baseline;
+        gap: 12px;
+        padding: 6px 20px;
+        background: #f8f8f8;
+        border-bottom: 1px solid #ececec;
     }
 
-    .pdf-q-company {
-        display: flex;
-        align-items: flex-start;
-        gap: 8px;
-        flex: 1;
-        min-width: 0;
-    }
-
-    .pdf-q-logo {
-        max-height: 58px;
-        max-width: 100px;
-        object-fit: contain;
-        flex-shrink: 0;
-    }
-
-    .pdf-q-company-name {
-        font-size: 14px;
-        font-weight: 800;
-        color: var(--pdf-navy);
-        text-transform: uppercase;
-        line-height: 1.2;
-        letter-spacing: 0.02em;
-    }
-
-    .pdf-q-addr {
-        font-size: 8px;
-        color: #444;
-        line-height: 1.35;
-        margin-top: 2px;
-    }
-
-    .pdf-q-contact-inline {
-        font-size: 8px;
-        color: #666;
-        margin-top: 2px;
-        line-height: 1.3;
-    }
-
-    .pdf-q-badges {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-shrink: 0;
-    }
-
-    .pdf-q-badges img {
-        max-height: 32px;
-        max-width: 64px;
-        object-fit: contain;
-    }
-
-    .pdf-q-doc-id {
-        text-align: right;
-        flex-shrink: 0;
-        line-height: 1.25;
-    }
-
-    .pdf-q-doc-id .pdf-doc-type {
-        display: block;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        color: var(--pdf-navy);
-        text-transform: uppercase;
-    }
-
-    .pdf-q-doc-id .pdf-doc-ref {
-        display: block;
-        font-size: 10px;
+    .pdf-q-doc-bar .pdf-doc-type {
+        font-size: 9pt;
         font-weight: 700;
-        color: #333;
-        margin-top: 2px;
+        letter-spacing: 0.12em;
+        color: #404040;
+        text-transform: uppercase;
+    }
+
+    .pdf-q-doc-bar .pdf-doc-ref {
+        font-size: 10pt;
+        font-weight: 700;
+        color: #262626;
     }
 
     .pdf-q-split {
-        display: flex;
-        gap: 0;
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
     }
 
-    .pdf-q-col {
-        flex: 1;
-        padding: 7px 10px;
-        font-size: 9px;
-        min-width: 0;
+    .pdf-q-split > tr > td {
+        vertical-align: top;
+        padding: 10px 20px;
+        font-size: 10pt;
     }
 
     .pdf-q-col-to {
-        border-right: 1px solid #ececec;
+        width: 54%;
+        border-right: 1px solid #e5e5e5;
+        padding-left: 20px;
+        padding-right: 20px;
     }
 
-    .pdf-quotation-header--compact .addr-label {
-        font-size: 8px;
+    .pdf-q-col-meta {
+        width: 46%;
+        padding-left: 20px;
+        padding-right: 20px;
+    }
+
+    /* Match quotation_document_styles .addr-* sizing (reference letterhead) */
+    .pdf-quotation-header--doc-meta .addr-label {
+        font-size: 8pt;
         margin-bottom: 4px;
         letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: #404040;
     }
 
-    .pdf-quotation-header--compact .addr-name {
-        font-size: 11px;
-        margin-bottom: 3px;
+    .pdf-quotation-header--doc-meta .addr-name {
+        font-size: 11pt;
+        font-weight: 700;
+        color: #0a0a0a;
+        margin-bottom: 2px;
+        line-height: 1.25;
     }
 
-    .pdf-quotation-header--compact .addr-lines {
-        font-size: 8.5px;
+    .pdf-quotation-header--doc-meta .addr-lines {
+        font-size: 9pt;
         line-height: 1.35;
+        color: #262626;
     }
 
-    .pdf-quotation-header--compact .addr-lines .trn {
+    .pdf-quotation-header--doc-meta .addr-lines .trn {
         margin-top: 4px;
         padding-top: 4px;
-        border-top: 1px dashed #e0e0e0;
-        font-size: 8px;
+        border-top: 1px dashed #e5e5e5;
+        font-size: 9pt;
+        font-weight: 600;
+        color: #0a0a0a;
     }
 
-    .pdf-q-meta-list {
-        display: flex;
-        flex-direction: column;
-        gap: 0;
+    .pdf-q-meta-table {
+        width: 100%;
+        border-collapse: collapse;
     }
 
-    .pdf-q-meta-row {
-        display: flex;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 2px 0;
-        font-size: 8.5px;
-        border-bottom: 1px solid #f4f4f4;
+    .pdf-q-meta-table th,
+    .pdf-q-meta-table td {
+        padding: 3px 0;
+        font-size: 9pt;
         line-height: 1.3;
+        border-bottom: 1px solid #e5e5e5;
+        vertical-align: top;
     }
 
-    .pdf-q-meta-row:last-child {
+    .pdf-q-meta-table tr:last-child th,
+    .pdf-q-meta-table tr:last-child td {
         border-bottom: none;
     }
 
-    .pdf-q-meta-row > span:first-child {
-        color: #888;
-        flex-shrink: 0;
-    }
-
-    .pdf-q-meta-row > span:last-child {
-        font-weight: 600;
-        color: #222;
-        text-align: right;
-    }
-
-    .pdf-q-meta-row--stack {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 2px;
-    }
-
-    .pdf-q-meta-row--stack > span:last-child {
-        text-align: left;
+    .pdf-q-meta-table th {
+        color: #737373;
         font-weight: 500;
+        text-align: left;
+        width: 42%;
+        padding-right: 8px;
+    }
+
+    .pdf-q-meta-table td {
+        font-weight: 600;
+        font-size: 9pt;
+        color: #262626;
+        text-align: right;
     }
 
     .estimate-container .pdf-letterhead-footer {
         margin-top: 14px;
+    }
+
+    /* Keep signature block + footer together when still in normal flow */
+    .pdf-document-end {
+        break-inside: avoid;
+        page-break-inside: avoid;
     }
 
     .pdf-letterhead-footer--compact {
@@ -225,41 +209,29 @@
         object-fit: contain;
     }
 
-    .pdf-letterhead-header::after {
-        content: "";
-        position: absolute;
-        top: -8px;
-        right: -20px;
-        width: 140px;
-        height: 90px;
-        background: linear-gradient(135deg, transparent 40%, var(--pdf-sky) 40%, var(--pdf-sky) 65%, transparent 65%);
-        border-radius: 0 0 0 40%;
-        opacity: 0.85;
-        pointer-events: none;
-    }
-
-    .pdf-letterhead-header-inner {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 12px;
-        position: relative;
-        z-index: 1;
-    }
-
     .pdf-letterhead-brand {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
         min-width: 0;
-        flex: 1;
+        position: relative;
+        z-index: 2;
+        justify-self: start;
+        flex-shrink: 0;
+        max-width: 42%;
     }
 
     .pdf-letterhead-logo {
-        max-height: 72px;
-        max-width: 120px;
+        max-height: 78px;
+        max-width: 110px;
         object-fit: contain;
         flex-shrink: 0;
+    }
+
+    .pdf-letterhead-logo--solo {
+        max-height: 64px;
+        max-width: 200px;
+        display: block;
     }
 
     .pdf-letterhead-names {
@@ -267,68 +239,127 @@
     }
 
     .pdf-letterhead-company {
-        font-size: 18px;
+        font-size: 17px;
         font-weight: 800;
         color: var(--pdf-navy);
-        letter-spacing: 0.02em;
-        line-height: 1.15;
+        letter-spacing: 0.03em;
+        line-height: 1.1;
         text-transform: uppercase;
     }
 
     .pdf-letterhead-company-sub {
         display: inline-block;
-        margin-top: 4px;
-        padding: 3px 8px;
+        margin-top: 5px;
+        padding: 4px 10px;
         background: var(--pdf-navy);
         color: #fff;
-        font-size: 9px;
+        font-size: 8.5px;
         font-weight: 700;
-        letter-spacing: 0.06em;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
+        border-radius: 4px;
+    }
+
+    .pdf-letterhead-title-block {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 8px 90px 8px 210px;
+        z-index: 2;
+        pointer-events: none;
+    }
+
+    .pdf-letterhead-top-spacer {
+        flex: 1;
+        min-width: 80px;
     }
 
     .pdf-letterhead-ar {
-        text-align: right;
-        font-size: 15px;
+        font-size: 14pt;
         font-weight: 700;
         color: var(--pdf-navy);
-        line-height: 1.3;
-        max-width: 42%;
+        line-height: 1.35;
+        margin-bottom: 4px;
+        text-align: center;
+        width: 100%;
     }
 
-    .pdf-letterhead-subtitle-row {
-        margin-top: 10px;
-        padding-top: 8px;
-        border-top: 1px solid #d0d0d0;
-        font-size: 9px;
+    .pdf-letterhead-subtitle-en {
+        font-size: 11pt;
         font-weight: 600;
-        color: #404040;
+        color: #505050;
+        line-height: 1.4;
         text-align: center;
-        position: relative;
-        z-index: 1;
+        width: 100%;
+        white-space: nowrap;
+    }
+
+    .pdf-letterhead-contacts--header {
+        background: #fff;
+        border-top: 1px solid #e0e0e0;
+        padding: 6px 12px;
+        margin: 0;
     }
 
     .pdf-letterhead-footer {
-        margin-top: 20px;
+        margin-top: 16px;
         padding-top: 0;
         break-inside: avoid;
         page-break-inside: avoid;
+        width: 100%;
+        background: #fff;
+    }
+
+    /*
+     * WeasyPrint (Download PDF): running header/footer must exist from page 1,
+     * so a print-only footer sits next to the header and is placed in @page margins.
+     * Screen preview keeps the in-flow footer at the end of the document.
+     */
+    @media screen {
+        .pdf-letterhead-footer--running { display: none; }
+    }
+
+    @media print {
+        .pdf-letterhead-header {
+            position: running(pdf-header);
+            margin-bottom: 0;
+            overflow: visible;
+            width: 182mm;
+            max-width: 182mm;
+        }
+
+        .pdf-letterhead-footer--flow { display: none !important; }
+
+        .pdf-letterhead-footer--running {
+            position: running(pdf-footer);
+            margin-top: 0;
+        }
     }
 
     .pdf-letterhead-contacts {
         display: flex;
-        flex-wrap: wrap;
-        gap: 14px 22px;
+        flex-wrap: nowrap;
+        gap: 10px 16px;
         align-items: center;
-        padding: 10px 4px 12px;
-        font-size: 9px;
-        color: #333;
+        font-size: 9pt;
+        color: var(--pdf-navy);
+        line-height: 1.3;
     }
 
     .pdf-letterhead-contact {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
     }
 
     .pdf-letterhead-contact-icon {
@@ -337,34 +368,41 @@
         border-radius: 50%;
         background: var(--pdf-navy);
         color: #fff;
-        display: flex;
+        display: inline-flex;
         align-items: center;
         justify-content: center;
         font-size: 11px;
         flex-shrink: 0;
+        line-height: 1;
     }
 
     .pdf-letterhead-badges {
         margin-left: auto;
-        display: flex;
-        align-items: center;
-        gap: 10px;
+        border-collapse: collapse;
+        flex-shrink: 0;
+    }
+
+    .pdf-letterhead-badges td {
+        padding: 0 4px;
+        vertical-align: middle;
     }
 
     .pdf-letterhead-badge-img {
+        height: 42px;
+        width: auto;
         max-height: 42px;
-        max-width: 100px;
         object-fit: contain;
+        display: block;
     }
 
     .pdf-letterhead-address-bar {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 8px;
-        font-size: 8.5px;
+        font-size: 10pt;
         color: #525252;
-        padding: 6px 0 8px;
-        border-bottom: 1px solid #e5e5e5;
+        padding: 8px 2px 10px;
+        line-height: 1.5;
     }
 
     .pdf-letterhead-address-pin {
@@ -381,56 +419,110 @@
     }
 
     .pdf-letterhead-sky-band {
-        height: 10px;
-        background: linear-gradient(90deg, var(--pdf-sky) 0%, var(--pdf-sky) 82%, var(--pdf-navy) 82%, var(--pdf-navy) 100%);
-        border-radius: 0 0 4px 4px;
-        margin-bottom: 8px;
+        height: 12px;
+        background: var(--pdf-sky-mid);
+        margin: 0 0 8px;
         position: relative;
+        overflow: visible;
     }
 
-    .pdf-letterhead-sky-band::after {
+    .pdf-letterhead-sky-flame {
+        position: absolute;
+        right: 0;
+        top: -2px;
+        width: 72px;
+        height: 28px;
+        background: linear-gradient(145deg, var(--pdf-sky) 0%, var(--pdf-sky-mid) 55%, #fff 56%);
+        border-radius: 50% 0 0 50%;
+        clip-path: polygon(0 35%, 100% 0, 100% 100%, 0 100%);
+    }
+
+    .pdf-letterhead-sky-flame::before {
         content: "";
         position: absolute;
-        right: 6%;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 48px;
-        height: 6px;
+        right: 18px;
+        top: 6px;
+        width: 22px;
+        height: 14px;
         background: repeating-linear-gradient(
-            -55deg,
+            -52deg,
             #fff,
-            #fff 4px,
-            transparent 4px,
-            transparent 8px
+            #fff 3px,
+            transparent 3px,
+            transparent 6px
         );
-        opacity: 0.9;
+        opacity: 0.85;
+    }
+
+    .pdf-letterhead-services-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
     }
 
     .pdf-letterhead-services {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
-        font-size: 8.5px;
+        gap: 4px 8px;
+        font-size: 9pt;
         font-weight: 700;
-        letter-spacing: 0.02em;
+        letter-spacing: 0.03em;
         text-transform: uppercase;
         color: #1a1a1a;
+        flex: 1;
+        min-width: 0;
+    }
+
+    .pdf-letterhead-services-item {
+        font-weight: 600;
+        text-transform: none;
+        letter-spacing: 0;
+        font-size: 9pt;
     }
 
     .pdf-letterhead-services-pill {
         background: var(--pdf-navy);
         color: #fff;
-        padding: 5px 10px;
-        border-radius: 6px;
-        font-size: 8px;
+        padding: 5px 12px;
+        border-radius: 5px;
+        font-size: 9pt;
         margin-right: 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
     }
 
     .pdf-letterhead-services-sep {
-        color: var(--pdf-sky);
+        color: var(--pdf-sky-mid);
         font-weight: 400;
-        padding: 0 2px;
+        padding: 0 1px;
+    }
+
+    .pdf-letterhead-social {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+
+    .pdf-letterhead-social-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        font-size: 9px;
+        font-weight: 700;
+        color: #222;
+        opacity: 0.85;
+    }
+
+    .pdf-letterhead-trn {
+        font-size: 9pt;
+        color: #737373;
+        margin-top: 6px;
     }
 
     .pdf-with-letterhead .addr-block.addr-from .addr-from-logo {

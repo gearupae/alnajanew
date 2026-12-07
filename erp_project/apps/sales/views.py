@@ -1928,6 +1928,7 @@ def _build_estimate_pdf_context(request, estimate, *, proforma_invoice=None, for
 
     context = {
         'estimate': estimate,
+        'pdf_party': estimate.customer,
         'proforma_invoice': proforma_invoice,
         'authorized_signature_url': authorized_signature_url,
         'customer_signature_url': '',
