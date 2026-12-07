@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Purchase Order — {{ po.po_number }}</title>
+    {% load text_extras %}
     {% include 'pdf/includes/quotation_document_styles.html' %}
 </head>
 <body>
@@ -84,10 +85,10 @@
         </div>
         {% endif %}
 
-        {% if po.terms_and_conditions %}
+        {% if po_terms_text %}
         <div class="notes-section">
             <div class="notes-title">Terms &amp; conditions</div>
-            <div class="notes-content">{{ po.terms_and_conditions|linebreaks }}</div>
+            <div class="notes-content">{{ po_terms_text|html_to_plain_breaks|linebreaks }}</div>
         </div>
         {% endif %}
 

@@ -30,6 +30,45 @@
 .invoice-item-cell .invoice-description-input.d-none {
     display: none !important;
 }
+.invoice-mode-service .select2-container {
+    display: none !important;
+}
+.invoice-line-type-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.3rem;
+}
+.invoice-line-type-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+}
+.invoice-mode-inventory .invoice-line-type-badge {
+    background: #e7f1ff;
+    color: #0d47a1;
+}
+.invoice-mode-service .invoice-line-type-badge {
+    background: #f4f4f5;
+    color: #3f3f46;
+}
+.invoice-item-picker-hint {
+    font-size: 0.78rem;
+}
+.invoice-inv-option-name {
+    font-weight: 600;
+    line-height: 1.25;
+}
+.invoice-inv-option-meta {
+    font-size: 0.75rem;
+    color: #6c757d;
+}
 </style>
 {% endblock %}
 
@@ -165,6 +204,21 @@
                     <small class="text-muted d-block">Heading on the PDF/print header (e.g. TAX INVOICE).</small>
                     {% if form.document_title.errors %}<div class="text-danger small">{{ form.document_title.errors|join:", " }}</div>{% endif %}
                 </div>
+                <div class="col-md-4">
+                    <label class="form-label d-block">PDF stamp</label>
+                    <div class="form-check form-switch mt-2">
+                        {{ form.show_stamp_on_pdf }}
+                        <label class="form-check-label" for="{{ form.show_stamp_on_pdf.id_for_label }}">Show stamp on PDF</label>
+                    </div>
+                    {% if company_invoice_stamp_url %}
+                    <div class="mt-2">
+                        <img src="{{ company_invoice_stamp_url }}" alt="Company stamp" class="img-thumbnail" width="106" height="106" style="width:106px;height:106px;object-fit:contain;object-position:center;">
+                    </div>
+                    {% else %}
+                    <small class="text-muted d-block">Upload a stamp in <a href="{% url 'settings:company' %}">Company Settings</a>.</small>
+                    {% endif %}
+                    {% if form.show_stamp_on_pdf.errors %}<div class="text-danger small">{{ form.show_stamp_on_pdf.errors|join:", " }}</div>{% endif %}
+                </div>
             </div>
         </div>
     </div>
@@ -218,13 +272,13 @@
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h6 class="mb-0 fw-semibold"><i class="fas fa-list me-2"></i>Line Items</h6>
             <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="invoiceLineModeToggle"
-                        title="Switch line entry between service description and inventory item">
-                    <i class="fas fa-boxes me-1" id="invoiceLineModeToggleIcon" aria-hidden="true"></i>
-                    <span id="invoiceLineModeToggleLabel">Inventory item</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addItemRow('service')"
+                        title="Add a custom service description (not from catalog)">
+                    <i class="fas fa-pen me-1"></i>Add service
                 </button>
-                <button type="button" class="btn btn-sm btn-primary" onclick="addItemRow()">
-                    <i class="fas fa-plus me-1"></i>Add Item
+                <button type="button" class="btn btn-sm btn-primary" onclick="addItemRow('inventory')"
+                        title="Search and add an inventory catalog item">
+                    <i class="fas fa-search me-1"></i>Add inventory item
                 </button>
             </div>
         </div>
@@ -249,15 +303,18 @@
                             <td class="invoice-item-cell">
                                 {{ item_form.id }}
                                 {{ item_form.inventory_item }}
-                                <select class="form-select form-select-sm invoice-inventory-select d-none" aria-label="Search inventory item"></select>
+                                <div class="invoice-line-type-row">
+                                    <span class="invoice-line-type-badge"></span>
+                                </div>
+                                <select class="form-select form-select-sm invoice-inventory-select d-none" aria-label="Search inventory catalog"></select>
                                 <input type="text" name="{{ item_form.prefix }}-description"
                                        class="form-control form-control-sm invoice-description-input"
                                        value="{{ item_form.description.value|default:'' }}"
-                                       placeholder="Service description…">
+                                       placeholder="Type service description…">
                             </td>
                             <td>
                                 <input type="number" name="{{ item_form.prefix }}-quantity" class="form-control form-control-sm item-qty" 
-                                       value="{{ item_form.quantity.value|default:1 }}" step="0.01" min="0.01" onchange="calculateRowTotal(this)">
+                                       value="{{ item_form.quantity.value|default:1|floatformat:'-2' }}" step="1" min="1" onchange="calculateRowTotal(this)">
                             </td>
                             <td>
                                 <input type="number" name="{{ item_form.prefix }}-unit_price" class="form-control form-control-sm item-price" 
@@ -339,6 +396,10 @@
                     </tfoot>
                 </table>
             </div>
+            <p class="text-muted invoice-item-picker-hint mb-0 px-3 py-2">
+                <strong>Inventory item</strong> searches the catalog (type a code or name).
+                <strong>Service</strong> is free text for work that is not in inventory.
+            </p>
         </div>
     </div>
 
@@ -368,6 +429,25 @@
         </div>
     </div>
 
+    <div class="card mb-4">
+        <div class="card-header">
+            <h6 class="mb-0 fw-semibold"><i class="fas fa-file-contract me-2"></i>Terms &amp; conditions</h6>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small mb-2">Shown at the bottom of the invoice PDF. Choose a template from <a href="{% url 'settings:company' %}#invoice-terms-templates">Company Settings</a>, or edit the text for this invoice.</p>
+            <div class="mb-3">
+                <label class="form-label" for="invoiceTermsTemplateSelect">Template</label>
+                <select id="invoiceTermsTemplateSelect" class="form-select">
+                    <option value="">— Select template —</option>
+                </select>
+            </div>
+            {{ form.terms_and_conditions }}
+            {% if form.terms_and_conditions.errors %}
+            <div class="text-danger small">{{ form.terms_and_conditions.errors|join:", " }}</div>
+            {% endif %}
+        </div>
+    </div>
+
     {% if object and object.is_active or not object %}
     <input type="hidden" name="is_active" value="on">
     {% endif %}
@@ -392,10 +472,49 @@ const taxCodes = [
 const defaultTaxCodeId = {% if default_tax_code %}{{ default_tax_code.id }}{% else %}null{% endif %};
 const invoicePaidAmount = {% if object %}{{ object.paid_amount|default:0 }}{% else %}0{% endif %};
 const INVOICE_INVENTORY_ITEMS = {{ invoice_inventory_items_json|default:"[]"|safe }};
+const INVOICE_ITEM_SEARCH_URL = '{% url "inventory:item_picker_search" %}';
 const INVOICE_PROJECT_OPTIONS = {{ invoice_project_options_json|default:"[]"|safe }};
 const INVOICE_PRESELECT_PROJECT_ID = {{ invoice_preselect_project_id|default:"null" }};
 const INVOICE_MAX_REMAINING_BILL = {% if invoice_max_remaining_bill is not None %}{{ invoice_max_remaining_bill }}{% else %}null{% endif %};
+const invoiceTermsTemplates = {{ invoice_terms_templates_json|default:"[]"|safe }};
 let formCount = {{ items_formset.total_form_count }};
+
+function setupInvoiceTermsTemplateSelect() {
+    const select = document.getElementById('invoiceTermsTemplateSelect');
+    const textarea = document.querySelector('[name="terms_and_conditions"]');
+    if (!select || !textarea) return;
+
+    const byId = {};
+    invoiceTermsTemplates.forEach(t => {
+        byId[String(t.id)] = t;
+        const opt = document.createElement('option');
+        opt.value = String(t.id);
+        opt.textContent = t.name + (t.is_default ? ' (default)' : '');
+        select.appendChild(opt);
+    });
+
+    function applySelectedTemplate() {
+        const template = byId[select.value];
+        if (!template) return;
+        textarea.value = template.body || '';
+    }
+
+    select.addEventListener('change', applySelectedTemplate);
+    select._applyInvoiceTextTemplate = applySelectedTemplate;
+    if (typeof $ !== 'undefined') {
+        $(select).on('select2:select change', applySelectedTemplate);
+    }
+
+    {% if not object %}
+    const defaultTemplate = invoiceTermsTemplates.find(t => t.is_default) || invoiceTermsTemplates[0];
+    if (defaultTemplate) {
+        select.value = String(defaultTemplate.id);
+        if (!(textarea.value || '').trim()) {
+            applySelectedTemplate();
+        }
+    }
+    {% endif %}
+}
 
 function escapeHtml(text) {
     return String(text || '')
@@ -446,6 +565,28 @@ function setInvoiceRowInventoryId(row, inventoryId) {
     }
 }
 
+function cacheInvoiceInventoryMeta(meta) {
+    if (!meta || meta.id == null) return;
+    const id = String(meta.id);
+    const existing = INVOICE_INVENTORY_ITEMS.find(function (x) { return String(x.id) === id; });
+    const row = {
+        id: meta.id,
+        label: meta.text || meta.label || ((meta.item_code ? meta.item_code + ' - ' : '') + (meta.name || '')),
+        name: meta.name || '',
+        item_code: meta.item_code || '',
+        selling_price: meta.selling_price != null ? String(meta.selling_price) : '0.00',
+        tax_code_id: meta.tax_code_id || null,
+        item_type: meta.item_type || 'product',
+        item_type_label: meta.item_type_label || (meta.item_type === 'service' ? 'Service' : 'Product'),
+        brand: meta.brand || '',
+    };
+    if (existing) {
+        Object.assign(existing, row);
+    } else {
+        INVOICE_INVENTORY_ITEMS.push(row);
+    }
+}
+
 function resolveInvoiceRowInventorySelectValue(row) {
     const savedId = getInvoiceRowInventoryId(row);
     if (savedId) {
@@ -455,6 +596,20 @@ function resolveInvoiceRowInventorySelectValue(row) {
     return guessInvoiceInventoryIdFromDescription(descInput ? descInput.value : '');
 }
 
+function getInvoiceSelectMeta(selectEl, val) {
+    if (!val) return null;
+    let meta = INVOICE_INVENTORY_ITEMS.find(function (x) { return String(x.id) === String(val); });
+    if (meta) return meta;
+    if (typeof $ !== 'undefined' && $.fn.select2) {
+        const data = $(selectEl).select2('data');
+        if (data && data.length && String(data[0].id) === String(val)) {
+            cacheInvoiceInventoryMeta(data[0]);
+            return INVOICE_INVENTORY_ITEMS.find(function (x) { return String(x.id) === String(val); });
+        }
+    }
+    return null;
+}
+
 function syncInvoiceRowFromSelect(selectEl, row, options) {
     const forcePrice = !!(options && options.forcePrice);
     const val = selectEl.value || '';
@@ -462,9 +617,13 @@ function syncInvoiceRowFromSelect(selectEl, row, options) {
     if (!val) {
         return;
     }
-    const meta = INVOICE_INVENTORY_ITEMS.find(function (x) { return String(x.id) === String(val); });
+    const meta = getInvoiceSelectMeta(selectEl, val);
     if (!meta) {
         return;
+    }
+    const descInput = row.querySelector('.invoice-description-input');
+    if (descInput && meta.name && getInvoiceRowLineType(row) === 'inventory') {
+        descInput.value = meta.name;
     }
     const price = row.querySelector('.item-price');
     if (price) {
@@ -493,32 +652,88 @@ function destroyInvoiceInventorySelect2(selectEl) {
     }
 }
 
+function formatInvoiceInventoryOption(item) {
+    if (!item.id) {
+        return item.text || 'Type to search catalog…';
+    }
+    const typeLabel = item.item_type_label || (item.item_type === 'service' ? 'Service' : 'Product');
+    const bits = [item.item_code, typeLabel, item.brand].filter(Boolean);
+    const wrap = document.createElement('div');
+    const name = document.createElement('div');
+    name.className = 'invoice-inv-option-name';
+    name.textContent = item.name || item.text || '';
+    wrap.appendChild(name);
+    if (bits.length) {
+        const meta = document.createElement('div');
+        meta.className = 'invoice-inv-option-meta';
+        meta.textContent = bits.join(' · ');
+        wrap.appendChild(meta);
+    }
+    return wrap;
+}
+
 function bindInvoiceInventorySelectHandlers(selectEl) {
     if (!selectEl || typeof $ === 'undefined') return;
     const $el = $(selectEl);
     $el.off('change.invoiceInv select2:select.invoiceInv select2:clear.invoiceInv');
-    $el.on('change.invoiceInv select2:select.invoiceInv select2:clear.invoiceInv', function () {
+    $el.on('select2:select.invoiceInv', function (e) {
         const row = selectEl.closest('tr');
+        if (e.params && e.params.data) {
+            cacheInvoiceInventoryMeta(e.params.data);
+        }
+        syncInvoiceRowFromSelect(selectEl, row, { forcePrice: true });
+    });
+    $el.on('change.invoiceInv select2:clear.invoiceInv', function () {
+        const row = selectEl.closest('tr');
+        setInvoiceRowInventoryId(row, '');
         syncInvoiceRowFromSelect(selectEl, row, { forcePrice: false });
     });
 }
 
 function initInvoiceInventorySelect2(selectEl, selectedId) {
     if (!selectEl || typeof $ === 'undefined' || !$.fn.select2) return;
-    if (!Array.isArray(INVOICE_INVENTORY_ITEMS) || !INVOICE_INVENTORY_ITEMS.length) return;
     const current = selectedId != null && selectedId !== '' ? String(selectedId) : (selectEl.value || '');
     destroyInvoiceInventorySelect2(selectEl);
-    selectEl.innerHTML = getInvoiceInventoryOptions(current);
+    selectEl.innerHTML = '';
+    selectEl.appendChild(new Option('', '', false, false));
+    if (current) {
+        const meta = INVOICE_INVENTORY_ITEMS.find(function (x) { return String(x.id) === current; });
+        const label = meta ? (meta.label || ((meta.item_code || '') + ' — ' + (meta.name || ''))) : current;
+        selectEl.appendChild(new Option(label, current, true, true));
+    }
     const $el = $(selectEl);
     $el.select2({
         theme: 'bootstrap-5',
         width: '100%',
-        placeholder: 'Search inventory item…',
+        placeholder: 'Type to search inventory catalog…',
         allowClear: true,
         dropdownParent: $(document.body),
-        minimumResultsForSearch: 0,
+        minimumInputLength: 0,
         dropdownAutoWidth: true,
         dropdownCssClass: 'invoice-inventory-select2-dropdown',
+        ajax: {
+            url: INVOICE_ITEM_SEARCH_URL,
+            dataType: 'json',
+            delay: 200,
+            data: function (params) {
+                return { q: params.term || '', selected: current || '' };
+            },
+            processResults: function (data) {
+                const results = data.results || [];
+                results.forEach(cacheInvoiceInventoryMeta);
+                return { results: results };
+            },
+        },
+        templateResult: formatInvoiceInventoryOption,
+        templateSelection: function (item) {
+            if (!item.id) return item.text || 'Type to search inventory catalog…';
+            return item.text || item.name || '';
+        },
+        language: {
+            searching: function () { return 'Searching catalog…'; },
+            noResults: function () { return 'No matching inventory items'; },
+            inputTooShort: function () { return 'Type a code or name'; },
+        },
     });
     if (current) {
         $el.val(current).trigger('change.select2');
@@ -551,65 +766,52 @@ function resolveInvoiceLineDescriptionForSubmit(row) {
     return meta ? (meta.name || meta.label || '').trim() : '';
 }
 
-function initAllInvoiceInventorySelect2() {
-    document.querySelectorAll('#itemsBody .item-row').forEach(function (row) {
-        if (row.style.display === 'none') return;
-        initInvoiceRowInventorySelect(row);
+function detectRowLineType(row) {
+    if (getInvoiceRowInventoryId(row)) {
+        return 'inventory';
+    }
+    const desc = (row.querySelector('.invoice-description-input')?.value || '').trim();
+    if (desc) {
+        return 'service';
+    }
+    return 'inventory';
+}
+
+function getInvoiceRowLineType(row) {
+    return row?.dataset.lineType === 'service' ? 'service' : 'inventory';
+}
+
+function ensureInvoiceRowTypeControls(row) {
+    const cell = row.querySelector('.invoice-item-cell');
+    if (!cell) return;
+    let bar = cell.querySelector('.invoice-line-type-row');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'invoice-line-type-row';
+        bar.innerHTML = '<span class="invoice-line-type-badge"></span>';
+        cell.insertBefore(bar, cell.firstChild);
+    }
+    bar.querySelectorAll('.invoice-line-type-switch').forEach(function (btn) {
+        btn.remove();
     });
-}
-
-let invoiceLineEntryMode = 'service';
-
-function getInvoiceLineEntryMode() {
-    return invoiceLineEntryMode === 'inventory' ? 'inventory' : 'service';
-}
-
-function detectInitialInvoiceLineEntryMode() {
-    const rows = document.querySelectorAll('#itemsBody .item-row');
-    for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        if (row.style.display === 'none') continue;
-        if (getInvoiceRowInventoryId(row)) {
-            return 'inventory';
-        }
-    }
-    return 'service';
-}
-
-function updateInvoiceLineModeToggleUi() {
-    const label = document.getElementById('invoiceLineModeToggleLabel');
-    const icon = document.getElementById('invoiceLineModeToggleIcon');
-    const btn = document.getElementById('invoiceLineModeToggle');
-    if (!label || !btn) return;
-    const mode = getInvoiceLineEntryMode();
-    if (mode === 'inventory') {
-        label.textContent = 'Service line';
-        if (icon) {
-            icon.className = 'fas fa-pen me-1';
-        }
-        btn.classList.remove('btn-outline-secondary');
-        btn.classList.add('btn-secondary');
-        btn.setAttribute('aria-pressed', 'true');
-    } else {
-        label.textContent = 'Inventory item';
-        if (icon) {
-            icon.className = 'fas fa-boxes me-1';
-        }
-        btn.classList.remove('btn-secondary');
-        btn.classList.add('btn-outline-secondary');
-        btn.setAttribute('aria-pressed', 'false');
-    }
 }
 
 function applyInvoiceRowLineMode(row) {
     if (!row) return;
-    const mode = getInvoiceLineEntryMode();
+    const mode = getInvoiceRowLineType(row);
+    ensureInvoiceRowTypeControls(row);
     const cell = row.querySelector('.invoice-item-cell');
     const selectEl = row.querySelector('.invoice-inventory-select');
     const descInput = row.querySelector('.invoice-description-input');
+    const badge = row.querySelector('.invoice-line-type-badge');
     if (cell) {
         cell.classList.toggle('invoice-mode-service', mode === 'service');
         cell.classList.toggle('invoice-mode-inventory', mode === 'inventory');
+    }
+    if (badge) {
+        badge.innerHTML = mode === 'inventory'
+            ? '<i class="fas fa-boxes"></i> Inventory item'
+            : '<i class="fas fa-pen"></i> Service';
     }
     if (mode === 'service') {
         if (selectEl) {
@@ -618,7 +820,7 @@ function applyInvoiceRowLineMode(row) {
         }
         if (descInput) {
             descInput.classList.remove('d-none');
-            descInput.placeholder = 'Service description…';
+            descInput.placeholder = 'Type service description…';
         }
     } else {
         if (selectEl) {
@@ -631,32 +833,12 @@ function applyInvoiceRowLineMode(row) {
     }
 }
 
-function applyInvoiceLineEntryModeToAllRows() {
+function initInvoiceLineRows() {
     document.querySelectorAll('#itemsBody .item-row').forEach(function (row) {
         if (row.style.display === 'none') return;
+        row.dataset.lineType = detectRowLineType(row);
         applyInvoiceRowLineMode(row);
     });
-}
-
-function setInvoiceLineEntryMode(mode) {
-    invoiceLineEntryMode = mode === 'inventory' ? 'inventory' : 'service';
-    updateInvoiceLineModeToggleUi();
-    applyInvoiceLineEntryModeToAllRows();
-}
-
-function toggleInvoiceLineEntryMode() {
-    const next = getInvoiceLineEntryMode() === 'service' ? 'inventory' : 'service';
-    if (next === 'service') {
-        document.querySelectorAll('#itemsBody .item-row').forEach(function (row) {
-            if (row.style.display === 'none') return;
-            setInvoiceRowInventoryId(row, '');
-            const sel = row.querySelector('.invoice-inventory-select');
-            if (sel) {
-                sel.value = '';
-            }
-        });
-    }
-    setInvoiceLineEntryMode(next);
 }
 
 function pricesIncludeVatEnabled() {
@@ -798,15 +980,16 @@ function calculateTotals() {
     }
 }
 
-function addItemRow() {
+function addItemRow(lineType) {
     const tbody = document.getElementById('itemsBody');
     const totalForms = document.getElementById('id_items-TOTAL_FORMS');
     const idx = parseInt(totalForms.value, 10);
     const row = document.createElement('tr');
     row.className = 'item-row';
+    row.dataset.lineType = lineType === 'service' ? 'service' : 'inventory';
     row.innerHTML = `
-        <td class="invoice-item-cell"><input type="hidden" name="items-${idx}-inventory_item" class="invoice-inventory-id-input" value=""><select class="form-select form-select-sm invoice-inventory-select d-none" aria-label="Search inventory item"></select><input type="text" name="items-${idx}-description" class="form-control form-control-sm invoice-description-input" value="" placeholder="Service description…"></td>
-        <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="1" step="0.01" min="0.01" onchange="calculateRowTotal(this)"></td>
+        <td class="invoice-item-cell"><input type="hidden" name="items-${idx}-inventory_item" class="invoice-inventory-id-input" value=""><div class="invoice-line-type-row"><span class="invoice-line-type-badge"></span></div><select class="form-select form-select-sm invoice-inventory-select d-none" aria-label="Search inventory catalog"></select><input type="text" name="items-${idx}-description" class="form-control form-control-sm invoice-description-input" value="" placeholder="Type service description…"></td>
+        <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="1" step="1" min="1" onchange="calculateRowTotal(this)"></td>
         <td><input type="number" name="items-${idx}-unit_price" class="form-control form-control-sm item-price" value="0" step="0.01" min="0" onchange="calculateRowTotal(this)"></td>
         <td>
             <select name="items-${idx}-tax_code" class="form-select form-select-sm item-tax-code" onchange="calculateRowTotal(this)">
@@ -1047,16 +1230,13 @@ function applyInvoicePreselectedProject() {
 }
 
 $(function () {
+    setupInvoiceTermsTemplateSelect();
     initInvoiceCustomerSelect2();
     initInvoiceEstimateSelect2();
     refreshInvoiceProjectSelect({ preserveSelection: true });
     initInvoiceCustomerProjectSync();
     setTimeout(applyInvoicePreselectedProject, 350);
-    setInvoiceLineEntryMode(detectInitialInvoiceLineEntryMode());
-    const lineModeToggle = document.getElementById('invoiceLineModeToggle');
-    if (lineModeToggle) {
-        lineModeToggle.addEventListener('click', toggleInvoiceLineEntryMode);
-    }
+    initInvoiceLineRows();
     updateVatPricingLabels();
     syncLineVatInclusiveFlags();
     document.querySelectorAll('#itemsBody tr.item-row').forEach(row => {
@@ -1101,7 +1281,7 @@ $(function () {
         invoiceForm.addEventListener('submit', function () {
             document.querySelectorAll('#itemsBody .item-row').forEach(function (row) {
                 if (row.style.display === 'none') return;
-                const mode = getInvoiceLineEntryMode();
+                const mode = getInvoiceRowLineType(row);
                 if (mode === 'service') {
                     setInvoiceRowInventoryId(row, '');
                 } else {

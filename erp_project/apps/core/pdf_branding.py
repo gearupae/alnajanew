@@ -60,6 +60,7 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
     logo_absolute_url = pdf_media_absolute_url(request, company.logo, **kw)
     pdf_stamp_url = pdf_media_absolute_url(request, company.estimate_pdf_stamp_image, **kw)
     pdf_footer_badge_url = pdf_media_absolute_url(request, company.estimate_pdf_footer_image, **kw)
+    invoice_stamp_url = pdf_media_absolute_url(request, company.invoice_stamp_image, **kw)
 
     if not logo_absolute_url:
         static_logo = os.path.join(settings.BASE_DIR, 'static', 'logo.png')
@@ -95,6 +96,7 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
         'logo_absolute_url': logo_absolute_url,
         'pdf_stamp_url': pdf_stamp_url,
         'pdf_footer_badge_url': pdf_footer_badge_url,
+        'invoice_stamp_url': invoice_stamp_url,
         'pdf_header_subtitle': header_subtitle,
         'pdf_header_subtitle_ar': header_subtitle_ar,
         'pdf_footer_services': footer_services,

@@ -103,7 +103,7 @@
                     {% csrf_token %}
                     <div class="row">
                         <div class="col-md-4 mb-3">
-                            <label class="form-label">Paid from bank (Bank / Cash) <span class="text-danger">*</span></label>
+                            <label class="form-label">Paid from (Bank / Cash) <span class="text-danger">*</span></label>
                             {{ payment_form.bank_account }}
                         </div>
                         <div class="col-md-3 mb-3">
@@ -261,7 +261,7 @@
                             {% else %}—{% endif %}</div>
 </div>
                     <div class="col-6 col-md-4 col-xl-3">
-    <div class="overview-label">Paid from bank</div>
+    <div class="overview-label">Paid from</div>
     <div class="overview-value">{% if claim.paid_from_bank %}{{ claim.paid_from_bank.name }}{% else %}—{% endif %}</div>
 </div>
                     <div class="col-6 col-md-4 col-xl-3">

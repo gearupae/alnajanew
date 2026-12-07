@@ -2435,16 +2435,22 @@ function setupEstimateTextTemplateSelect(selectId, templates, textareaName, auto
         select.appendChild(opt);
     });
 
-    select.addEventListener('change', function() {
+    function applySelectedTemplate() {
         const template = byId[select.value];
         if (!template) return;
         textarea.value = template.body || '';
-    });
+    }
+
+    select.addEventListener('change', applySelectedTemplate);
+    select._applyEstimateTextTemplate = applySelectedTemplate;
 
     if (autoSelectDefault) {
         const defaultTemplate = templates.find(t => t.is_default) || templates[0];
         if (defaultTemplate) {
             select.value = String(defaultTemplate.id);
+            if (!(textarea.value || '').trim()) {
+                applySelectedTemplate();
+            }
         }
     }
 }
@@ -2671,6 +2677,10 @@ function initEstimateHeaderSelect2() {
             dropdownCssClass: 'estimate-header-select2-dropdown',
             placeholder: emptyLabel || undefined,
         });
+        if (el._applyEstimateTextTemplate) {
+            $el.off('select2:select.estimateText change.estimateText');
+            $el.on('select2:select.estimateText change.estimateText', el._applyEstimateTextTemplate);
+        }
     });
     const scopeEl = document.getElementById('id_scope');
     if (scopeEl) {

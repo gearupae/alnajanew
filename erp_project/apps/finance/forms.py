@@ -574,16 +574,30 @@ class BankTransferForm(forms.ModelForm):
         model = BankTransfer
         fields = ['transfer_date', 'from_bank', 'to_bank', 'amount', 'reference', 'notes']
         widgets = {
-            'transfer_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'transfer_date': forms.DateInput(
+                attrs={'type': 'date', 'class': 'form-control'},
+                format='%Y-%m-%d',
+            ),
             'notes': forms.Textarea(attrs={'rows': 2, 'class': 'form-control'}),
         }
     
     def __init__(self, *args, **kwargs):
+        from apps.finance.cash_payment_accounts import payment_bank_account_queryset
+        instance = kwargs.get('instance')
+        if not instance or not instance.pk:
+            kwargs.setdefault('initial', {})
+            kwargs['initial'].setdefault('transfer_date', date.today())
         super().__init__(*args, **kwargs)
+        self.fields['transfer_date'].input_formats = ['%Y-%m-%d']
+        sources = payment_bank_account_queryset()
+        cash_labels = ('Cash', 'Petty Cash')
         for field_name, field in self.fields.items():
             if field_name in ['from_bank', 'to_bank']:
                 field.widget.attrs['class'] = 'form-select'
-                field.queryset = BankAccount.objects.filter(is_active=True)
+                field.queryset = sources
+                field.label_from_instance = lambda obj, labels=cash_labels: (
+                    obj.name if (obj.bank_name or '') in labels else str(obj)
+                )
             elif field_name not in ['transfer_date', 'notes']:
                 field.widget.attrs['class'] = 'form-control'
     

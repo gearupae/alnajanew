@@ -124,6 +124,7 @@ KEEP_MODELS = {
     'settings_app.ModulePermission', 'settings_app.UserRole', 'settings_app.UserProfile',
     'settings_app.Company', 'settings_app.CompanySettings', 'settings_app.ItemSubGroupExpenseType',
     'settings_app.EstimateTextTemplate', 'settings_app.PurchaseOrderTermsTemplate',
+    'settings_app.InvoiceTermsTemplate',
     'settings_app.NumberSeries', 'settings_app.AuditLog', 'settings_app.ApprovalWorkflow',
     'settings_app.ApprovalConfiguration', 'settings_app.ApprovalConfigurationLevel',
     'settings_app.ApprovalAuditLog',
@@ -149,7 +150,7 @@ CHART = [
     # ---------------- Assets
     ('1000', 'Current Assets', A, 'other_current_assets', None, ''),
     ('1001', 'Cash & Bank', A, 'cash_bank', '1000', ''),
-    ('1010', 'Cash on Hand', A, 'cash_bank', '1001', 'cash'),
+    ('1010', 'Cash in Hand', A, 'cash_bank', '1001', 'cash'),
     ('1020', 'Petty Cash – Sweatha', A, 'cash_bank', '1001', 'cash'),
     ('1030', 'ADCB Bank – Current Account', A, 'cash_bank', '1001', 'cash'),
     ('1035', 'Mashreq Bank – Current Account', A, 'cash_bank', '1001', 'cash'),
@@ -329,6 +330,8 @@ MAPPING_MODULE = {
 BANKS = {
     'ADCB': {'name': 'ADCB Bank – Current Account', 'bank_name': 'Abu Dhabi Commercial Bank (ADCB)', 'gl': '1030'},
     'MASHREQ': {'name': 'Mashreq Bank – Current Account', 'bank_name': 'Mashreq Bank', 'gl': '1035'},
+    'CASH': {'name': 'Cash in Hand', 'bank_name': 'Cash', 'gl': '1010'},
+    'PETTY': {'name': 'Petty Cash – Sweatha', 'bank_name': 'Petty Cash', 'gl': '1020'},
 }
 
 UNIT_MAP = {

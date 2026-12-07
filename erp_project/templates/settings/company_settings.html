@@ -213,6 +213,21 @@
                 </div>
             </div>
 
+            <h6 class="fw-semibold mb-2">Invoice stamp</h6>
+            <p class="text-muted small mb-3">Uploaded stamp can be shown or hidden on each invoice PDF from the invoice form.</p>
+            <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                    <label class="form-label">Stamp image</label>
+                    <input type="file" name="invoice_stamp_image" class="form-control" accept="image/*">
+                    {% if object.invoice_stamp_image %}
+                    <div class="mt-2">
+                        <img src="{{ object.invoice_stamp_image.url }}" alt="Invoice stamp" class="img-thumbnail" width="106" height="106" style="width:106px;height:106px;object-fit:contain;object-position:center;">
+                    </div>
+                    <p class="text-muted small mb-0 mt-1">Prints at a fixed 28mm size on the invoice PDF, regardless of the uploaded file dimensions.</p>
+                    {% endif %}
+                </div>
+            </div>
+
             <div class="row g-3 mb-4">
                 <div class="col-12">
                     <div class="form-check form-switch mt-2">
@@ -367,6 +382,67 @@
     </div>
 </div>
 
+<div class="card border-0 shadow-sm mt-4" id="invoice-terms-templates">
+    <div class="card-body p-4">
+        <h5 class="fw-semibold mb-1">
+            <i class="fas fa-file-invoice-dollar me-2 text-primary"></i>Invoice — terms templates
+        </h5>
+        <p class="text-muted small mb-4">Manage reusable terms &amp; conditions for tax invoices. Pick a template to edit, or click <strong>New</strong> to create one. The default template is printed on invoice PDFs.</p>
+
+        <div class="border rounded p-3 bg-light-subtle">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-semibold mb-0">Terms &amp; conditions</h6>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="invoiceTermsNewBtn">
+                    <i class="fas fa-plus me-1"></i>New
+                </button>
+            </div>
+            <label class="form-label small text-muted" for="invoiceTermsTemplateSelect">Select template</label>
+            <select id="invoiceTermsTemplateSelect" class="form-select mb-3">
+                <option value="">— Choose a template —</option>
+                {% for t in invoice_terms_templates %}
+                <option value="{{ t.pk }}">{{ t.name }}{% if t.is_default %} (default){% endif %}{% if not t.is_active %} — inactive{% endif %}</option>
+                {% endfor %}
+            </select>
+
+            <form method="post" id="invoiceTermsTemplateForm" class="d-none">
+                {% csrf_token %}
+                <input type="hidden" name="invoice_terms_template_action" value="save">
+                <input type="hidden" name="template_id" id="invoiceTermsTemplateId" value="">
+                <input type="hidden" name="sort_order" id="invoiceTermsSortOrder" value="0">
+                <div class="mb-3">
+                    <label class="form-label" for="invoiceTermsTemplateName">Template name</label>
+                    <input type="text" name="name" id="invoiceTermsTemplateName" class="form-control" maxlength="120" required placeholder="e.g. Standard invoice terms">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="invoiceTermsTemplateBody">Text</label>
+                    <textarea name="body" id="invoiceTermsTemplateBody" class="form-control" rows="6" placeholder="Terms &amp; conditions text…"></textarea>
+                </div>
+                <div class="d-flex flex-wrap gap-3 mb-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="is_default" id="invoiceTermsTemplateDefault">
+                        <label class="form-check-label" for="invoiceTermsTemplateDefault">Default for new invoices</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="is_active" id="invoiceTermsTemplateActive" checked>
+                        <label class="form-check-label" for="invoiceTermsTemplateActive">Active</label>
+                    </div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                    <button type="button" class="btn btn-outline-danger btn-sm d-none" id="invoiceTermsDeleteBtn">Delete</button>
+                    <button type="button" class="btn btn-light btn-sm d-none" id="invoiceTermsCancelBtn">Cancel</button>
+                </div>
+            </form>
+            <form method="post" id="invoiceTermsDeleteForm" class="d-none">
+                {% csrf_token %}
+                <input type="hidden" name="invoice_terms_template_action" value="delete">
+                <input type="hidden" name="template_id" id="invoiceTermsDeleteTemplateId" value="">
+            </form>
+            <p class="text-muted small mb-0 mt-3" id="invoiceTermsEmptyHint"{% if invoice_terms_templates %} style="display:none"{% endif %}>No templates yet. Click <strong>New</strong> to create your first invoice terms template.</p>
+        </div>
+    </div>
+</div>
+
 <div class="card border-0 shadow-sm mt-4" id="po-terms-templates">
     <div class="card-body p-4">
         <h5 class="fw-semibold mb-1">
@@ -433,6 +509,7 @@
 <script>
 const clientNoteTemplates = {{ client_note_templates_json|safe }};
 const termsTemplates = {{ terms_templates_json|safe }};
+const invoiceTermsTemplates = {{ invoice_terms_templates_json|safe }};
 const poTermsTemplates = {{ po_terms_templates_json|safe }};
 
 function setupEstimateTemplateEditor(config) {
@@ -543,9 +620,13 @@ function setupEstimateTemplateEditor(config) {
 
     const params = new URLSearchParams(window.location.search);
     const preselect = params.get(urlParam);
-    if (preselect && byId[preselect]) {
-        select.value = preselect;
-        loadTemplate(byId[preselect], false);
+    let initial = preselect && byId[preselect] ? byId[preselect] : null;
+    if (!initial && templates.length) {
+        initial = templates.find(t => t.is_default) || templates.find(t => t.is_active) || templates[0];
+    }
+    if (initial) {
+        select.value = String(initial.id);
+        loadTemplate(initial, false);
     }
 }
 
@@ -585,6 +666,24 @@ document.addEventListener('DOMContentLoaded', function() {
         deleteTemplateIdInputId: 'termsDeleteTemplateId',
         emptyHintId: 'termsEmptyHint',
         urlParam: 'terms',
+    });
+    setupEstimateTemplateEditor({
+        templates: invoiceTermsTemplates,
+        selectId: 'invoiceTermsTemplateSelect',
+        formId: 'invoiceTermsTemplateForm',
+        templateIdInputId: 'invoiceTermsTemplateId',
+        sortOrderInputId: 'invoiceTermsSortOrder',
+        nameInputId: 'invoiceTermsTemplateName',
+        bodyInputId: 'invoiceTermsTemplateBody',
+        defaultInputId: 'invoiceTermsTemplateDefault',
+        activeInputId: 'invoiceTermsTemplateActive',
+        newBtnId: 'invoiceTermsNewBtn',
+        deleteBtnId: 'invoiceTermsDeleteBtn',
+        cancelBtnId: 'invoiceTermsCancelBtn',
+        deleteFormId: 'invoiceTermsDeleteForm',
+        deleteTemplateIdInputId: 'invoiceTermsDeleteTemplateId',
+        emptyHintId: 'invoiceTermsEmptyHint',
+        urlParam: 'invoice_terms',
     });
     setupEstimateTemplateEditor({
         templates: poTermsTemplates,

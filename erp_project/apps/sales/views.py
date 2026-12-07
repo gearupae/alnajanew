@@ -192,6 +192,9 @@ def _invoice_inventory_items_data(limit=2000):
             'item_code': item.item_code,
             'selling_price': str(item.selling_price or Decimal('0.00')),
             'tax_code_id': item.tax_code_id,
+            'item_type': item.item_type,
+            'item_type_label': 'Service' if item.item_type == 'service' else 'Product',
+            'brand': item.brand or '',
         }
         for item in Item.usable().order_by('name')[:limit]
     ]
@@ -1565,6 +1568,7 @@ def estimate_convert_to_invoice(request, pk):
     from .approval_rules import user_can_convert_estimate_follow_on
     from .estimate_conversion import copy_estimate_lines_to_invoice
     from .invoice_project_link import resolve_estimate_project, save_invoice_project_link
+    from .invoice_terms import default_invoice_terms_body
 
     if not user_can_convert_estimate_follow_on(request.user, estimate):
         messages.error(
@@ -1597,6 +1601,9 @@ def estimate_convert_to_invoice(request, pk):
         source='standard',
         pos_payment_method='cash',
         notes=estimate.notes,
+        terms_and_conditions=(
+            default_invoice_terms_body() or (estimate.terms_and_conditions or '')
+        ),
         prices_include_vat=estimate.prices_include_vat,
         discount_type=estimate.discount_type,
         discount_value=estimate.discount_value,
@@ -2506,6 +2513,31 @@ def _invoice_form_project_context():
     }
 
 
+def _invoice_terms_templates_context():
+    """Active invoice terms templates for the invoice form dropdown."""
+    from apps.settings_app.models import InvoiceTermsTemplate
+
+    templates = list(
+        InvoiceTermsTemplate.objects.filter(is_active=True)
+        .order_by('sort_order', 'name')
+        .values('id', 'name', 'body', 'is_default')
+    )
+    return {
+        'invoice_terms_templates_json': json.dumps(templates, cls=DjangoJSONEncoder),
+    }
+
+
+def _invoice_stamp_context():
+    from apps.settings_app.models import CompanySettings
+
+    cs = CompanySettings.get_settings()
+    return {
+        'company_invoice_stamp_url': (
+            cs.invoice_stamp_image.url if cs.invoice_stamp_image else ''
+        ),
+    }
+
+
 class InvoiceListView(PermissionRequiredMixin, ListView):
     """List all invoices."""
     model = Invoice
@@ -2735,6 +2767,8 @@ class InvoiceCreateView(CreatePermissionMixin, CreateView):
         else:
             context['items_formset'] = kwargs['items_formset']
         context.update(_invoice_form_project_context())
+        context.update(_invoice_terms_templates_context())
+        context.update(_invoice_stamp_context())
         context['prices_include_vat_editable'] = True
         if project_pk and proj is None:
             from apps.projects.models import Project
@@ -2834,6 +2868,8 @@ class InvoiceUpdateView(UpdatePermissionMixin, UpdateView):
         else:
             context['items_formset'] = kwargs['items_formset']
         context.update(_invoice_form_project_context())
+        context.update(_invoice_terms_templates_context())
+        context.update(_invoice_stamp_context())
         context['prices_include_vat_editable'] = self.object.status == 'draft'
         return context
 
@@ -3122,7 +3158,12 @@ def invoice_pdf(request, pk):
     
     vat_summary = invoice.build_vat_summary()
 
-    from apps.core.pdf_branding import compact_pdf_header_for_invoice, merge_pdf_branding_with_compact_header
+    from apps.core.pdf_branding import (
+        compact_pdf_header_for_invoice,
+        merge_pdf_branding_with_compact_header,
+        pdf_media_absolute_url,
+    )
+    from .invoice_terms import invoice_terms_for_pdf
 
     output_format = request.GET.get('format', 'html')
     for_weasy = output_format == 'pdf'
@@ -3132,11 +3173,19 @@ def invoice_pdf(request, pk):
             'invoice': invoice,
             'amount_words': amount_words,
             'vat_summary': vat_summary,
+            'invoice_terms_text': invoice_terms_for_pdf(invoice),
             'is_pdf': True,
         },
         compact_pdf_header_for_invoice(invoice),
         for_weasyprint=for_weasy,
     )
+    if not invoice.show_stamp_on_pdf:
+        context['invoice_stamp_url'] = ''
+    elif not context.get('invoice_stamp_url'):
+        stamp_field = getattr(context.get('company'), 'invoice_stamp_image', None)
+        context['invoice_stamp_url'] = pdf_media_absolute_url(
+            request, stamp_field, for_weasyprint=for_weasy
+        )
     
     # Check if we should return HTML (for browser print) or try PDF generation
     if output_format == 'pdf':

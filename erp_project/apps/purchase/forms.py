@@ -368,7 +368,11 @@ class PurchaseOrderForm(forms.ModelForm):
         if not self.instance.pk and not self.is_bound:
             from apps.settings_app.models import PurchaseOrderTermsTemplate
 
-            default_terms = (PurchaseOrderTermsTemplate.get_default_body() or '').strip()
+            from apps.core.html_text import html_to_plain_breaks
+
+            default_terms = html_to_plain_breaks(
+                PurchaseOrderTermsTemplate.get_default_body() or ''
+            )
             if default_terms:
                 self.fields['terms_and_conditions'].initial = default_terms
 
@@ -886,7 +890,8 @@ class ExpenseClaimPaymentForm(forms.Form):
     
     bank_account = forms.ModelChoiceField(
         queryset=None,
-        label='Paid from bank (Bank / Cash)',
+        label='Paid from (Bank / Cash)',
+        empty_label='Select bank or cash…',
         widget=forms.Select(attrs={'class': 'form-select'})
     )
     payment_date = forms.DateField(
@@ -899,9 +904,12 @@ class ExpenseClaimPaymentForm(forms.Form):
     )
     
     def __init__(self, *args, **kwargs):
-        from apps.finance.models import BankAccount
+        from apps.finance.cash_payment_accounts import payment_bank_account_queryset
         super().__init__(*args, **kwargs)
-        self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        self.fields['bank_account'].queryset = payment_bank_account_queryset()
+        self.fields['bank_account'].label_from_instance = lambda obj: (
+            obj.name if (obj.bank_name or '') in ('Cash', 'Petty Cash') else str(obj)
+        )
 
 
 # ============ RECURRING EXPENSE FORMS ============

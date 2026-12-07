@@ -509,6 +509,22 @@ def _resolve_subgroup_expense_type(raw):
     return ItemSubGroupExpenseType.objects.filter(pk=int(raw), is_active=True).first()
 
 
+def _item_picker_result(item):
+    type_label = 'Service' if item.item_type == 'service' else 'Product'
+    return {
+        'id': item.pk,
+        'text': f'{item.item_code} — {item.name}',
+        'name': item.name,
+        'item_code': item.item_code,
+        'item_type': item.item_type,
+        'item_type_label': type_label,
+        'brand': item.brand or '',
+        'selling_price': str(item.selling_price or Decimal('0.00')),
+        'purchase_price': str(item.purchase_price or Decimal('0.00')),
+        'tax_code_id': item.tax_code_id,
+    }
+
+
 @login_required
 def item_picker_search(request):
     """JSON search for item group membership picker (Select2 AJAX)."""
@@ -517,6 +533,12 @@ def item_picker_search(request):
         or PermissionChecker.has_permission(request.user, 'inventory', 'view')
         or PermissionChecker.has_permission(request.user, 'inventory', 'create')
         or PermissionChecker.has_permission(request.user, 'inventory', 'edit')
+        or PermissionChecker.has_permission(request.user, 'sales', 'view')
+        or PermissionChecker.has_permission(request.user, 'sales', 'create')
+        or PermissionChecker.has_permission(request.user, 'sales', 'edit')
+        or PermissionChecker.has_permission(request.user, 'purchase', 'view')
+        or PermissionChecker.has_permission(request.user, 'purchase', 'create')
+        or PermissionChecker.has_permission(request.user, 'purchase', 'edit')
     ):
         return JsonResponse({'results': []}, status=403)
 
@@ -533,7 +555,11 @@ def item_picker_search(request):
     if exclude_ids:
         qs = qs.exclude(pk__in=exclude_ids)
     if q:
-        qs = qs.filter(Q(item_code__icontains=q) | Q(name__icontains=q))
+        qs = qs.filter(
+            Q(item_code__icontains=q)
+            | Q(name__icontains=q)
+            | Q(brand__icontains=q)
+        )
 
     results = []
     seen = set()
@@ -542,13 +568,13 @@ def item_picker_search(request):
         if item_type:
             selected_qs = selected_qs.filter(item_type=item_type)
         for item in selected_qs:
-            results.append({'id': item.pk, 'text': f'{item.item_code} — {item.name}'})
+            results.append(_item_picker_result(item))
             seen.add(item.pk)
 
     for item in qs[:50]:
         if item.pk in seen:
             continue
-        results.append({'id': item.pk, 'text': f'{item.item_code} — {item.name}'})
+        results.append(_item_picker_result(item))
         seen.add(item.pk)
 
     return JsonResponse({'results': results})

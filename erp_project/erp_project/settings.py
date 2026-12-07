@@ -78,6 +78,10 @@ INSTALLED_APPS = [
     'apps.reports',
 ]
 
+AUTHENTICATION_BACKENDS = [
+    'apps.core.auth_backends.EmailOrUsernameModelBackend',
+]
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -196,7 +200,7 @@ NUMBER_SERIES = {
     'CUSTOMER': {'prefix': 'CUST', 'padding': 4},
     'VENDOR': {'prefix': 'VEND', 'padding': 4},
     'ESTIMATE': {'prefix': 'QUO', 'padding': 4},
-    # Sales tax invoices use SI/{month}/{year}/{n} in apps.sales.invoice_numbering (not generate_number).
+    # Sales tax invoices use SI/{MM}/{YYYY}/{nnn} in apps.sales.invoice_numbering (not generate_number).
     'INVOICE': {'prefix': 'INV', 'padding': 4},
     'PURCHASE_REQUEST': {'prefix': 'PR', 'padding': 4},
     'SERVICE_REQUEST': {'prefix': 'SR', 'padding': 4},

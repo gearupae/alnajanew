@@ -775,6 +775,14 @@ class Invoice(BaseModel):
         db_column='pos_whatsapp_shared_by_id',
     )
     notes = models.TextField(blank=True)
+    show_stamp_on_pdf = models.BooleanField(
+        default=True,
+        help_text='If true, the company stamp from Settings is printed on the invoice PDF.',
+    )
+    terms_and_conditions = models.TextField(
+        blank=True,
+        help_text='Terms and conditions printed on the invoice PDF.',
+    )
     prices_include_vat = models.BooleanField(
         default=False,
         help_text='If true, entered unit prices are VAT-inclusive; VAT is back-calculated.',
@@ -821,6 +829,8 @@ class Invoice(BaseModel):
         return f"{self.invoice_number} - {self.customer.name}"
     
     def save(self, *args, **kwargs):
+        from apps.core.html_text import html_to_plain_breaks
+
         if not self.invoice_number:
             from .invoice_numbering import generate_sales_invoice_number
 
@@ -828,7 +838,15 @@ class Invoice(BaseModel):
                 self.invoice_date,
                 exclude_pk=self.pk,
             )
+        if self.terms_and_conditions:
+            self.terms_and_conditions = html_to_plain_breaks(self.terms_and_conditions)
         super().save(*args, **kwargs)
+
+    def effective_terms_and_conditions(self):
+        """Invoice terms if set, otherwise the current default template."""
+        from .invoice_terms import invoice_terms_for_pdf
+
+        return invoice_terms_for_pdf(self)
     
     @property
     def balance(self):

@@ -1,3 +1,4 @@
+{% load text_extras %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -101,6 +102,13 @@
         </div>
         {% endif %}
 
+        {% if invoice_terms_text %}
+        <div class="notes-section">
+            <div class="notes-title">Terms &amp; conditions</div>
+            <div class="notes-content">{{ invoice_terms_text|html_to_plain_breaks|linebreaks }}</div>
+        </div>
+        {% endif %}
+
         <div class="notes-section">
             <div class="notes-title">Payment</div>
             <div class="notes-content">
@@ -108,6 +116,30 @@
                 {% if company.email %}<br><strong>Queries:</strong> {{ company.email }}{% endif %}
             </div>
         </div>
+
+        {% if invoice.show_stamp_on_pdf %}
+        {% if invoice_stamp_url or company.invoice_stamp_image %}
+        <table class="invoice-stamp-table pdf-document-end" role="presentation">
+            <tr>
+                <td class="invoice-stamp-for">
+                    For {{ company.company_name }}
+                </td>
+                <td class="invoice-stamp-cell">
+                    <div class="invoice-stamp-box">
+                        <img
+                            class="invoice-stamp-img"
+                            src="{% if invoice_stamp_url %}{{ invoice_stamp_url }}{% else %}{{ company.invoice_stamp_image.url }}{% endif %}"
+                            alt="Company stamp"
+                            width="106"
+                            height="106"
+                            style="width:28mm;height:28mm;max-width:28mm;max-height:28mm;object-fit:contain;object-position:center;"
+                        >
+                    </div>
+                </td>
+            </tr>
+        </table>
+        {% endif %}
+        {% endif %}
 
         <p style="margin-top:12px;font-size:8px;line-height:1.5;color:#737373;">
             Tax invoice issued in accordance with UAE Federal Decree-Law No. 8 of 2017 on Value Added Tax. Computer-generated document.

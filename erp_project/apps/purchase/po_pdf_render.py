@@ -49,12 +49,15 @@ def build_po_pdf_context(request, po, *, for_weasyprint=False):
         vat_summary[rate]['taxable'] += float(item.total)
         vat_summary[rate]['vat'] += float(item.vat_amount)
 
+    from .po_terms import po_terms_for_pdf
+
     return merge_pdf_branding_with_compact_header(
         request,
         {
             'po': po,
             'amount_words': amount_words,
             'vat_summary': vat_summary,
+            'po_terms_text': po_terms_for_pdf(po),
             'is_pdf': True,
         },
         compact_pdf_header_for_purchase_order(po),

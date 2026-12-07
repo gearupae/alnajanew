@@ -302,6 +302,12 @@ class CompanySettings(models.Model):
         null=True,
         help_text='Image 2 — shown under company VAT / TRN on estimate quotation PDFs (right).',
     )
+    invoice_stamp_image = models.ImageField(
+        upload_to='company/invoice_stamp/',
+        blank=True,
+        null=True,
+        help_text='Company stamp shown on invoice PDFs when the invoice has Show stamp on PDF enabled.',
+    )
     pdf_letterhead_subtitle = models.CharField(
         max_length=200,
         blank=True,
@@ -442,6 +448,10 @@ class PurchaseOrderTermsTemplate(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
+        from apps.core.html_text import html_to_plain_breaks
+
+        if self.body:
+            self.body = html_to_plain_breaks(self.body)
         super().save(*args, **kwargs)
         if self.is_default:
             PurchaseOrderTermsTemplate.objects.filter(
@@ -466,6 +476,56 @@ class PurchaseOrderTermsTemplate(models.Model):
             return template.body
         cs = CompanySettings.get_settings()
         return (cs.contract_default_terms or '').strip()
+
+
+class InvoiceTermsTemplate(models.Model):
+    """Reusable terms & conditions templates for sales invoices."""
+
+    name = models.CharField(max_length=120)
+    body = models.TextField(blank=True)
+    is_default = models.BooleanField(
+        default=False,
+        help_text='Pre-selected when creating a new invoice (only one default).',
+    )
+    sort_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['sort_order', 'name']
+        verbose_name = 'Invoice terms template'
+        verbose_name_plural = 'Invoice terms templates'
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        from apps.core.html_text import html_to_plain_breaks
+
+        if self.body:
+            self.body = html_to_plain_breaks(self.body)
+        super().save(*args, **kwargs)
+        if self.is_default:
+            InvoiceTermsTemplate.objects.filter(
+                is_default=True,
+            ).exclude(pk=self.pk).update(is_default=False)
+
+    @classmethod
+    def get_default_body(cls):
+        """Return body text for the default invoice terms template."""
+        template = (
+            cls.objects.filter(is_active=True, is_default=True)
+            .order_by('sort_order', 'name')
+            .first()
+        )
+        if not template:
+            template = (
+                cls.objects.filter(is_active=True)
+                .order_by('sort_order', 'name')
+                .first()
+            )
+        if template:
+            return template.body
+        return ''
 
 
 class NumberSeries(models.Model):

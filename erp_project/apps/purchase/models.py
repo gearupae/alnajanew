@@ -311,9 +311,19 @@ class PurchaseOrder(BaseModel):
         return f"{self.po_number} - {self.vendor.name}"
     
     def save(self, *args, **kwargs):
+        from apps.core.html_text import html_to_plain_breaks
+
         if not self.po_number:
             self.po_number = generate_number('PURCHASE_ORDER', PurchaseOrder, 'po_number')
+        if self.terms_and_conditions:
+            self.terms_and_conditions = html_to_plain_breaks(self.terms_and_conditions)
         super().save(*args, **kwargs)
+
+    def effective_terms_and_conditions(self):
+        """PO terms if set, otherwise the current default template."""
+        from .po_terms import po_terms_for_pdf
+
+        return po_terms_for_pdf(self)
     
     def calculate_totals(self):
         items = self.items.all()

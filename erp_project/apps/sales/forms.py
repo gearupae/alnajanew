@@ -68,7 +68,7 @@ class EstimateForm(forms.ModelForm):
                 }
             ),
             'client_note': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
-            'terms_and_conditions': forms.Textarea(attrs={'rows': 5, 'class': 'form-control'}),
+            'terms_and_conditions': forms.Textarea(attrs={'rows': 8, 'class': 'form-control'}),
             'prepared_by': forms.TextInput(attrs={'class': 'form-control'}),
             'document_title': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -428,7 +428,8 @@ class InvoiceForm(forms.ModelForm):
         model = Invoice
         fields = [
             'is_active', 'customer', 'estimate', 'invoice_date', 'due_date',
-            'status', 'document_title', 'notes', 'prices_include_vat',
+            'status', 'document_title', 'notes', 'terms_and_conditions', 'show_stamp_on_pdf',
+            'prices_include_vat',
             'discount_type', 'discount_value', 'round_off',
         ]
         widgets = {
@@ -441,12 +442,16 @@ class InvoiceForm(forms.ModelForm):
                 'id': 'id_document_title',
             }),
             'notes': forms.Textarea(attrs={'rows': 2, 'class': 'form-control'}),
+            'terms_and_conditions': forms.Textarea(attrs={'rows': 8, 'class': 'form-control'}),
             'discount_type': forms.Select(attrs={'class': 'form-select', 'id': 'id_discount_type'}),
             'discount_value': forms.NumberInput(
                 attrs={'class': 'form-control', 'step': '0.01', 'min': '0', 'id': 'id_discount_value'},
             ),
             'round_off': forms.NumberInput(
                 attrs={'class': 'form-control', 'step': '0.01', 'id': 'id_round_off'},
+            ),
+            'show_stamp_on_pdf': forms.CheckboxInput(
+                attrs={'class': 'form-check-input', 'role': 'switch', 'id': 'id_show_stamp_on_pdf'},
             ),
         }
     
@@ -475,6 +480,21 @@ class InvoiceForm(forms.ModelForm):
         if not self.instance.pk and not self.is_bound:
             self.fields['document_title'].initial = 'TAX INVOICE'
         self.fields['notes'].required = False
+        self.fields['show_stamp_on_pdf'].required = False
+        self.fields['show_stamp_on_pdf'].label = 'Show stamp on PDF'
+        if not self.instance.pk and not self.is_bound:
+            self.fields['show_stamp_on_pdf'].initial = True
+        self.fields['terms_and_conditions'].required = False
+        self.fields['terms_and_conditions'].label = 'Terms & conditions'
+        if not self.instance.pk and not self.is_bound:
+            from apps.core.html_text import html_to_plain_breaks
+            from apps.settings_app.models import InvoiceTermsTemplate
+
+            default_terms = html_to_plain_breaks(
+                InvoiceTermsTemplate.get_default_body() or ''
+            )
+            if default_terms:
+                self.fields['terms_and_conditions'].initial = default_terms
         tax_inclusive = (
             self.instance.prices_include_vat
             if self.instance.pk
@@ -586,6 +606,7 @@ class InvoiceItemForm(forms.ModelForm):
         ]
         widgets = {
             'inventory_item': forms.HiddenInput(attrs={'class': 'invoice-inventory-id-input'}),
+            'quantity': forms.NumberInput(attrs={'class': 'form-control form-control-sm item-qty', 'step': '1', 'min': '1'}),
             'is_vat_inclusive': forms.HiddenInput(),
         }
     
@@ -605,7 +626,18 @@ class InvoiceItemForm(forms.ModelForm):
         self.fields['tax_code'].queryset = TaxCode.objects.filter(is_active=True)
         self.fields['tax_code'].required = False
         self.fields['tax_code'].empty_label = "-- No Tax (Out of Scope) --"
-        
+
+        qty = self.initial.get('quantity')
+        if qty is None and getattr(self.instance, 'quantity', None) is not None:
+            qty = self.instance.quantity
+        if qty is not None:
+            try:
+                q = Decimal(str(qty))
+                if q == q.to_integral_value():
+                    self.initial['quantity'] = int(q)
+            except Exception:
+                pass
+
         if not self.instance.pk:
             default_tax_code = get_default_estimate_csv_tax_code()
             if default_tax_code:
