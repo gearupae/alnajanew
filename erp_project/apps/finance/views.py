@@ -2731,10 +2731,18 @@ def journal_register(request):
         
         source_module = entry.source_module or 'manual'
         label, css_class = source_classes.get(source_module, ('Unknown', 'bg-light'))
-        
+
         # Override for special entry types
         if entry.entry_type == 'reversal' or entry.reversal_of:
-            return (source_module, f'{label} (Reversal)', 'bg-warning')
+            # A reversal's own source_module is 'reversal'; show what it reverses
+            # (e.g. "Expense Claim (Reversal)") by reading the original entry.
+            origin_module = source_module
+            if entry.reversal_of and entry.reversal_of.source_module:
+                origin_module = entry.reversal_of.source_module
+            origin_label = source_classes.get(origin_module, (None, ''))[0]
+            if not origin_label:
+                origin_label = 'Journal'
+            return (origin_module, f'{origin_label} (Reversal)', 'bg-warning text-dark')
         if entry.entry_type == 'opening':
             return ('opening_balance', 'Opening Balance', 'bg-info')
         
