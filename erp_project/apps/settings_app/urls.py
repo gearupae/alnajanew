@@ -12,6 +12,7 @@ urlpatterns = [
     path('users/create/', views.UserCreateView.as_view(), name='user_create'),
     path('users/<int:pk>/edit/', views.UserUpdateView.as_view(), name='user_edit'),
     path('users/<int:pk>/toggle/', views.toggle_user_status, name='user_toggle'),
+    path('users/export.xlsx', views.export_users_xlsx, name='user_export_xlsx'),
     
     # Role Management
     path('roles/', views.RoleListView.as_view(), name='role_list'),

@@ -7,7 +7,12 @@
         <h4 class="mb-1 fw-bold">{{ title }}</h4>
         <p class="text-muted mb-0">Manage system users and roles. New HR employees get a login automatically when saved.</p>
     </div>
-    <div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if is_superuser %}
+        <a href="{% url 'settings:user_export_xlsx' %}" class="btn btn-outline-success">
+            <i class="fas fa-file-excel me-2"></i>Export users (Excel)
+        </a>
+        {% endif %}
         {% if is_superuser or 'create' in user_permissions.settings %}
         <button class="btn btn-primary" onclick="toggleInlineForm('userForm')">
             <i class="fas fa-plus me-2"></i>Add User
@@ -141,7 +146,7 @@
                                 <i class="fas fa-edit"></i>
                             </a>
                             {% endif %}
-                            {% if is_superuser or 'delete' in user_permissions.settings %}
+                            {% if is_superuser %}
                             <a href="{% url 'settings:user_toggle' user.pk %}" class="btn btn-action btn-outline-{{ user.is_active|yesno:'warning,success' }}" title="{{ user.is_active|yesno:'Deactivate,Activate' }}">
                                 <i class="fas fa-{{ user.is_active|yesno:'ban,check' }}"></i>
                             </a>

@@ -124,13 +124,41 @@ class UserUpdateView(PermissionRequiredMixin, UpdateView):
 
 @login_required
 def toggle_user_status(request, pk):
-    """Toggle user active status."""
+    """Toggle user active status — super admin only."""
+    if not request.user.is_superuser:
+        messages.error(request, 'Only super admin can activate or deactivate users.')
+        return redirect('settings:user_list')
     user = get_object_or_404(User, pk=pk)
     user.is_active = not user.is_active
     user.save()
     status = 'activated' if user.is_active else 'deactivated'
     messages.success(request, f'User {user.username} has been {status}.')
     return redirect('settings:user_list')
+
+
+@login_required
+def export_users_xlsx(request):
+    """Download all users as Excel (superuser only)."""
+    if not request.user.is_superuser:
+        messages.error(request, 'Only super admin can export the user list.')
+        return redirect('settings:user_list')
+    try:
+        from .user_list_export import build_users_workbook_bytes
+    except ImportError:
+        messages.error(request, 'Excel export is unavailable.')
+        return redirect('settings:user_list')
+
+    from django.http import HttpResponse
+    from django.utils import timezone
+
+    payload = build_users_workbook_bytes()
+    stamp = timezone.now().strftime('%Y%m%d_%H%M')
+    response = HttpResponse(
+        payload,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="alnajah_users_{stamp}.xlsx"'
+    return response
 
 
 class RoleListView(PermissionRequiredMixin, ListView):
