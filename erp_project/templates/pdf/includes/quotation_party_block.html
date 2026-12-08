@@ -12,14 +12,8 @@
                 {% if party %}
                     {% if party.company %}
                     <div class="addr-name">{{ party.company }}</div>
-                    {% if party.name %}
-                    <div class="addr-lines"><strong>Attn:</strong> {{ party.name }}</div>
-                    {% endif %}
                     {% elif party.name %}
                     <div class="addr-name">{{ party.name }}</div>
-                    {% if party.contact_person %}
-                    <div class="addr-lines"><strong>Attn:</strong> {{ party.contact_person }}</div>
-                    {% endif %}
                     {% endif %}
                     <div class="addr-lines">
                         {% if party.address %}<div>{{ party.address|linebreaksbr }}</div>{% endif %}
@@ -28,6 +22,7 @@
                         {% endif %}
                         {% if party.phone %}<div>{{ party.phone }}</div>{% endif %}
                         {% if party.email %}<div>{{ party.email }}</div>{% endif %}
+                        {% if party.customer_number %}<div>Customer ID {{ party.customer_number }}</div>{% endif %}
                         {% if party.trn %}<div class="trn">TRN {{ party.trn }}</div>{% endif %}
                     </div>
                 {% else %}

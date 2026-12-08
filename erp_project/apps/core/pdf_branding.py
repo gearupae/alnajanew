@@ -191,8 +191,9 @@ def compact_pdf_header_for_invoice(invoice) -> dict:
     ]
     if invoice.due_date:
         rows.append(pdf_meta_row('Due date', pdf_fmt_date(invoice.due_date)))
-    if invoice.customer and invoice.customer.customer_number:
-        rows.append(pdf_meta_row('Customer ID', invoice.customer.customer_number))
+    company_trn = (CompanySettings.get_settings().tax_id or '').strip()
+    if company_trn:
+        rows.append(pdf_meta_row('Company TRN', company_trn))
     if invoice.estimate_id:
         rows.append(pdf_meta_row('Estimate ref', invoice.estimate.estimate_number))
     return compact_pdf_header_context(
