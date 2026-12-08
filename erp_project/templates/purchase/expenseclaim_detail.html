@@ -70,8 +70,15 @@
                                 <td class="text-end">{{ item.amount|floatformat:2|intcomma }}</td>
                                 <td class="text-end">{{ item.vat_amount|floatformat:2|intcomma }}</td>
                                 <td>
-                                    {% if item.has_receipt %}
-                                    <span class="badge bg-success"><i class="fas fa-check"></i></span>
+                                    {% if item.receipt %}
+                                    <a href="{{ item.receipt.url }}" target="_blank" rel="noopener"
+                                       class="badge bg-success text-decoration-none" title="View attached receipt">
+                                        <i class="fas fa-paperclip me-1"></i>View
+                                    </a>
+                                    {% elif item.has_receipt %}
+                                    <span class="badge bg-warning text-dark" title="Marked as having a receipt, but no file was attached">
+                                        <i class="fas fa-check me-1"></i>No file
+                                    </span>
                                     {% else %}
                                     <span class="badge bg-secondary"><i class="fas fa-times"></i></span>
                                     {% endif %}

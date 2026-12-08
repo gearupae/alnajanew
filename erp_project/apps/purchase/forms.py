@@ -888,14 +888,12 @@ class ExpenseClaimItemForm(forms.ModelForm):
     
     def clean(self):
         cleaned_data = super().clean()
-        has_receipt = cleaned_data.get('has_receipt')
-        tax_code = cleaned_data.get('tax_code')
-        
-        # Warn if VAT tax code selected but no receipt
-        if tax_code and tax_code.rate > 0 and not has_receipt:
-            # Don't raise error - just VAT won't be claimed
-            pass
-        
+        # The has_receipt checkbox has been removed from the UI. A line now
+        # "has a receipt" (and may therefore claim input VAT) exactly when a
+        # receipt file is attached. cleaned_data['receipt'] already reflects the
+        # final state: a new upload or the existing file is truthy, a cleared or
+        # never-set file is falsy -- so this covers upload, keep and clear.
+        cleaned_data['has_receipt'] = bool(cleaned_data.get('receipt'))
         return cleaned_data
 
 

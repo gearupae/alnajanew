@@ -89,7 +89,6 @@
                             <td>{{ form_item.amount }}</td>
                             <td>{{ form_item.tax_code }}</td>
                             <td class="text-center">
-                                {{ form_item.has_receipt }}
                                 {{ form_item.receipt }}
                             </td>
                             <td>{{ form_item.expense_account }}</td>
@@ -119,7 +118,7 @@
     
     <div class="alert alert-info">
         <i class="fas fa-info-circle me-2"></i>
-        <strong>VAT note:</strong> VAT can only be claimed with a valid receipt. Mark the receipt checkbox if you have supporting documentation.
+        <strong>VAT note:</strong> VAT can only be claimed with a valid receipt. Attach the receipt file on the line to claim input VAT; lines with no attached receipt are treated as 0% VAT.
     </div>
     
     <div class="alert alert-warning">
@@ -254,11 +253,13 @@ jQuery(function () {
             const deleteInput = row.querySelector('input[name$="-DELETE"]');
             if (deleteInput && deleteInput.checked) return;
             const amountInput = row.querySelector('input[name$="-amount"]');
-            const receiptInput = row.querySelector('input[name$="-has_receipt"]');
+            const receiptFile = row.querySelector('input[type="file"][name$="-receipt"]');
             const taxSelect = row.querySelector('select[name$="-tax_code"]');
             const amount = parseFloat(amountInput?.value) || 0;
             total += amount;
-            if (receiptInput && receiptInput.checked && taxSelect && taxSelect.value) {
+            // VAT is only estimated when a receipt file is attached on this line.
+            const hasReceipt = !!(receiptFile && receiptFile.files && receiptFile.files.length > 0);
+            if (hasReceipt && taxSelect && taxSelect.value) {
                 const opt = taxSelect.options[taxSelect.selectedIndex];
                 const rateMatch = (opt?.textContent || '').match(/\(([\d.]+)%\)/);
                 const rate = rateMatch ? parseFloat(rateMatch[1]) : 0;
