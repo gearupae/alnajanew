@@ -14,18 +14,22 @@
     </div>
     {% endif %}
     <div class="print-actions no-print">
+        {% if not is_public_view %}
+        <a href="{% url 'sales:estimate_detail' estimate.pk %}" class="print-btn print-btn-secondary print-btn-back" title="Back to estimate" aria-label="Back to estimate">
+            {% include 'pdf/includes/icon_back.html' %}
+            <span>Back</span>
+        </a>
+        {% endif %}
         <button type="button" class="print-btn" onclick="window.print()">{{ print_button_label|default:"Print quotation" }}</button>
         {% if pdf_variant == 'quotation' %}
-        <button type="button" class="print-btn print-btn-secondary" id="btn-download-pdf"
+        <button type="button" class="print-btn print-btn-secondary print-btn-icon" id="btn-download-pdf"
+                title="Download PDF" aria-label="Download PDF"
                 data-download-url="{% if is_public_view %}{% url 'estimate_public_pdf_download' token=public_view_token %}{% else %}{% url 'sales:estimate_pdf_download' estimate.pk %}{% endif %}">
-            <i class="fas fa-download me-1"></i>Download PDF
+            {% include 'pdf/includes/icon_download.html' %}
         </button>
         {% endif %}
         {% if proforma_single_line and proforma_can_edit %}
         <a href="{{ proforma_edit_url }}" class="print-btn print-btn-secondary">Edit proforma</a>
-        {% endif %}
-        {% if not is_public_view %}
-        <a href="{% url 'sales:estimate_detail' estimate.pk %}" class="print-btn print-btn-secondary">Back to estimate</a>
         {% endif %}
     </div>
 
@@ -282,24 +286,30 @@
                 To accept this quotation, please sign below and return a copy to us. By signing, you agree to the terms and conditions stated above.
                 {% endif %}
             </div>
-            <div class="signature-row">
-                <div class="signature-box">
-                    {% if authorized_signature_url %}
-                    <img src="{{ authorized_signature_url }}" alt="" style="max-height:70px;max-width:100%;margin-bottom:6px;">
-                    {% else %}
-                    <div class="signature-line"></div>
-                    {% endif %}
-                    <div class="signature-label">Authorized signature</div>
-                </div>
-                <div class="signature-box">
-                    <div class="signature-line signature-line--customer"></div>
-                    <div class="signature-label">Customer signature</div>
-                </div>
-            </div>
-            <div style="margin-top:12px;">
-                <div class="signature-line" style="width:55%;"></div>
-                <div class="signature-label">Name &amp; title</div>
-            </div>
+            <table class="signature-row" role="presentation">
+                <tr>
+                    <td class="signature-box">
+                        {% if authorized_signature_url %}
+                        <img src="{{ authorized_signature_url }}" alt="" class="signature-img">
+                        {% else %}
+                        <div class="signature-line"></div>
+                        {% endif %}
+                        <div class="signature-label">Authorized signature</div>
+                    </td>
+                    <td class="signature-box">
+                        {% if customer_signature_url %}
+                        <img src="{{ customer_signature_url }}" alt="" class="signature-img">
+                        {% else %}
+                        <div class="signature-line signature-line--customer"></div>
+                        {% endif %}
+                        <div class="signature-label">Customer signature</div>
+                        <div class="signature-name">
+                            <div class="signature-line signature-line--name"></div>
+                            <div class="signature-label">Name &amp; title</div>
+                        </div>
+                    </td>
+                </tr>
+            </table>
         </div>
         </div>
         {% endif %}
@@ -321,7 +331,7 @@
                 if (!url) return;
                 const label = btn.innerHTML;
                 btn.disabled = true;
-                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Generating…';
+                btn.setAttribute('aria-label', 'Generating PDF');
                 try {
                     const res = await fetch(url, { credentials: 'same-origin' });
                     const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
@@ -346,6 +356,7 @@
                 } finally {
                     btn.disabled = false;
                     btn.innerHTML = label;
+                    btn.setAttribute('aria-label', 'Download PDF');
                 }
             });
         })();

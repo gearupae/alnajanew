@@ -432,24 +432,50 @@
         }
 
         .signature-row {
-            display: flex;
-            justify-content: space-between;
-            gap: 16px;
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
             margin-top: 12px;
         }
 
-        .signature-box {
-            flex: 1;
+        .signature-row td.signature-box {
+            width: 50%;
+            vertical-align: bottom;
+            padding: 0 16px 0 0;
+        }
+
+        .signature-row td.signature-box:last-child {
+            padding: 0 0 0 20px;
+        }
+
+        .signature-img {
+            display: block;
+            max-height: 18mm;
+            max-width: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            object-position: left bottom;
+            margin-bottom: 4px;
         }
 
         .signature-line {
             border-bottom: 1px solid #333;
-            height: 36px;
+            height: 18mm;
             margin-bottom: 4px;
         }
 
         .signature-line--customer {
-            height: 70px;
+            height: 16mm;
+        }
+
+        .signature-name {
+            margin-top: 16px;
+        }
+
+        .signature-line--name {
+            height: 12mm;
+            width: 100%;
         }
 
         .signature-label {
@@ -535,15 +561,32 @@
                 page-break-inside: avoid;
                 margin-top: 14px;
             }
+
+            .signature-row {
+                width: 100% !important;
+            }
+
+            .signature-img {
+                max-height: 18mm !important;
+                max-width: 100% !important;
+            }
         }
 
         .print-actions {
             position: fixed;
             top: 16px;
+            left: 16px;
             right: 16px;
             display: flex;
+            justify-content: flex-end;
+            align-items: center;
             gap: 10px;
             z-index: 1000;
+            pointer-events: none;
+        }
+
+        .print-actions > * {
+            pointer-events: auto;
         }
 
         .print-btn {
@@ -562,6 +605,38 @@
             background: var(--white);
             color: var(--ink-soft);
             border: 1px solid var(--mist);
+        }
+
+        .print-btn-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            padding: 0;
+        }
+
+        .print-btn-icon svg {
+            width: 16px;
+            height: 16px;
+            fill: currentColor;
+        }
+
+        .print-btn-back {
+            margin-right: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            width: auto;
+            height: 38px;
+            padding: 0 14px 0 12px;
+        }
+
+        .print-btn-back svg {
+            width: 18px;
+            height: 18px;
+            fill: currentColor;
+            flex-shrink: 0;
         }
 
         .pdf-flash-messages {

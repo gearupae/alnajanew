@@ -11,8 +11,11 @@
 </head>
 <body>
     <div class="print-actions no-print">
+        <a href="{% url 'contracts:contract_list' %}" class="print-btn print-btn-secondary print-btn-back" title="Back to contracts" aria-label="Back to contracts">
+            {% include 'pdf/includes/icon_back.html' %}
+            <span>Back</span>
+        </a>
         <button type="button" class="print-btn" onclick="window.print()">{{ print_button_label|default:"Print contract" }}</button>
-        <a href="{% url 'contracts:contract_list' %}" class="print-btn print-btn-secondary">Back to contracts</a>
     </div>
 
     <div class="estimate-container pdf-with-letterhead{% if pdf_show_watermark and pdf_watermark_url %} pdf-has-watermark{% endif %}">
@@ -66,16 +69,18 @@
             <div class="acceptance-text">
                 By signing below, both parties acknowledge the terms of this contract.
             </div>
-            <div class="signature-row">
-                <div class="signature-box">
-                    <div class="signature-line"></div>
-                    <div class="signature-label">Authorized signature (company)</div>
-                </div>
-                <div class="signature-box">
-                    <div class="signature-line"></div>
-                    <div class="signature-label">Customer signature</div>
-                </div>
-            </div>
+            <table class="signature-row" role="presentation">
+                <tr>
+                    <td class="signature-box">
+                        <div class="signature-line"></div>
+                        <div class="signature-label">Authorized signature (company)</div>
+                    </td>
+                    <td class="signature-box">
+                        <div class="signature-line"></div>
+                        <div class="signature-label">Customer signature</div>
+                    </td>
+                </tr>
+            </table>
         </div>
 
         {% include 'pdf/includes/letterhead_footer.html' %}

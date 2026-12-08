@@ -8,9 +8,14 @@
 </head>
 <body>
     <div class="print-actions no-print">
+        <a href="{% url 'sales:credit_note_detail' credit_note.pk %}" class="print-btn print-btn-secondary print-btn-back" title="Back" aria-label="Back">
+            {% include 'pdf/includes/icon_back.html' %}
+            <span>Back</span>
+        </a>
         <button type="button" class="print-btn" onclick="window.print()">Print credit note</button>
-        <a href="?format=pdf" class="print-btn print-btn-secondary">Download PDF</a>
-        <a href="{% url 'sales:credit_note_detail' credit_note.pk %}" class="print-btn print-btn-secondary">Back</a>
+        <a href="?format=pdf" class="print-btn print-btn-secondary print-btn-icon" title="Download PDF" aria-label="Download PDF">
+            {% include 'pdf/includes/icon_download.html' %}
+        </a>
     </div>
 
     <div class="estimate-container pdf-with-letterhead{% if pdf_show_watermark and pdf_watermark_url %} pdf-has-watermark{% endif %}">

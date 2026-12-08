@@ -1931,13 +1931,16 @@ def _build_estimate_pdf_context(request, estimate, *, proforma_invoice=None, for
 
     authorized_sig = estimate.authorized_signature or company.estimate_default_authorized_signature
     authorized_signature_url = _pdf_media_absolute_url(request, authorized_sig, **media_kw)
+    customer_signature_url = _pdf_media_absolute_url(
+        request, estimate.customer_signature, **media_kw
+    )
 
     context = {
         'estimate': estimate,
         'pdf_party': estimate.customer,
         'proforma_invoice': proforma_invoice,
         'authorized_signature_url': authorized_signature_url,
-        'customer_signature_url': '',
+        'customer_signature_url': customer_signature_url,
         'amount_words': amount_words,
         'vat_summary': vat_summary,
         'pdf_item_groups': build_pdf_item_groups(estimate),
@@ -3224,13 +3227,26 @@ def invoice_pdf(request, pk):
             html = HTML(string=html_string, base_url=request.build_absolute_uri('/'))
             pdf = html.write_pdf()
             
-            response = HttpResponse(pdf, content_type='application/pdf')
-            response['Content-Disposition'] = f'inline; filename="Invoice_{invoice.invoice_number}.pdf"'
-            return response
-            
+            from io import BytesIO
+
+            from django.http import FileResponse
+
+            safe_name = ''.join(
+                c for c in str(invoice.invoice_number) if c.isalnum() or c in ('-', '_')
+            ) or str(invoice.pk)
+            return FileResponse(
+                BytesIO(pdf),
+                as_attachment=True,
+                filename=f'Invoice_{safe_name}.pdf',
+                content_type='application/pdf',
+            )
+
         except ImportError:
             # WeasyPrint not installed, fall back to HTML
             messages.info(request, 'PDF generation requires WeasyPrint. Showing printable HTML version.')
+            return render(request, 'sales/invoice_pdf.html', context)
+        except Exception as exc:
+            messages.warning(request, f'PDF generation failed ({exc}). Showing printable HTML version.')
             return render(request, 'sales/invoice_pdf.html', context)
     
     # Return printable HTML version

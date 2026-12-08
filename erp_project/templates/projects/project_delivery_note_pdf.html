@@ -9,8 +9,11 @@
 </head>
 <body>
     <div class="print-actions no-print">
+        <a href="{{ back_url }}" class="print-btn print-btn-secondary print-btn-back" title="{{ back_label|default:'Back' }}" aria-label="{{ back_label|default:'Back' }}">
+            {% include 'pdf/includes/icon_back.html' %}
+            <span>Back</span>
+        </a>
         <button type="button" class="print-btn" onclick="window.print()">Print delivery note</button>
-        <a href="{{ back_url }}" class="print-btn print-btn-secondary">{{ back_label|default:"Back" }}</a>
     </div>
 
     <div class="estimate-container pdf-with-letterhead{% if pdf_show_watermark and pdf_watermark_url %} pdf-has-watermark{% endif %}">
