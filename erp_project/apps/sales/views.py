@@ -3188,6 +3188,7 @@ def invoice_pdf(request, pk):
         compact_pdf_header_for_invoice,
         merge_pdf_branding_with_compact_header,
         pdf_media_absolute_url,
+        write_weasyprint_pdf,
     )
     from .invoice_terms import invoice_terms_for_pdf
 
@@ -3217,15 +3218,11 @@ def invoice_pdf(request, pk):
     if output_format == 'pdf':
         # Try to generate actual PDF using weasyprint
         try:
-            from weasyprint import HTML, CSS
             from django.template.loader import get_template
-            
+
             template = get_template('sales/invoice_pdf.html')
             html_string = template.render(context)
-            
-            # Generate PDF
-            html = HTML(string=html_string, base_url=request.build_absolute_uri('/'))
-            pdf = html.write_pdf()
+            pdf = write_weasyprint_pdf(html_string, request.build_absolute_uri('/'))
             
             from io import BytesIO
 
@@ -3553,12 +3550,11 @@ def invoice_payment_receipt_pdf(request, invoice_pk, payment_pk):
 
     if output_format == 'pdf':
         try:
-            from weasyprint import HTML
+            from apps.core.pdf_branding import write_weasyprint_pdf
 
             template = get_template('sales/invoice_payment_receipt_pdf.html')
             html_string = template.render(context)
-            html = HTML(string=html_string, base_url=request.build_absolute_uri('/'))
-            pdf = html.write_pdf()
+            pdf = write_weasyprint_pdf(html_string, request.build_absolute_uri('/'))
             response = HttpResponse(pdf, content_type='application/pdf')
             safe_ref = payment.payment_number.replace('/', '-')
             response['Content-Disposition'] = f'inline; filename="Receipt_{safe_ref}.pdf"'

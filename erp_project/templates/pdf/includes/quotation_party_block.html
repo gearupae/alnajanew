@@ -1,8 +1,11 @@
 <div class="pdf-quotation-header pdf-quotation-header--doc-meta">
-    <div class="pdf-q-doc-bar">
-        <span class="pdf-doc-type"><strong>{{ document_heading|default:"QUOTATION" }}</strong></span>
-        <span class="pdf-doc-ref">{{ document_number|default:"—" }}</span>
-    </div>
+    <table class="pdf-q-doc-bar" role="presentation">
+        <tr>
+            <td class="pdf-doc-bar-side"></td>
+            <td class="pdf-doc-type"><strong>{{ document_heading|default:"QUOTATION" }}</strong></td>
+            <td class="pdf-doc-bar-side pdf-doc-ref">{{ document_number|default:"—" }}</td>
+        </tr>
+    </table>
 
     {% if party or pdf_header_meta_rows or estimate %}
     <table class="pdf-q-split" role="presentation">

@@ -23,7 +23,8 @@ def render_estimate_quotation_pdf_bytes(request, estimate):
     Returns (pdf_bytes, None) on success, or (None, error_message) on failure.
     """
     try:
-        from weasyprint import HTML
+        import weasyprint  # noqa: F401
+        from apps.core.pdf_branding import write_weasyprint_pdf
     except ImportError:
         return None, 'WeasyPrint is not installed; cannot generate PDF for email.'
 
@@ -47,8 +48,7 @@ def render_estimate_quotation_pdf_bytes(request, estimate):
     template = get_template('sales/estimate_pdf.html')
     html_string = template.render(context)
     try:
-        html = HTML(string=html_string, base_url=_estimate_pdf_base_url(request))
-        pdf = html.write_pdf()
+        pdf = write_weasyprint_pdf(html_string, _estimate_pdf_base_url(request))
     except Exception as exc:
         return None, f'PDF generation failed: {exc}'
     if not pdf:

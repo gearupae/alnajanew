@@ -161,7 +161,8 @@ def _parse_iso_date(value) -> date | None:
 def render_revision_snapshot_pdf_bytes(request, snapshot: EstimateRevisionSnapshot):
     """Render quotation PDF from stored snapshot JSON."""
     try:
-        from weasyprint import HTML
+        import weasyprint  # noqa: F401
+        from apps.core.pdf_branding import write_weasyprint_pdf
     except ImportError:
         return None, 'WeasyPrint is not installed; cannot generate PDF.'
 
@@ -192,8 +193,7 @@ def render_revision_snapshot_pdf_bytes(request, snapshot: EstimateRevisionSnapsh
     html_string = template.render(context)
     host = request.META.get('HTTP_HOST') or 'localhost'
     base_url = request.build_absolute_uri('/') if hasattr(request, 'build_absolute_uri') else f'http://{host}/'
-    html = HTML(string=html_string, base_url=base_url)
-    return html.write_pdf(), None
+    return write_weasyprint_pdf(html_string, base_url), None
 
 
 def ensure_revision_snapshot_pdf(request, snapshot: EstimateRevisionSnapshot) -> bool:

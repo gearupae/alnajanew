@@ -53,45 +53,52 @@
         {% endif %}
     </div>
 
-    <div class="pdf-letterhead-contacts pdf-letterhead-contacts--header">
-        {% if pdf_company_phone_display or company.phone %}
-        <div class="pdf-letterhead-contact">
-            <span class="pdf-letterhead-contact-icon" aria-hidden="true">☎</span>
-            <span>{{ pdf_company_phone_display|default:company.phone }}</span>
-        </div>
-        {% endif %}
-        {% if company.email %}
-        <div class="pdf-letterhead-contact">
-            <span class="pdf-letterhead-contact-icon" aria-hidden="true">✉</span>
-            <span>{{ company.email }}</span>
-        </div>
-        {% endif %}
-        {% if company.website %}
-        <div class="pdf-letterhead-contact">
-            <span class="pdf-letterhead-contact-icon" aria-hidden="true">🌐</span>
-            <span>{{ pdf_website_display|default:company.website }}</span>
-        </div>
-        {% endif %}
-        <table class="pdf-letterhead-badges" role="presentation">
-            <tr>
-                {% if pdf_stamp_url or pdf_image_1_url %}
-                <td>
-                    <img src="{{ pdf_stamp_url|default:pdf_image_1_url }}" alt="" class="pdf-letterhead-badge-img">
-                </td>
+    <table class="pdf-letterhead-contacts pdf-letterhead-contacts--header" role="presentation">
+        <tr>
+            {% if pdf_company_phone_display or company.phone %}
+            <td class="pdf-letterhead-contact-icon-cell">
+                {% if pdf_letterhead_phone_url %}
+                <img src="{{ pdf_letterhead_phone_url }}" alt="" class="pdf-letterhead-contact-icon-img" width="26" height="26">
                 {% endif %}
-                {% if pdf_footer_badge_url or pdf_image_2_url %}
-                <td>
-                    <img src="{{ pdf_footer_badge_url|default:pdf_image_2_url }}" alt="" class="pdf-letterhead-badge-img">
-                </td>
+            </td>
+            <td class="pdf-letterhead-contact-text">{{ pdf_company_phone_display|default:company.phone }}</td>
+            {% endif %}
+            {% if company.email %}
+            <td class="pdf-letterhead-contact-icon-cell">
+                {% if pdf_letterhead_email_url %}
+                <img src="{{ pdf_letterhead_email_url }}" alt="" class="pdf-letterhead-contact-icon-img" width="26" height="26">
                 {% endif %}
-            </tr>
-        </table>
-    </div>
+            </td>
+            <td class="pdf-letterhead-contact-text">{{ company.email }}</td>
+            {% endif %}
+            {% if company.website %}
+            <td class="pdf-letterhead-contact-icon-cell">
+                {% if pdf_letterhead_web_url %}
+                <img src="{{ pdf_letterhead_web_url }}" alt="" class="pdf-letterhead-contact-icon-img" width="26" height="26">
+                {% endif %}
+            </td>
+            <td class="pdf-letterhead-contact-text">{{ pdf_website_display|default:company.website }}</td>
+            {% endif %}
+            <td class="pdf-letterhead-badges-cell">
+                <table class="pdf-letterhead-badges" role="presentation">
+                    <tr>
+                        {% if pdf_stamp_url or pdf_image_1_url %}
+                        <td>
+                            <img src="{{ pdf_stamp_url|default:pdf_image_1_url }}" alt="" class="pdf-letterhead-badge-img">
+                        </td>
+                        {% endif %}
+                        {% if pdf_footer_badge_url or pdf_image_2_url %}
+                        <td>
+                            <img src="{{ pdf_footer_badge_url|default:pdf_image_2_url }}" alt="" class="pdf-letterhead-badge-img">
+                        </td>
+                        {% endif %}
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 </header>
 </td></tr>
 </thead>
 <tbody class="pdf-print-sheet-body">
 <tr><td class="pdf-print-sheet-main">
-{% if for_weasyprint %}
-{% include 'pdf/includes/letterhead_footer.html' with pdf_footer_role='running' %}
-{% endif %}

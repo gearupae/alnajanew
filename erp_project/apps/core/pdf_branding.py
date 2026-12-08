@@ -99,11 +99,28 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
     pdf_letterhead_pin_url = pdf_static_absolute_url(
         request, 'img/letterhead/icon-pin.png', **kw
     )
+    pdf_letterhead_phone_url = pdf_static_absolute_url(
+        request, 'img/letterhead/icon-phone.png', **kw
+    )
+    pdf_letterhead_email_url = pdf_static_absolute_url(
+        request, 'img/letterhead/icon-email.png', **kw
+    )
+    pdf_letterhead_web_url = pdf_static_absolute_url(
+        request, 'img/letterhead/icon-web.png', **kw
+    )
     pdf_letterhead_cyan_bar_url = pdf_static_absolute_url(
         request, 'img/letterhead/footer-cyan-bar.png', **kw
     )
     stationery_logo = pdf_static_absolute_url(
         request, 'img/letterhead/logo-alnajah.png', **kw
+    )
+    # Same Inter files for HTML print and WeasyPrint download (Segoe UI is not on Linux).
+    pdf_font_regular_url = pdf_static_absolute_url(request, 'fonts/Inter-Regular.ttf', **kw)
+    pdf_font_medium_url = pdf_static_absolute_url(request, 'fonts/Inter-Medium.ttf', **kw)
+    pdf_font_semibold_url = pdf_static_absolute_url(request, 'fonts/Inter-SemiBold.ttf', **kw)
+    pdf_font_bold_url = pdf_static_absolute_url(request, 'fonts/Inter-Bold.ttf', **kw)
+    pdf_font_extrabold_url = pdf_static_absolute_url(
+        request, 'fonts/Inter-ExtraBold.ttf', **kw
     )
 
     if not logo_absolute_url:
@@ -142,6 +159,9 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
         'logo_absolute_url': logo_absolute_url,
         'pdf_letterhead_top_url': pdf_letterhead_top_url,
         'pdf_letterhead_pin_url': pdf_letterhead_pin_url,
+        'pdf_letterhead_phone_url': pdf_letterhead_phone_url,
+        'pdf_letterhead_email_url': pdf_letterhead_email_url,
+        'pdf_letterhead_web_url': pdf_letterhead_web_url,
         'pdf_letterhead_cyan_bar_url': pdf_letterhead_cyan_bar_url,
         'pdf_stamp_url': pdf_stamp_url,
         'pdf_footer_badge_url': pdf_footer_badge_url,
@@ -149,6 +169,11 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
         'pdf_show_watermark': pdf_show_watermark,
         'pdf_watermark_url': pdf_watermark_url,
         'pdf_watermark_page_url': pdf_watermark_page_url,
+        'pdf_font_regular_url': pdf_font_regular_url,
+        'pdf_font_medium_url': pdf_font_medium_url,
+        'pdf_font_semibold_url': pdf_font_semibold_url,
+        'pdf_font_bold_url': pdf_font_bold_url,
+        'pdf_font_extrabold_url': pdf_font_extrabold_url,
         'pdf_header_subtitle': header_subtitle,
         'pdf_header_subtitle_ar': header_subtitle_ar,
         'pdf_footer_services': footer_services,
@@ -160,6 +185,18 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
         'pdf_website_display': pdf_website_display(company.website),
         'pdf_lpg_badge_label': services_badge,
     }
+
+
+def write_weasyprint_pdf(html_string: str, base_url: str) -> bytes:
+    """Render HTML to PDF with @font-face files resolved (same typeface as print HTML)."""
+    from weasyprint import HTML
+
+    try:
+        from weasyprint.text.fonts import FontConfiguration
+    except ImportError:
+        return HTML(string=html_string, base_url=base_url).write_pdf()
+    font_config = FontConfiguration()
+    return HTML(string=html_string, base_url=base_url).write_pdf(font_config=font_config)
 
 
 def merge_pdf_branding(request, context: dict, *, for_weasyprint: bool = False) -> dict:

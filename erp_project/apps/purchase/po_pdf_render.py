@@ -71,13 +71,13 @@ def render_po_pdf_bytes(request, po):
     Returns (pdf_bytes, None) on success, or (None, error_message) on failure.
     """
     try:
-        from weasyprint import HTML
+        import weasyprint  # noqa: F401
+        from apps.core.pdf_branding import write_weasyprint_pdf
     except ImportError:
         return None, 'WeasyPrint is not installed; cannot generate PDF for email.'
 
     context = build_po_pdf_context(request, po, for_weasyprint=True)
     template = get_template('purchase/po_pdf.html')
     html_string = template.render(context)
-    html = HTML(string=html_string, base_url=request.build_absolute_uri('/'))
-    pdf = html.write_pdf()
+    pdf = write_weasyprint_pdf(html_string, request.build_absolute_uri('/'))
     return pdf, None

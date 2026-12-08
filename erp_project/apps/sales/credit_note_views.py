@@ -524,9 +524,9 @@ def credit_note_pdf(request, pk):
 
     if is_pdf_download:
         try:
-            from weasyprint import HTML
+            from apps.core.pdf_branding import write_weasyprint_pdf
             html = render(request, 'sales/credit_note_pdf.html', context).content.decode('utf-8')
-            pdf = HTML(string=html, base_url=request.build_absolute_uri('/')).write_pdf()
+            pdf = write_weasyprint_pdf(html, request.build_absolute_uri('/'))
             response = HttpResponse(pdf, content_type='application/pdf')
             response['Content-Disposition'] = f'inline; filename="{cn.number}.pdf"'
             return response

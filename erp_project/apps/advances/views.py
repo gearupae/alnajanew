@@ -259,12 +259,11 @@ def customer_advance_receipt_pdf(request, pk):
 
     if output_format == 'pdf':
         try:
-            from weasyprint import HTML
+            from apps.core.pdf_branding import write_weasyprint_pdf
 
             template = get_template('advances/customer_advance_receipt_pdf.html')
             html_string = template.render(context)
-            html = HTML(string=html_string, base_url=request.build_absolute_uri('/'))
-            pdf = html.write_pdf()
+            pdf = write_weasyprint_pdf(html_string, request.build_absolute_uri('/'))
             response = HttpResponse(pdf, content_type='application/pdf')
             safe_ref = advance.advance_number.replace('/', '-')
             response['Content-Disposition'] = f'inline; filename="Receipt_{safe_ref}.pdf"'

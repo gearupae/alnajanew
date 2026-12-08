@@ -1,6 +1,52 @@
 {# Shared quotation / proforma document styles — use on all ERP PDFs #}
     {% include 'pdf/includes/letterhead_styles.html' %}
     <style>
+        {% if pdf_font_regular_url %}
+        @font-face {
+            font-family: 'AlNajahPdf';
+            src: url("{{ pdf_font_regular_url }}") format('truetype');
+            font-weight: 400;
+            font-style: normal;
+            font-display: swap;
+        }
+        {% endif %}
+        {% if pdf_font_medium_url %}
+        @font-face {
+            font-family: 'AlNajahPdf';
+            src: url("{{ pdf_font_medium_url }}") format('truetype');
+            font-weight: 500;
+            font-style: normal;
+            font-display: swap;
+        }
+        {% endif %}
+        {% if pdf_font_semibold_url %}
+        @font-face {
+            font-family: 'AlNajahPdf';
+            src: url("{{ pdf_font_semibold_url }}") format('truetype');
+            font-weight: 600;
+            font-style: normal;
+            font-display: swap;
+        }
+        {% endif %}
+        {% if pdf_font_bold_url %}
+        @font-face {
+            font-family: 'AlNajahPdf';
+            src: url("{{ pdf_font_bold_url }}") format('truetype');
+            font-weight: 700;
+            font-style: normal;
+            font-display: swap;
+        }
+        {% endif %}
+        {% if pdf_font_extrabold_url %}
+        @font-face {
+            font-family: 'AlNajahPdf';
+            src: url("{{ pdf_font_extrabold_url }}") format('truetype');
+            font-weight: 800;
+            font-style: normal;
+            font-display: swap;
+        }
+        {% endif %}
+
         @page {
             size: A4;
             /* Browser print: letterhead repeats via table thead/tfoot. WeasyPrint
@@ -33,11 +79,16 @@
         }
 
         body {
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            font-family: {% if pdf_font_regular_url %}'AlNajahPdf', {% endif %}'Segoe UI', 'Liberation Sans', Arial, Helvetica, sans-serif;
             font-size: 10pt;
             line-height: 1.45;
             color: var(--ink-soft);
             background: var(--white);
+            font-synthesis: none;
+        }
+
+        table, th, td {
+            font-family: inherit;
         }
 
         .estimate-container {
@@ -225,6 +276,7 @@
         .items-table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
             margin-bottom: 18px;
         }
 
@@ -569,7 +621,7 @@
             }
             .no-print { display: none !important; }
             .estimate-container {
-                padding: 10mm 12mm 0;
+                padding: 12px 28px 16px;
                 max-width: none;
             }
 
@@ -755,75 +807,26 @@
     </style>
 {% if for_weasyprint %}
 <style>
+    /* Same in-flow letterhead as the HTML page (table thead/tfoot). Do not
+       unwrap the print sheet or park the header in @page margin boxes. */
     @page {
         size: A4;
-        margin: 40mm 14mm 30mm 14mm;
+        margin: 0;
         {% if pdf_show_watermark and pdf_watermark_page_url %}
         background-image: url("{{ pdf_watermark_page_url }}");
         background-repeat: no-repeat;
         background-position: center center;
         background-size: 210mm 297mm;
         {% endif %}
-
-        @top-left {
-            content: element(pdf-header);
-            width: 182mm;
-            margin: 0;
-            padding: 0;
-            vertical-align: top;
-        }
-
-        @bottom-left {
-            content: element(pdf-footer);
-            width: 182mm;
-            margin: 0;
-            padding: 0;
-            vertical-align: bottom;
-        }
     }
-
-    .pdf-print-sheet,
-    .pdf-print-sheet > thead,
-    .pdf-print-sheet > tbody,
-    .pdf-print-sheet > tfoot,
-    .pdf-print-sheet > * > tr {
-        display: block;
-        width: 100%;
-        border: 0;
+    .no-print { display: none !important; }
+    html, body {
+        margin: 0 !important;
+        padding: 0 !important;
     }
-
-    .pdf-print-sheet > * > tr > td {
-        display: block;
-        width: 100%;
-        padding: 0;
-        border: 0;
-    }
-
-    @media print {
-        .pdf-letterhead-header {
-            position: running(pdf-header);
-            margin-bottom: 0;
-            overflow: visible;
-            width: 182mm;
-            max-width: 182mm;
-        }
-
-        .pdf-letterhead-footer--flow { display: none !important; }
-        .pdf-print-sheet-foot,
-        .pdf-print-footer-spacer { display: none !important; }
-
-        .pdf-watermark {
-            display: flex !important;
-            position: fixed;
-            inset: 0;
-            z-index: 0;
-        }
-
-        .pdf-letterhead-footer--running {
-            display: block !important;
-            position: running(pdf-footer);
-            margin-top: 0;
-        }
+    .estimate-container {
+        padding: 12px 28px 16px !important;
+        max-width: none;
     }
 </style>
 {% endif %}
