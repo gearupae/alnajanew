@@ -14,6 +14,81 @@ def format_sales_invoice_number(month: int, year: int, seq: int) -> str:
     return f'SI/{month:02d}/{year}/{seq:03d}'
 
 
+def normalize_sales_invoice_number(number: str) -> str | None:
+    """Pad an existing SI/{m}/{yyyy}/{n} value to SI/MM/YYYY/NNN, or None if not SI format."""
+    if not number:
+        return None
+    match = _SI_PATTERN.match(str(number).strip())
+    if not match:
+        return None
+    return format_sales_invoice_number(
+        int(match.group(1)),
+        int(match.group(2)),
+        int(match.group(3)),
+    )
+
+
+def reformat_existing_sales_invoice_numbers(*, dry_run: bool = False) -> list[tuple[str, str]]:
+    """Rename SI/12/2026/1 → SI/12/2026/001. Sequence and month in the number are kept."""
+    from django.db import transaction
+
+    from apps.finance.models import JournalEntry, JournalEntryLine, Payment
+    from .models import Invoice
+
+    invoices = list(
+        Invoice.objects.filter(invoice_number__istartswith='SI/').order_by('pk')
+    )
+    planned: list[tuple] = []
+    for invoice in invoices:
+        new_number = normalize_sales_invoice_number(invoice.invoice_number)
+        if new_number and new_number != invoice.invoice_number:
+            planned.append((invoice, new_number))
+    changes = [(invoice.invoice_number, new_number) for invoice, new_number in planned]
+    if dry_run or not planned:
+        return changes
+
+    with transaction.atomic():
+        occupied = set(
+            Invoice.objects.values_list('invoice_number', flat=True)
+        )
+        deferred: list[tuple[int, str, str]] = []
+        for invoice, new_number in planned:
+            old_number = invoice.invoice_number
+            if new_number in occupied:
+                temp = f'SI-TMP-{invoice.pk}'
+                Invoice.objects.filter(pk=invoice.pk).update(invoice_number=temp)
+                occupied.discard(old_number)
+                occupied.add(temp)
+                deferred.append((invoice.pk, old_number, new_number))
+            else:
+                Invoice.objects.filter(pk=invoice.pk).update(invoice_number=new_number)
+                occupied.discard(old_number)
+                occupied.add(new_number)
+                _rewrite_invoice_number_refs(old_number, new_number, JournalEntry, JournalEntryLine, Payment)
+        for pk, old_number, new_number in deferred:
+            Invoice.objects.filter(pk=pk).update(invoice_number=new_number)
+            occupied.add(new_number)
+            _rewrite_invoice_number_refs(old_number, new_number, JournalEntry, JournalEntryLine, Payment)
+    return changes
+
+
+def _rewrite_invoice_number_refs(old_number: str, new_number: str, JournalEntry, JournalEntryLine, Payment):
+    if not old_number or old_number == new_number:
+        return
+    JournalEntry.objects.filter(reference=old_number).update(reference=new_number)
+    for model, fields in (
+        (JournalEntry, ('description',)),
+        (JournalEntryLine, ('description',)),
+        (Payment, ('reference', 'notes')),
+    ):
+        for field in fields:
+            if not hasattr(model, field):
+                continue
+            for row in model.objects.filter(**{f'{field}__contains': old_number}):
+                setattr(row, field, getattr(row, field).replace(old_number, new_number))
+                row.save(update_fields=[field])
+
+
 def generate_sales_invoice_number(invoice_date=None, *, exclude_pk=None) -> str:
     """Next tax invoice number for the given invoice date (defaults to today)."""
     from .models import Invoice
