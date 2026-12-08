@@ -557,6 +557,8 @@ class CompanySettingsView(PermissionRequiredMixin, UpdateView):
         return redirect('settings:company')
     
     def form_valid(self, form):
+        if self.request.FILES.get('pdf_watermark_image'):
+            form.instance.show_pdf_watermark = True
         messages.success(self.request, 'Company settings updated successfully.')
         return super().form_valid(form)
 

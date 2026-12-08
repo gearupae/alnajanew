@@ -1,4 +1,25 @@
 {# Al Najah branded PDF header — top panel + contact/certification row (matches company stationery) #}
+{% if pdf_show_watermark and pdf_watermark_url %}
+<style>
+    @media screen {
+        .pdf-has-watermark {
+            background-image: url("{{ pdf_watermark_page_url|default:pdf_watermark_url }}") !important;
+            background-repeat: repeat-y !important;
+            background-position: center top !important;
+            background-size: 210mm 297mm !important;
+            background-attachment: scroll !important;
+            background-color: transparent !important;
+        }
+        .pdf-watermark { display: none; }
+    }
+</style>
+<div class="pdf-watermark" aria-hidden="true">
+    <img src="{{ pdf_watermark_url }}" alt="">
+</div>
+{% endif %}
+<table class="pdf-print-sheet" role="presentation">
+<thead class="pdf-print-sheet-head">
+<tr><td>
 <header class="pdf-letterhead-header" role="banner">
     <div class="pdf-letterhead-top">
         {% if pdf_letterhead_top_url %}
@@ -67,5 +88,10 @@
         </table>
     </div>
 </header>
-{# Running copy for WeasyPrint page margins — hidden on screen, taken out of flow in PDF #}
+</td></tr>
+</thead>
+<tbody class="pdf-print-sheet-body">
+<tr><td class="pdf-print-sheet-main">
+{% if for_weasyprint %}
 {% include 'pdf/includes/letterhead_footer.html' with pdf_footer_role='running' %}
+{% endif %}

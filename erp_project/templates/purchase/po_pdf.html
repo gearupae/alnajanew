@@ -14,7 +14,7 @@
         <a href="{% url 'purchase:po_detail' po.pk %}" class="print-btn print-btn-secondary">Back to PO</a>
     </div>
 
-    <div class="estimate-container pdf-with-letterhead">
+    <div class="estimate-container pdf-with-letterhead{% if pdf_show_watermark and pdf_watermark_url %} pdf-has-watermark{% endif %}">
         {% include 'pdf/includes/estimate_quotation_header.html' %}
 
         <table class="items-table">

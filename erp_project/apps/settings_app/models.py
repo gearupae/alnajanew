@@ -312,6 +312,16 @@ class CompanySettings(models.Model):
         null=True,
         help_text='Company stamp shown on invoice PDFs when the invoice has Show stamp on PDF enabled.',
     )
+    show_pdf_watermark = models.BooleanField(
+        default=False,
+        help_text='If on, the company watermark is printed in the background of letterhead PDFs.',
+    )
+    pdf_watermark_image = models.ImageField(
+        upload_to='company/pdf_watermark/',
+        blank=True,
+        null=True,
+        help_text='Optional watermark image. If empty, the official Al Najah flame mark is used.',
+    )
     pdf_letterhead_subtitle = models.CharField(
         max_length=200,
         blank=True,

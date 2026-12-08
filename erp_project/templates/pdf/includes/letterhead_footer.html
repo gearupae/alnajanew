@@ -1,3 +1,10 @@
+{% if pdf_footer_role != 'running' %}
+</td></tr>
+</tbody>
+<tfoot class="pdf-print-sheet-foot">
+<tr><td>
+<div class="pdf-print-footer-spacer" aria-hidden="true"></div>
+{% endif %}
 <footer class="pdf-letterhead-footer pdf-letterhead-footer--{{ pdf_footer_role|default:'flow' }}" role="contentinfo">
     {% if company.address %}
     <div class="pdf-letterhead-address-bar">
@@ -38,3 +45,8 @@
         </div>
     </div>
 </footer>
+{% if pdf_footer_role != 'running' %}
+</td></tr>
+</tfoot>
+</table>
+{% endif %}

@@ -79,6 +79,20 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
     pdf_stamp_url = pdf_media_absolute_url(request, company.estimate_pdf_stamp_image, **kw)
     pdf_footer_badge_url = pdf_media_absolute_url(request, company.estimate_pdf_footer_image, **kw)
     invoice_stamp_url = pdf_media_absolute_url(request, company.invoice_stamp_image, **kw)
+    pdf_show_watermark = bool(company.show_pdf_watermark)
+    pdf_watermark_url = ''
+    pdf_watermark_page_url = ''
+    if pdf_show_watermark:
+        pdf_watermark_url = pdf_media_absolute_url(request, company.pdf_watermark_image, **kw)
+        if not pdf_watermark_url:
+            pdf_watermark_url = pdf_static_absolute_url(
+                request, 'img/letterhead/watermark.png', **kw
+            )
+            pdf_watermark_page_url = pdf_static_absolute_url(
+                request, 'img/letterhead/watermark-page.png', **kw
+            )
+        else:
+            pdf_watermark_page_url = pdf_watermark_url
     pdf_letterhead_top_url = pdf_static_absolute_url(
         request, 'img/letterhead/header-top.png', **kw
     )
@@ -132,6 +146,9 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
         'pdf_stamp_url': pdf_stamp_url,
         'pdf_footer_badge_url': pdf_footer_badge_url,
         'invoice_stamp_url': invoice_stamp_url,
+        'pdf_show_watermark': pdf_show_watermark,
+        'pdf_watermark_url': pdf_watermark_url,
+        'pdf_watermark_page_url': pdf_watermark_page_url,
         'pdf_header_subtitle': header_subtitle,
         'pdf_header_subtitle_ar': header_subtitle_ar,
         'pdf_footer_services': footer_services,
@@ -150,6 +167,7 @@ def merge_pdf_branding(request, context: dict, *, for_weasyprint: bool = False) 
     out.update(build_company_pdf_branding_context(request, for_weasyprint=for_weasyprint))
     out.setdefault('pdf_image_1_url', out.get('pdf_stamp_url', ''))
     out.setdefault('pdf_image_2_url', out.get('pdf_footer_badge_url', ''))
+    out['for_weasyprint'] = bool(for_weasyprint)
     return out
 
 
