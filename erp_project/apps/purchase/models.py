@@ -1658,6 +1658,17 @@ class ExpenseClaim(BaseModel):
         self.total_amount = sum(item.amount + item.vat_amount for item in items)
         self.total_vat = sum(item.vat_amount for item in items if item.has_receipt)
         self.save(update_fields=['total_amount', 'total_vat'])
+
+    @property
+    def category_summary(self):
+        """Distinct expense categories on this claim, as display labels, for lists."""
+        mapping = dict(ExpenseClaimItem.CATEGORY_CHOICES)
+        seen = []
+        for code in self.items.values_list('category', flat=True):
+            label = mapping.get(code, code)
+            if label and label not in seen:
+                seen.append(label)
+        return ', '.join(seen)
     
     def post_approval_journal(self, user=None):
         """

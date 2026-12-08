@@ -1954,7 +1954,34 @@ class ExpenseClaimListView(PermissionRequiredMixin, ListView):
         status = self.request.GET.get('status')
         if status:
             queryset = queryset.filter(status=status)
-        
+
+        # Month filter (YYYY-MM from a <input type="month">)
+        month = self.request.GET.get('month')
+        if month:
+            try:
+                year_str, month_str = month.split('-')
+                queryset = queryset.filter(
+                    claim_date__year=int(year_str),
+                    claim_date__month=int(month_str),
+                )
+            except (ValueError, AttributeError):
+                pass
+
+        # Specific claim date
+        claim_date = self.request.GET.get('date')
+        if claim_date:
+            queryset = queryset.filter(claim_date=claim_date)
+
+        # Employee
+        employee = self.request.GET.get('employee')
+        if employee:
+            queryset = queryset.filter(employee_id=employee)
+
+        # Category (lives on the line items)
+        category = self.request.GET.get('category')
+        if category:
+            queryset = queryset.filter(items__category=category).distinct()
+
         search = self.request.GET.get('search')
         if search:
             queryset = queryset.filter(
@@ -1962,13 +1989,21 @@ class ExpenseClaimListView(PermissionRequiredMixin, ListView):
                 Q(employee__first_name__icontains=search) |
                 Q(employee__last_name__icontains=search)
             )
-        
+
         return queryset
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['title'] = 'Expense Claims'
         context['status_choices'] = ExpenseClaim.STATUS_CHOICES
+        context['category_choices'] = ExpenseClaimItem.CATEGORY_CHOICES
+        # Employees who actually have claims, for the filter dropdown
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        context['employees'] = (
+            User.objects.filter(purchase_expense_claims__isnull=False)
+            .distinct().order_by('first_name', 'last_name', 'username')
+        )
         context['can_create'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'create')
         context['can_edit'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
         context['can_approve'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'approve')

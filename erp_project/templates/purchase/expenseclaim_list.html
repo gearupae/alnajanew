@@ -100,6 +100,30 @@
                 </select>
             </div>
             <div class="col-auto">
+                <select name="employee" class="form-select form-select-sm">
+                    <option value="">All Employees</option>
+                    {% for emp in employees %}
+                    <option value="{{ emp.pk }}" {% if request.GET.employee == emp.pk|stringformat:"s" %}selected{% endif %}>{{ emp.get_full_name|default:emp.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <select name="category" class="form-select form-select-sm">
+                    <option value="">All Categories</option>
+                    {% for value, label in category_choices %}
+                    <option value="{{ value }}" {% if request.GET.category == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <input type="month" name="month" class="form-control form-control-sm"
+                       value="{{ request.GET.month }}" title="Filter by month" aria-label="Month">
+            </div>
+            <div class="col-auto">
+                <input type="date" name="date" class="form-control form-control-sm"
+                       value="{{ request.GET.date }}" title="Filter by claim date" aria-label="Claim date">
+            </div>
+            <div class="col-auto">
                 <button type="submit" class="btn btn-primary btn-filter-icon btn-sm btn-dark" title="Apply filters" aria-label="Apply filters"><i class="fas fa-filter" aria-hidden="true"></i></button>
                 <a href="{% url 'purchase:expenseclaim_list' %}" class="btn btn-light btn-filter-icon" title="Clear filters" aria-label="Clear filters"><i class="fas fa-times" aria-hidden="true"></i></a>
             </div>
@@ -115,6 +139,7 @@
                     <tr>
                         <th>Claim #</th>
                         <th>Employee</th>
+                        <th>Category</th>
                         <th>Date</th>
                         <th class="text-end">Amount (AED)</th>
                         <th class="text-end">VAT</th>
@@ -131,6 +156,7 @@
                             </a>
                         </td>
                         <td>{{ claim.employee.get_full_name|default:claim.employee.username }}</td>
+                        <td class="small">{{ claim.category_summary|default:"—" }}</td>
                         <td>{{ claim.claim_date|date:"d/m/Y" }}</td>
                         <td class="text-end fw-bold">{{ claim.total_amount|floatformat:2|intcomma }}</td>
                         <td class="text-end">{{ claim.total_vat|floatformat:2|intcomma }}</td>
@@ -168,7 +194,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">
+                        <td colspan="8" class="text-center py-5 text-muted">
                             <i class="fas fa-receipt fa-3x mb-3 d-block opacity-25"></i>
                             No expense claims found.
                         </td>
