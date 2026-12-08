@@ -2088,6 +2088,7 @@ class ExpenseClaimDetailView(PermissionRequiredMixin, DetailView):
         context['can_approve'] = can_approve and self.object.status == 'submitted'
         context['can_reject'] = can_approve and self.object.status == 'submitted'
         context['can_pay'] = has_permission and self.object.status == 'approved'
+        context['can_reverse'] = can_approve and self.object.status == 'paid'
         
         # Payment form for approved claims
         if self.object.status == 'approved':
@@ -2213,6 +2214,58 @@ def expenseclaim_pay(request, pk):
                 for error in errors:
                     messages.error(request, f'{field}: {error}')
     
+    return redirect('purchase:expenseclaim_detail', pk=pk)
+
+
+@login_required
+def expenseclaim_reverse(request, pk):
+    """
+    Reverse a PAID expense claim.
+
+    Backs out BOTH posted journals (approval: expense + input VAT; payment: bank),
+    so the full GL impact is unwound, then moves the claim to the terminal
+    'reversed' status. Blocked automatically if the original entries fall in a
+    filed/locked VAT period or a closed fiscal period.
+    """
+    from apps.core.audit import audit_journal_reverse
+
+    claim = get_object_or_404(ExpenseClaim, pk=pk)
+
+    # Reversal unwinds posted GL and input VAT, so gate it behind approve rights.
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'purchase', 'approve')):
+        messages.error(request, 'Permission denied.')
+        return redirect('purchase:expenseclaim_detail', pk=pk)
+
+    if claim.status != 'paid':
+        messages.error(request, 'Only paid claims can be reversed.')
+        return redirect('purchase:expenseclaim_detail', pk=pk)
+
+    reason = (request.POST.get('reversal_reason') or '').strip() if request.method == 'POST' else ''
+
+    payment_je = claim.payment_journal_entry
+    approval_je = claim.journal_entry
+
+    try:
+        claim.reverse_claim(user=request.user, reason=reason)
+
+        # Audit each original -> its freshly created reversal entry.
+        for original in (payment_je, approval_je):
+            if not original:
+                continue
+            reversal = original.reversed_by.order_by('-id').first()
+            if reversal:
+                audit_journal_reverse(original, reversal, request.user, reason=reason, request=request)
+
+        messages.success(
+            request,
+            f'Expense Claim {claim.claim_number} reversed. The expense, input VAT '
+            f'and payment have been backed out of the General Ledger.'
+        )
+    except ValidationError as e:
+        messages.error(request, str(e))
+    except Exception as e:
+        messages.error(request, f'Error reversing claim: {str(e)}')
+
     return redirect('purchase:expenseclaim_detail', pk=pk)
 
 

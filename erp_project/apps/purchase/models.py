@@ -1566,8 +1566,9 @@ class ExpenseClaim(BaseModel):
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
         ('paid', 'Paid'),
+        ('reversed', 'Reversed'),
     ]
-    
+
     claim_number = models.CharField(max_length=50, unique=True, editable=False)
     employee = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1628,7 +1629,18 @@ class ExpenseClaim(BaseModel):
     )
     paid_date = models.DateField(null=True, blank=True)
     payment_reference = models.CharField(max_length=100, blank=True)
-    
+
+    # Reversal tracking (set when a paid claim is reversed/voided)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reversed_purchase_claims'
+    )
+    reversed_date = models.DateTimeField(null=True, blank=True)
+    reversal_reason = models.TextField(blank=True)
+
     class Meta:
         ordering = ['-claim_date', '-created_at']
     
@@ -1813,8 +1825,58 @@ class ExpenseClaim(BaseModel):
         self.payment_reference = reference
         self.status = 'paid'
         self.save(update_fields=['payment_journal_entry', 'paid_from_bank', 'paid_date', 'payment_reference', 'status'])
-        
+
         return journal
+
+    def reverse_claim(self, user=None, reason=''):
+        """
+        Fully reverse a PAID expense claim by backing out BOTH posted journals
+        so the General Ledger is completely unwound:
+
+          Payment journal reversal:   Dr Bank / Cr Employee Payable
+              -> cash returns, payable restored
+          Approval journal reversal:  Cr Expense + Cr Input VAT / Dr Employee Payable
+              -> expense removed, INPUT VAT reversed, payable cleared
+
+        Net effect across both reversals: bank made whole, expense and input VAT
+        backed out, and Employee Payable nets back to zero.
+
+        Both reversal entries are posted via JournalEntry.reverse(), which mirrors
+        the lines (swapping Dr/Cr, VAT line included) and links each reversal to its
+        original through JournalEntry.reversal_of for a full audit trail. That method
+        also blocks reversal when the original date sits in a filed/locked VAT period
+        (use a Credit Note there instead) and when the period/fiscal year is closed.
+
+        The claim then moves to the terminal 'reversed' status. Everything runs in
+        one atomic block, so if either journal cannot be reversed nothing changes.
+        """
+        from django.db import transaction
+        from django.utils import timezone
+
+        if self.status != 'paid':
+            raise ValidationError("Only paid claims can be reversed.")
+
+        default_reason = reason or f"Reversal of expense claim {self.claim_number}"
+
+        with transaction.atomic():
+            # Unwind the payment first (bank/payable), then the approval
+            # (expense + input VAT + payable). Order is not critical because both
+            # post inside this atomic block, but it reads cleanly.
+            if self.payment_journal_entry and self.payment_journal_entry.status == 'posted':
+                self.payment_journal_entry.reverse(user=user, reason=default_reason)
+
+            if self.journal_entry and self.journal_entry.status == 'posted':
+                self.journal_entry.reverse(user=user, reason=default_reason)
+
+            self.status = 'reversed'
+            self.reversed_by = user
+            self.reversed_date = timezone.now()
+            self.reversal_reason = reason
+            self.save(update_fields=[
+                'status', 'reversed_by', 'reversed_date', 'reversal_reason'
+            ])
+
+        return self
 
 
 class ExpenseClaimItem(models.Model):
