@@ -147,7 +147,12 @@
                             <span class="badge bg-primary">Paid</span>
                             {% endif %}
                         </td>
-                        <td class="text-end">{% if claim.status == 'draft' %}
+                        <td class="text-end text-nowrap">{% if claim.status == 'draft' %}
+                            {% if can_edit %}
+                            <a href="{% url 'purchase:expenseclaim_edit' claim.pk %}" class="btn btn-sm btn-outline-secondary">
+                                <i class="fas fa-edit"></i> Edit
+                            </a>
+                            {% endif %}
                             <a href="{% url 'purchase:expenseclaim_submit' claim.pk %}" class="btn btn-sm btn-primary">
                                 <i class="fas fa-paper-plane"></i> Submit
                             </a>

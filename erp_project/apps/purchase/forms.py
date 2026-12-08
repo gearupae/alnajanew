@@ -801,7 +801,16 @@ class ExpenseClaimForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
-        from apps.projects.models import Project
+        data = kwargs.get('data', args[0] if args else None)
+        if data is not None:
+            raw = (data.get('project') or '').strip()
+            if raw in {'— No project —', '-', 'None'}:
+                data = data.copy()
+                data['project'] = ''
+                if args:
+                    args = (data,) + args[1:]
+                else:
+                    kwargs['data'] = data
 
         super().__init__(*args, **kwargs)
         self.fields['is_active'].label = 'Is active'
@@ -811,7 +820,16 @@ class ExpenseClaimForm(forms.ModelForm):
         project_qs = Project.objects.filter(is_active=True).exclude(
             status__in=['draft', 'cancelled']
         )
+        if self.instance.pk and self.instance.project_id:
+            project_qs = Project.objects.filter(
+                Q(pk=self.instance.project_id) | Q(pk__in=project_qs)
+            )
         if self.is_bound:
+            posted = (self.data.get(self.add_prefix('project')) or '').strip()
+            if posted.isdigit():
+                project_qs = Project.objects.filter(
+                    Q(pk=int(posted)) | Q(pk__in=project_qs)
+                )
             self.fields['project'].queryset = project_qs.order_by('-start_date', '-pk')
         elif self.instance.pk and self.instance.project_id:
             self.fields['project'].queryset = project_qs.filter(pk=self.instance.project_id)
@@ -819,6 +837,12 @@ class ExpenseClaimForm(forms.ModelForm):
             self.fields['project'].queryset = Project.objects.none()
         if not self.is_bound and not self.instance.pk:
             self.fields['is_active'].initial = True
+
+    def clean_project(self):
+        raw = (self.data.get(self.add_prefix('project')) or '').strip()
+        if not raw or raw in {'— No project —', '-', 'None'}:
+            return None
+        return self.cleaned_data.get('project')
 
     def clean(self):
         cleaned = super().clean()

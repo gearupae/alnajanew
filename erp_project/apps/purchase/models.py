@@ -1758,7 +1758,7 @@ class ExpenseClaim(BaseModel):
         Dr  Employee Payable
         Cr  Bank / Cash Account
         """
-        from apps.finance.models import JournalEntry, JournalEntryLine, Account, AccountType, AccountMapping
+        from apps.finance.models import JournalEntry, JournalEntryLine, AccountMapping
         
         if self.status != 'approved':
             raise ValidationError("Only approved claims can be paid.")
@@ -1766,12 +1766,10 @@ class ExpenseClaim(BaseModel):
         if self.payment_journal_entry:
             raise ValidationError("Payment journal already exists for this claim.")
         
-        # Get Employee Payable account using Account Mapping (SAP/Oracle standard)
-        employee_payable = AccountMapping.require_account('expense_claim_clear')
+        # Clear the same payable that was credited on approval.
+        employee_payable = AccountMapping.get_account('expense_claim_clear', raise_error=False)
         if not employee_payable:
-            employee_payable = Account.objects.filter(
-                account_type=AccountType.LIABILITY, is_active=True, name__icontains='payable'
-            ).first()
+            employee_payable = AccountMapping.require_account('expense_claim_payable')
         
         # Get bank account GL account
         if not bank_account.gl_account:

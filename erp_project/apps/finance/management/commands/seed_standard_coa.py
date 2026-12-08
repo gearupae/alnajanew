@@ -87,6 +87,7 @@ ACCOUNT_MAPPINGS = [
     ('pdc_bounce_income', '4910', 'property'),
     ('pdc_bounce_charges', '6800', 'property'),
     ('expense_claim_payable', '2320', 'expense_claim'),
+    ('expense_claim_clear', '2320', 'expense_claim'),
     ('payroll_salary_expense', '5200', 'payroll'),
     ('payroll_salary_payable', '2330', 'payroll'),
     ('payroll_gratuity_expense', '5800', 'payroll'),

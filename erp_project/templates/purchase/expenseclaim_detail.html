@@ -13,6 +13,11 @@
         <h4 class="mb-0 fw-bold">{{ title }}</h4>
     </div>
     <div>
+        {% if can_edit %}
+        <a href="{% url 'purchase:expenseclaim_edit' claim.pk %}" class="btn btn-outline-secondary">
+            <i class="fas fa-edit me-2"></i>Edit
+        </a>
+        {% endif %}
         {% if can_submit %}
         <a href="{% url 'purchase:expenseclaim_submit' claim.pk %}" class="btn btn-primary"
            onclick="return confirm('Submit this claim for approval?')">

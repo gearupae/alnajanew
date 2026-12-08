@@ -21,7 +21,7 @@ class Command(BaseCommand):
         '2010': ['inventory_grn_clearing'],
         '5800': ['vendor_bill_expense', 'expense_claim_expense', 'payroll_gratuity_expense', 'security_cheque_forfeiture'],
         '1310': ['vendor_bill_vat', 'expense_claim_vat'],
-        '2320': ['expense_claim_payable'],
+        '2320': ['expense_claim_payable', 'expense_claim_clear'],
         '1200': ['inventory_asset'],
         '5100': ['inventory_cogs'],
         '5200': ['payroll_salary_expense'],

@@ -2023,6 +2023,45 @@ class ExpenseClaimCreateView(CreatePermissionMixin, CreateView):
             return self.render_to_response(context)
 
 
+class ExpenseClaimUpdateView(UpdatePermissionMixin, UpdateView):
+    """Edit a draft expense claim (items, date, description, project)."""
+    model = ExpenseClaim
+    form_class = ExpenseClaimForm
+    template_name = 'purchase/expenseclaim_form.html'
+    module_name = 'purchase'
+
+    def dispatch(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        if self.object.status != 'draft':
+            messages.error(request, 'Only draft claims can be edited.')
+            return redirect('purchase:expenseclaim_detail', pk=self.object.pk)
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['title'] = f'Edit Expense Claim: {self.object.claim_number}'
+        context['today'] = date.today().isoformat()
+        if self.request.POST:
+            context['items_formset'] = ExpenseClaimItemFormSet(
+                self.request.POST, self.request.FILES, instance=self.object
+            )
+        elif 'items_formset' not in context:
+            context['items_formset'] = ExpenseClaimItemFormSet(instance=self.object)
+        return context
+
+    def form_valid(self, form):
+        context = self.get_context_data()
+        items_formset = context['items_formset']
+        if items_formset.is_valid():
+            self.object = form.save()
+            items_formset.instance = self.object
+            items_formset.save()
+            self.object.calculate_totals()
+            messages.success(self.request, f'Expense Claim {self.object.claim_number} updated.')
+            return redirect('purchase:expenseclaim_detail', pk=self.object.pk)
+        return self.render_to_response(context)
+
+
 class ExpenseClaimDetailView(PermissionRequiredMixin, DetailView):
     """View expense claim details."""
     model = ExpenseClaim
@@ -2044,6 +2083,7 @@ class ExpenseClaimDetailView(PermissionRequiredMixin, DetailView):
         has_permission = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
         can_approve = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'approve')
         
+        context['can_edit'] = has_permission and self.object.status == 'draft'
         context['can_submit'] = has_permission and self.object.status == 'draft'
         context['can_approve'] = can_approve and self.object.status == 'submitted'
         context['can_reject'] = can_approve and self.object.status == 'submitted'

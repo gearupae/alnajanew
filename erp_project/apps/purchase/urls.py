@@ -86,6 +86,7 @@ urlpatterns = [
     path('expense-claims/public/submit/', views.PublicExpenseSubmitView.as_view(), name='public_expense_submit'),
     path('expense-claims/public/projects/', views.public_expense_projects, name='public_expense_projects'),
     path('expense-claims/<int:pk>/', views.ExpenseClaimDetailView.as_view(), name='expenseclaim_detail'),
+    path('expense-claims/<int:pk>/edit/', views.ExpenseClaimUpdateView.as_view(), name='expenseclaim_edit'),
     path('expense-claims/<int:pk>/submit/', views.expenseclaim_submit, name='expenseclaim_submit'),
     path('expense-claims/<int:pk>/approve/', views.expenseclaim_approve, name='expenseclaim_approve'),
     path('expense-claims/<int:pk>/reject/', views.expenseclaim_reject, name='expenseclaim_reject'),

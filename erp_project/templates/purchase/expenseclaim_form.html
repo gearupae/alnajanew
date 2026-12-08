@@ -17,7 +17,7 @@
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb mb-2">
             <li class="breadcrumb-item"><a href="{% url 'purchase:expenseclaim_list' %}">Expense Claims</a></li>
-            <li class="breadcrumb-item active">New Claim</li>
+            <li class="breadcrumb-item active">{% if object.pk %}Edit{% else %}New Claim{% endif %}</li>
         </ol>
     </nav>
     <h4 class="mb-0 fw-bold">{{ title }}</h4>
@@ -35,11 +35,11 @@
             <div class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label">Employee</label>
-                    <input type="text" class="form-control bg-light" value="{{ request.user.get_full_name|default:request.user.username }}" readonly>
+                    <input type="text" class="form-control bg-light" value="{% if object.pk %}{{ object.employee.get_full_name|default:object.employee.username }}{% else %}{{ request.user.get_full_name|default:request.user.username }}{% endif %}" readonly>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Status</label>
-                    <input type="text" class="form-control bg-light" value="Draft" readonly>
+                    <input type="text" class="form-control bg-light" value="{% if object.pk %}{{ object.get_status_display }}{% else %}Draft{% endif %}" readonly>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Claim date <span class="text-danger">*</span></label>
@@ -137,7 +137,11 @@
             <button type="submit" class="btn btn-dark">
                 <i class="fas fa-save me-2"></i>Save Claim
             </button>
+            {% if object.pk %}
+            <a href="{% url 'purchase:expenseclaim_detail' object.pk %}" class="btn btn-light">Cancel</a>
+            {% else %}
             <a href="{% url 'purchase:expenseclaim_list' %}" class="btn btn-light">Cancel</a>
+            {% endif %}
         </div>
     </div>
 </form>
@@ -149,8 +153,9 @@ const EXPENSE_CLAIM_PROJECT_SEARCH_URL = '{% url "projects:project_picker_search
 
 function seedExpenseClaimProjectSelect(el, selectedId, selectedLabel) {
     el.innerHTML = '';
-    el.appendChild(new Option('', '— No project —', false, false));
-    if (selectedId) {
+    const hasSelected = Boolean(selectedId);
+    el.appendChild(new Option('— No project —', '', !hasSelected, !hasSelected));
+    if (hasSelected) {
         el.appendChild(new Option(selectedLabel || String(selectedId), String(selectedId), true, true));
     }
 }
