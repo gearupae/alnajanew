@@ -309,6 +309,22 @@
     max-width: 12rem;
     overflow: hidden;
 }
+.estimate-page-loader {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+}
+.estimate-page-loader.is-on {
+    display: flex;
+}
+.estimate-page-loader-inner {
+    text-align: center;
+    color: #262626;
+}
 .estimate-expense-cell {
     border: 1px solid #e2e8f0;
     border-radius: 0.5rem;
@@ -849,6 +865,14 @@
     </div>
 </div>
 
+<div id="estimatePageLoader" class="estimate-page-loader" hidden>
+    <div class="estimate-page-loader-inner">
+        <div class="spinner-border text-secondary mb-2" role="status" aria-hidden="true"></div>
+        <div id="estimatePageLoaderTitle">Loading…</div>
+        <div class="text-muted small" id="estimatePageLoaderText"></div>
+    </div>
+</div>
+
 {% endblock %}
 
 {% block extra_js %}
@@ -910,20 +934,42 @@ function formatInventoryItemLabel(it) {
 function getInventoryOptions(selectedId) {
     const selected = selectedId != null && selectedId !== '' ? String(selectedId) : '';
     let o = '<option value=""></option>';
-    if (!Array.isArray(inventoryItems) || !inventoryItems.length) {
-        return o;
-    }
-    inventoryItems.forEach(it => {
-        const sel = selected && selected === String(it.id) ? ' selected' : '';
-        const label = formatInventoryItemLabel(it);
-        o += `<option value="${it.id}"${sel}>${escapeHtml(label)}</option>`;
-    });
+    if (!selected) return o;
+    const meta = getInventoryMeta(selected);
+    const label = meta ? formatInventoryItemLabel(meta) : selected;
+    o += `<option value="${escapeHtml(selected)}" selected>${escapeHtml(label)}</option>`;
     return o;
+}
+
+const inventoryItemsById = {};
+if (Array.isArray(inventoryItems)) {
+    inventoryItems.forEach(function(it) {
+        inventoryItemsById[String(it.id)] = it;
+    });
 }
 
 function getInventoryMeta(invId) {
     if (!invId) return null;
-    return inventoryItems.find(x => String(x.id) === String(invId)) || null;
+    return inventoryItemsById[String(invId)] || null;
+}
+
+function searchInventoryItems(term, limit) {
+    const q = String(term || '').trim().toLowerCase();
+    const max = limit || 80;
+    const results = [];
+    if (!Array.isArray(inventoryItems)) return results;
+    for (let i = 0; i < inventoryItems.length; i++) {
+        const it = inventoryItems[i];
+        if (q) {
+            const hay = (
+                (it.item_code || '') + ' ' + (it.name || '') + ' ' + (it.brand || '')
+            ).toLowerCase();
+            if (hay.indexOf(q) === -1) continue;
+        }
+        results.push({ id: String(it.id), text: formatInventoryItemLabel(it) });
+        if (results.length >= max) break;
+    }
+    return results;
 }
 
 /** Round to 2 decimal places (avoids float errors e.g. 21.60 + 8.64 > 30.24). */
@@ -1261,8 +1307,18 @@ function initInventorySelect2(selectEl) {
         allowClear: true,
         dropdownParent: $(document.body),
         minimumResultsForSearch: 0,
+        minimumInputLength: 0,
         dropdownAutoWidth: false,
         dropdownCssClass: 'estimate-inventory-select2-dropdown',
+        ajax: {
+            delay: 120,
+            transport: function(params, success) {
+                success({ results: searchInventoryItems(params.data.q || params.data.term || '', 80) });
+            },
+            processResults: function(data) {
+                return { results: (data && data.results) || [] };
+            },
+        },
         templateResult: function(data) {
             if (!data.id) {
                 return data.text;
@@ -1683,8 +1739,14 @@ function applyInventoryItemToRow(row, invId, groupName, defaultQuantity) {
     populateRowFromInventory(row, invId, groupName, defaultQuantity);
 }
 
+let _groupBulkSelectHtml = null;
+
 function fillInventoryGroupBulkSelect(sel) {
     if (!sel) return;
+    if (_groupBulkSelectHtml != null) {
+        sel.innerHTML = _groupBulkSelectHtml;
+        return;
+    }
     sel.innerHTML = '';
     const o0 = document.createElement('option');
     o0.value = '';
@@ -1717,12 +1779,12 @@ function fillInventoryGroupBulkSelect(sel) {
             .forEach(({ g, idx }) => {
             const o = document.createElement('option');
             o.value = String(idx);
-            const itemNames = (g.items || []).map((it) => it.name).join(', ');
             o.textContent = `${g.name} (${(g.items || []).length} items)`;
-            o.title = itemNames;
+            o.title = (g.items || []).map((it) => it.name).join(', ');
             container.appendChild(o);
         });
     });
+    _groupBulkSelectHtml = sel.innerHTML;
 }
 
 function clearAllLineItems() {
@@ -1881,7 +1943,31 @@ function getSubGroupsForBaseGroup(baseGroupName) {
         .sort(compareSubGroupsInBaseGroup);
 }
 
-function loadLineItemsForScopeOfWork(baseGroupName) {
+function showEstimatePageLoader(title, text) {
+    const el = document.getElementById('estimatePageLoader');
+    if (!el) return;
+    const titleEl = document.getElementById('estimatePageLoaderTitle');
+    const textEl = document.getElementById('estimatePageLoaderText');
+    if (titleEl) titleEl.textContent = title || 'Loading…';
+    if (textEl) textEl.textContent = text || '';
+    el.hidden = false;
+    el.classList.add('is-on');
+}
+
+function hideEstimatePageLoader() {
+    const el = document.getElementById('estimatePageLoader');
+    if (!el) return;
+    el.classList.remove('is-on');
+    el.hidden = true;
+}
+
+function yieldToBrowser() {
+    return new Promise(function(resolve) {
+        window.setTimeout(resolve, 0);
+    });
+}
+
+async function loadLineItemsForScopeOfWork(baseGroupName) {
     if (!baseGroupName) return true;
     const groups = getSubGroupsForBaseGroup(baseGroupName);
     if (!groups.length) {
@@ -1891,28 +1977,50 @@ function loadLineItemsForScopeOfWork(baseGroupName) {
         );
         return false;
     }
+    const itemCount = groups.reduce((n, g) => n + (g.items ? g.items.length : 0), 0);
     const filled = getVisibleEstimateRows().filter(isEstimateRowFilled);
     if (filled.length) {
-        const itemCount = groups.reduce((n, g) => n + (g.items ? g.items.length : 0), 0);
         const ok = confirm(
             `Replace ${filled.length} existing line(s) with ${itemCount} item(s) from ${groups.length} sub-group(s)?`
         );
         if (!ok) return false;
     }
+    showEstimatePageLoader('Loading…', itemCount ? `${itemCount} items` : '');
+    await yieldToBrowser();
     clearAllLineItems();
     ensureTrailingEmptyRow();
     const firstRow = getVisibleEstimateRows()[0] || null;
     suppressTrailingEmptyRow = true;
     try {
-        groups.forEach((g, idx) => {
-            appendGroupItemsToEstimate(g, idx === 0 ? firstRow : null, { deferTrailing: true });
-        });
+        for (let idx = 0; idx < groups.length; idx++) {
+            appendGroupItemsToEstimate(groups[idx], idx === 0 ? firstRow : null, { deferTrailing: true });
+            showEstimatePageLoader('Loading…', `${idx + 1} / ${groups.length}`);
+            await yieldToBrowser();
+        }
     } finally {
         suppressTrailingEmptyRow = false;
+        showEstimatePageLoader('Loading…', '');
+        await yieldToBrowser();
+        document.querySelectorAll('#itemsBody .estimate-add-from-group').forEach(function(sel) {
+            if (!sel.options || sel.options.length <= 1) {
+                fillInventoryGroupBulkSelect(sel);
+            }
+        });
+        const inventorySelects = Array.from(document.querySelectorAll('#itemsBody .item-inventory'));
+        for (let i = 0; i < inventorySelects.length; i++) {
+            const sel = inventorySelects[i];
+            if (typeof $ === 'undefined' || !$(sel).data('select2')) {
+                initInventorySelect2(sel);
+            }
+            if (i > 0 && i % 20 === 0) {
+                await yieldToBrowser();
+            }
+        }
         removeInteriorEmptyRows();
         calculateTotals();
         syncEstimateItemSortOrder();
         refreshEstimateRowDragStates();
+        hideEstimatePageLoader();
     }
     document.getElementById('lineItemsCardHeader')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return true;
@@ -2056,8 +2164,10 @@ function addItemRow(options) {
     `;
     tbody.appendChild(tr);
     initBasePriceBoundsUI(tr);
-    fillInventoryGroupBulkSelect(tr.querySelector('.estimate-add-from-group'));
-    initInventorySelect2(tr.querySelector('.item-inventory'));
+    if (!suppressTrailingEmptyRow) {
+        fillInventoryGroupBulkSelect(tr.querySelector('.estimate-add-from-group'));
+        initInventorySelect2(tr.querySelector('.item-inventory'));
+    }
     syncInventoryFieldHeight(tr);
     bindQtyInputBehavior(tr.querySelector('.item-qty'));
     bindGroupQtyMultBehavior(tr.querySelector('.item-group-qty-mult'));
@@ -2659,22 +2769,36 @@ function initEstimateScopeOfWorkHandler() {
     const $scope = $(scopeSelect);
     $scope.off('change.scopeOfWork select2:select.scopeOfWork select2:clear.scopeOfWork');
     let lastScopeOfWork = scopeSelect.value || '';
+    let applying = false;
     const onScopeChange = function() {
+        if (applying) return;
         const selected = scopeSelect.value || '';
         if (!selected) {
             lastScopeOfWork = '';
             return;
         }
         if (selected === lastScopeOfWork) return;
-        const ok = loadLineItemsForScopeOfWork(selected);
-        if (!ok) {
-            scopeSelect.value = lastScopeOfWork;
-            $scope.trigger('change.select2');
-        } else {
-            lastScopeOfWork = selected;
+        const previous = lastScopeOfWork;
+        applying = true;
+        if ($scope.data('select2')) {
+            $scope.select2('close');
         }
+        window.setTimeout(async function() {
+            try {
+                const ok = await loadLineItemsForScopeOfWork(selected);
+                if (ok) {
+                    lastScopeOfWork = selected;
+                } else {
+                    lastScopeOfWork = previous;
+                    $scope.val(previous || null).trigger('change.select2');
+                }
+            } finally {
+                hideEstimatePageLoader();
+                applying = false;
+            }
+        }, 50);
     };
-    $scope.on('change.scopeOfWork select2:select.scopeOfWork', onScopeChange);
+    $scope.on('change.scopeOfWork', onScopeChange);
     $scope.on('select2:clear.scopeOfWork', function() {
         lastScopeOfWork = '';
     });
