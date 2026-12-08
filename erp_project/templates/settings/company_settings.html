@@ -41,8 +41,9 @@
                     <input type="email" name="email" class="form-control" value="{{ object.email }}">
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Phone</label>
-                    <input type="text" name="phone" class="form-control" value="{{ object.phone }}">
+                    <label class="form-label">Phone / Mobile</label>
+                    <input type="text" name="phone" class="form-control" value="{{ object.phone }}" maxlength="80" placeholder="054 224 3600, 054 224 3601">
+                    <div class="form-text">You can enter more than one number, separated by commas.</div>
                 </div>
                 <div class="col-12">
                     <hr class="my-2">

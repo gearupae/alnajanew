@@ -222,7 +222,11 @@ class CompanySettings(models.Model):
     company_name = models.CharField(max_length=200)
     logo = models.ImageField(upload_to='company/', blank=True, null=True)
     address = models.TextField(blank=True)
-    phone = models.CharField(max_length=20, blank=True)
+    phone = models.CharField(
+        max_length=80,
+        blank=True,
+        help_text='One or more numbers, separated by commas (e.g. 054 224 3600, 054 224 3601).',
+    )
     email = models.EmailField(blank=True)
     smtp_host = models.CharField(
         max_length=200,
