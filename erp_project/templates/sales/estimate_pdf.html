@@ -1,3 +1,4 @@
+{% load text_extras %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -247,7 +248,7 @@
         {% if estimate.client_note %}
         <div class="notes-section">
             <div class="notes-title">Client note</div>
-            <div class="notes-content">{{ estimate.client_note|linebreaks }}</div>
+            <div class="notes-content">{{ estimate.client_note|rich_linebreaks }}</div>
         </div>
         {% endif %}
 
@@ -256,7 +257,7 @@
             <div class="terms-title">Terms &amp; conditions</div>
             <div class="terms-content">
                 {% if estimate.terms_and_conditions %}
-                {{ estimate.terms_and_conditions|linebreaks }}
+                {{ estimate.terms_and_conditions|rich_linebreaks }}
                 {% else %}
                 <ol class="terms-list">
                     <li>Prices quoted are in UAE Dirhams (AED) and include VAT where applicable.</li>

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block extra_css %}
 <style>
@@ -462,6 +463,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
 <script>
 // Tax Code data for JavaScript
 const taxCodes = [
@@ -1230,6 +1232,9 @@ function applyInvoicePreselectedProject() {
 }
 
 $(function () {
+    if (window.attachSimpleRichEditor) {
+        window.attachSimpleRichEditor(document.querySelector('[name="terms_and_conditions"]'));
+    }
     setupInvoiceTermsTemplateSelect();
     initInvoiceCustomerSelect2();
     initInvoiceEstimateSelect2();

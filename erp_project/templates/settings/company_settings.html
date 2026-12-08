@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block content %}
 <div class="page-header">
@@ -518,6 +519,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
 <script>
 const clientNoteTemplates = {{ client_note_templates_json|safe }};
 const termsTemplates = {{ terms_templates_json|safe }};
@@ -587,6 +589,9 @@ function setupEstimateTemplateEditor(config) {
         sortOrderInput.value = String(template.sort_order || 0);
         nameInput.value = template.name || '';
         bodyInput.value = template.body || '';
+        if (typeof bodyInput._setRichValue === 'function') {
+            bodyInput._setRichValue(bodyInput.value);
+        }
         defaultInput.checked = !!template.is_default;
         activeInput.checked = isNew ? true : !!template.is_active;
         showForm(isNew);
@@ -643,6 +648,11 @@ function setupEstimateTemplateEditor(config) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    ['cnTemplateBody', 'termsTemplateBody', 'invoiceTermsTemplateBody', 'poTermsTemplateBody'].forEach(function(id) {
+        if (window.attachSimpleRichEditor) {
+            window.attachSimpleRichEditor(document.getElementById(id));
+        }
+    });
     setupEstimateTemplateEditor({
         templates: clientNoteTemplates,
         selectId: 'cnTemplateSelect',

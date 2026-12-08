@@ -105,7 +105,7 @@
         {% if invoice_terms_text %}
         <div class="notes-section">
             <div class="notes-title">Terms &amp; conditions</div>
-            <div class="notes-content">{{ invoice_terms_text|html_to_plain_breaks|linebreaks }}</div>
+            <div class="notes-content">{{ invoice_terms_text|rich_linebreaks }}</div>
         </div>
         {% endif %}
 

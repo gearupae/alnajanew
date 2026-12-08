@@ -190,7 +190,7 @@
                     {% if po.effective_terms_and_conditions %}
                     <div class="col-12">
                         <div class="overview-label">Terms &amp; conditions</div>
-                        <div class="overview-value">{{ po.effective_terms_and_conditions|html_to_plain_breaks|linebreaksbr }}</div>
+                        <div class="overview-value">{{ po.effective_terms_and_conditions|rich_linebreaks }}</div>
                     </div>
                     {% endif %}
                 </div>

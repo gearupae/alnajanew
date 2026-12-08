@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block extra_css %}
 <style>
@@ -357,6 +358,7 @@
 
 {% block extra_js %}
 {{ po_inventory_items_data|json_script:"po-inventory-items-data" }}
+<script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
 <script>
 const poTermsTemplates = {{ po_terms_templates_json|safe }};
 
@@ -1143,6 +1145,9 @@ $(function() {
     }
     {% endif %}
 
+    if (window.attachSimpleRichEditor) {
+        window.attachSimpleRichEditor(document.querySelector('[name="terms_and_conditions"]'));
+    }
     setupPoTermsTemplateSelect();
 });
 </script>
