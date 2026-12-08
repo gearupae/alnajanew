@@ -13,7 +13,14 @@
 
             {% if form.errors %}
             <div class="alert alert-danger">
-                Please fix the errors below and try again.
+                <strong>Could not save.</strong> Please fix the following:
+                <ul class="mb-0 mt-2">
+                    {% for field, errors in form.errors.items %}
+                    {% for error in errors %}
+                    <li>{% if field != '__all__' %}<strong>{{ field|cut:"_"|title }}:</strong> {% endif %}{{ error }}</li>
+                    {% endfor %}
+                    {% endfor %}
+                </ul>
             </div>
             {% endif %}
             
@@ -71,7 +78,11 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Website</label>
-                    <input type="url" name="website" class="form-control" value="{{ object.website }}" placeholder="https://">
+                    <input type="text" name="website" class="form-control{% if form.website.errors %} is-invalid{% endif %}" value="{% if form.is_bound %}{{ form.website.value|default_if_none:'' }}{% else %}{{ object.website }}{% endif %}" placeholder="www.najahgas.com" inputmode="url" autocomplete="url">
+                    {% if form.website.errors %}
+                    <div class="invalid-feedback d-block">{{ form.website.errors.0 }}</div>
+                    {% endif %}
+                    <div class="form-text">You can enter www.najahgas.com — https:// is added automatically.</div>
                 </div>
                 <div class="col-12">
                     <label class="form-label">Address</label>

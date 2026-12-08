@@ -1,6 +1,8 @@
 """
 Settings app forms.
 """
+import re
+
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import UserCreationForm
@@ -252,5 +254,14 @@ class CompanySettingsForm(forms.ModelForm):
         if self.instance.pk:
             return self.instance.smtp_password
         return ''
+
+    def clean_website(self):
+        typed = (self.data.get('website') if self.data is not None else '') or ''
+        typed = typed.strip()
+        if not typed:
+            return ''
+        if re.match(r'^[a-z][a-z0-9+.-]*://', typed, re.I):
+            return typed
+        return 'https://' + typed.lstrip('/')
 
 
