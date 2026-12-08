@@ -53,6 +53,24 @@ def pdf_media_absolute_url(request, file_field, *, for_weasyprint: bool = False)
     return request.build_absolute_uri(url)
 
 
+def pdf_static_absolute_url(request, relative_path: str, *, for_weasyprint: bool = False) -> str:
+    """Absolute URL for a file under STATICFILES_DIRS / STATIC_ROOT (WeasyPrint needs file://)."""
+    rel = (relative_path or '').lstrip('/')
+    if not rel:
+        return ''
+    candidates = [Path(settings.BASE_DIR) / 'static' / rel]
+    static_root = getattr(settings, 'STATIC_ROOT', None)
+    if static_root:
+        candidates.append(Path(static_root) / rel)
+    fs = next((p for p in candidates if p.is_file()), None)
+    if for_weasyprint and fs:
+        return fs.resolve().as_uri()
+    url = settings.STATIC_URL.rstrip('/') + '/' + rel
+    if request is not None and not url.startswith(('http://', 'https://')):
+        return request.build_absolute_uri(url)
+    return url
+
+
 def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False) -> dict:
     """Merge into any PDF template context as {{ company }}, logo URLs, etc."""
     company = CompanySettings.get_settings()
@@ -61,7 +79,21 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
     pdf_stamp_url = pdf_media_absolute_url(request, company.estimate_pdf_stamp_image, **kw)
     pdf_footer_badge_url = pdf_media_absolute_url(request, company.estimate_pdf_footer_image, **kw)
     invoice_stamp_url = pdf_media_absolute_url(request, company.invoice_stamp_image, **kw)
+    pdf_letterhead_top_url = pdf_static_absolute_url(
+        request, 'img/letterhead/header-top.png', **kw
+    )
+    pdf_letterhead_pin_url = pdf_static_absolute_url(
+        request, 'img/letterhead/icon-pin.png', **kw
+    )
+    pdf_letterhead_cyan_bar_url = pdf_static_absolute_url(
+        request, 'img/letterhead/footer-cyan-bar.png', **kw
+    )
+    stationery_logo = pdf_static_absolute_url(
+        request, 'img/letterhead/logo-alnajah.png', **kw
+    )
 
+    if not logo_absolute_url:
+        logo_absolute_url = stationery_logo
     if not logo_absolute_url:
         static_logo = os.path.join(settings.BASE_DIR, 'static', 'logo.png')
         if os.path.isfile(static_logo):
@@ -94,6 +126,9 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
     return {
         'company': company,
         'logo_absolute_url': logo_absolute_url,
+        'pdf_letterhead_top_url': pdf_letterhead_top_url,
+        'pdf_letterhead_pin_url': pdf_letterhead_pin_url,
+        'pdf_letterhead_cyan_bar_url': pdf_letterhead_cyan_bar_url,
         'pdf_stamp_url': pdf_stamp_url,
         'pdf_footer_badge_url': pdf_footer_badge_url,
         'invoice_stamp_url': invoice_stamp_url,

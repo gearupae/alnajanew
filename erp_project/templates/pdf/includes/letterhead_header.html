@@ -1,6 +1,9 @@
 {# Al Najah branded PDF header — top panel + contact/certification row (matches company stationery) #}
 <header class="pdf-letterhead-header" role="banner">
     <div class="pdf-letterhead-top">
+        {% if pdf_letterhead_top_url %}
+        <img src="{{ pdf_letterhead_top_url }}" alt="{{ company.company_name }}" class="pdf-letterhead-stationery-img">
+        {% else %}
         <div class="pdf-letterhead-top-accent" aria-hidden="true">
             <span class="pdf-letterhead-top-accent-inner"></span>
             <span class="pdf-letterhead-top-accent-outer"></span>
@@ -26,6 +29,7 @@
                 <td class="pdf-letterhead-top-spacer" aria-hidden="true"></td>
             </tr>
         </table>
+        {% endif %}
     </div>
 
     <div class="pdf-letterhead-contacts pdf-letterhead-contacts--header">
@@ -51,12 +55,12 @@
             <tr>
                 {% if pdf_stamp_url or pdf_image_1_url %}
                 <td>
-                    <img src="{{ pdf_stamp_url|default:pdf_image_1_url }}" alt="" class="pdf-letterhead-badge-img" width="68" height="42">
+                    <img src="{{ pdf_stamp_url|default:pdf_image_1_url }}" alt="" class="pdf-letterhead-badge-img">
                 </td>
                 {% endif %}
                 {% if pdf_footer_badge_url or pdf_image_2_url %}
                 <td>
-                    <img src="{{ pdf_footer_badge_url|default:pdf_image_2_url }}" alt="" class="pdf-letterhead-badge-img" width="42" height="42">
+                    <img src="{{ pdf_footer_badge_url|default:pdf_image_2_url }}" alt="" class="pdf-letterhead-badge-img">
                 </td>
                 {% endif %}
             </tr>
