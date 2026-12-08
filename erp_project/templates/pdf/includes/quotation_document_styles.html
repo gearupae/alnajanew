@@ -542,12 +542,36 @@
         }
 
         @media print {
+            /* Zero @page margin so Chrome has no slot for the URL/date print footer. */
+            @page {
+                size: A4;
+                margin: 0;
+            }
+            @page {
+                @top-left { content: none; }
+                @top-center { content: none; }
+                @top-right { content: none; }
+                @bottom-left { content: none; }
+                @bottom-center { content: none; }
+                @bottom-right { content: none; }
+            }
+            a[href]::after,
+            a[href]::before {
+                content: none !important;
+            }
+            html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+            }
             body {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
             .no-print { display: none !important; }
-            .estimate-container { padding: 0; max-width: none; }
+            .estimate-container {
+                padding: 10mm 12mm 0;
+                max-width: none;
+            }
 
             .pdf-document-end,
             .notes-section,

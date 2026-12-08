@@ -58,9 +58,6 @@
             <a href="{% url 'sales:invoice_pdf' invoice.pk %}" class="btn btn-outline-danger" target="_blank">
                 <i class="fas fa-file-pdf me-2"></i>PDF Invoice
             </a>
-            <a href="{% url 'sales:invoice_pdf' invoice.pk %}?format=pdf" class="btn btn-outline-danger">
-                <i class="fas fa-download me-2"></i>Download PDF
-            </a>
             <button class="btn btn-outline-secondary" onclick="window.print()">
                 <i class="fas fa-print me-2"></i>Print
             </button>
