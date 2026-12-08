@@ -3009,6 +3009,8 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
             self.object.status != 'draft'
             and (context['invoice_payments'] or context['can_receive_payment'])
         )
+        context['can_toggle_stamp'] = has_permission
+        context.update(_invoice_stamp_context())
 
         return context
 
@@ -3024,6 +3026,29 @@ def invoice_delete(request, pk):
     else:
         messages.error(request, 'Permission denied.')
     return redirect('sales:invoice_list')
+
+
+@login_required
+@require_POST
+def invoice_toggle_stamp(request, pk):
+    """Show or hide the company stamp on this invoice PDF."""
+    invoice = get_object_or_404(Invoice, pk=pk)
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'sales', 'edit')):
+        messages.error(request, 'Permission denied.')
+        return redirect('sales:invoice_detail', pk=pk)
+
+    raw = request.POST.get('show_stamp_on_pdf', '0')
+    if isinstance(raw, list):
+        raw = raw[-1]
+    show = str(raw).strip().lower() in {'1', 'true', 'on', 'yes'}
+    if invoice.show_stamp_on_pdf != show:
+        invoice.show_stamp_on_pdf = show
+        invoice.save(update_fields=['show_stamp_on_pdf'])
+    if show:
+        messages.success(request, 'Stamp will show on the invoice PDF.')
+    else:
+        messages.success(request, 'Stamp is hidden on the invoice PDF.')
+    return redirect('sales:invoice_detail', pk=pk)
 
 
 @login_required

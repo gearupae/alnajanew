@@ -340,6 +340,32 @@
                 {% endif %}
             </div>
         </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <h6 class="text-muted mb-3">PDF stamp</h6>
+                {% if can_toggle_stamp %}
+                <form method="post" action="{% url 'sales:invoice_toggle_stamp' invoice.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="show_stamp_on_pdf" value="0">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="invoiceShowStamp"
+                               name="show_stamp_on_pdf" value="1"
+                               {% if invoice.show_stamp_on_pdf %}checked{% endif %}
+                               onchange="this.form.submit()">
+                        <label class="form-check-label" for="invoiceShowStamp">Show stamp on PDF</label>
+                    </div>
+                </form>
+                {% else %}
+                <p class="mb-2">{% if invoice.show_stamp_on_pdf %}Shown on PDF{% else %}Hidden on PDF{% endif %}</p>
+                {% endif %}
+                {% if company_invoice_stamp_url %}
+                <img src="{{ company_invoice_stamp_url }}" alt="Company stamp" class="img-thumbnail{% if not invoice.show_stamp_on_pdf %} opacity-25{% endif %}" width="106" height="106" style="width:106px;height:106px;object-fit:contain;object-position:center;">
+                {% else %}
+                <small class="text-muted d-block">Upload a stamp in <a href="{% url 'settings:company' %}">Company Settings</a>.</small>
+                {% endif %}
+            </div>
+        </div>
         
         {% if invoice.journal_entry %}
         <!-- Accounting -->

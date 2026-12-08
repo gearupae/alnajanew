@@ -73,6 +73,7 @@ urlpatterns = [
     path('invoices/<int:pk>/post/', views.invoice_post, name='invoice_post'),
     path('invoices/<int:pk>/status/<str:status>/', views.invoice_update_status, name='invoice_status'),
     path('invoices/<int:pk>/pdf/', views.invoice_pdf, name='invoice_pdf'),
+    path('invoices/<int:pk>/stamp/', views.invoice_toggle_stamp, name='invoice_toggle_stamp'),
     path('invoices/<int:pk>/receive-payment/', views.invoice_receive_payment, name='invoice_receive_payment'),
     path(
         'invoices/<int:invoice_pk>/payments/<int:payment_pk>/receipt/',
