@@ -91,11 +91,27 @@ class EstimateForm(forms.ModelForm):
             ),
         }
 
+    def _resolve_customer_preset_id(self):
+        if self.instance.pk and self.instance.customer_id:
+            return self.instance.customer_id
+        if self.is_bound:
+            raw = (self.data.get('customer') or '').strip()
+            if raw.isdigit():
+                return int(raw)
+        raw = self.initial.get('customer')
+        if raw is not None and str(raw).isdigit():
+            return int(raw)
+        return None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['is_active'].label = 'Is active'
         self.fields['is_active'].widget = forms.CheckboxInput(attrs={'class': 'form-check-input'})
-        self.fields['customer'].queryset = Customer.objects.filter(is_active=True)
+        preset_customer_id = self._resolve_customer_preset_id()
+        if preset_customer_id:
+            self.fields['customer'].queryset = Customer.objects.filter(pk=preset_customer_id)
+        else:
+            self.fields['customer'].queryset = Customer.objects.none()
         self.fields['customer'].label_from_instance = lambda c: c.picker_option_label
         self.fields['customer'].empty_label = '— Select customer —'
         # Keep Django validation required but omit HTML required (blocks Select2 clear).

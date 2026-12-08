@@ -454,10 +454,9 @@ def attach_estimate_public_links(estimates, request):
 
 def _scope_estimate_form_fields(form, user):
     from apps.core.visibility import filter_customers_for_user
-    from apps.crm.models import Customer
 
     form.fields['customer'].queryset = filter_customers_for_user(
-        Customer.objects.filter(is_active=True), user
+        form.fields['customer'].queryset, user
     )
     return form
 

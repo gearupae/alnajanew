@@ -117,10 +117,15 @@
     </nav>
     <div class="d-flex justify-content-between align-items-center">
         <div>
-            <h4 class="mb-1 fw-bold">{{ customer.name }}</h4>
+            <h4 class="mb-1 fw-bold">{{ customer.display_name|default:customer.customer_number }}</h4>
             <span class="text-muted">{{ customer.customer_number }}</span>
         </div>
         <div>
+            {% if can_create_estimate %}
+            <a href="{% url 'sales:estimate_create' %}?customer={{ customer.pk }}" class="btn btn-outline-primary">
+                <i class="fas fa-plus me-2"></i>Add Estimate
+            </a>
+            {% endif %}
             <a href="#customer-soa" class="btn btn-outline-dark">
                 <i class="fas fa-file-invoice-dollar me-2"></i>SOA
             </a>
