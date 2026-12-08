@@ -405,8 +405,92 @@ def audit_expense_create(expense, user, request=None):
         amount_after=expense.total_amount,
         details={
             'employee': str(expense.employee) if hasattr(expense, 'employee') else None,
-            'date': serialize_value(expense.expense_date) if hasattr(expense, 'expense_date') else None,
+            'date': serialize_value(getattr(expense, 'claim_date', None)),
             'status': expense.status,
+        },
+        request=request
+    )
+
+
+def audit_expense_update(expense, user, request=None):
+    """Log an edit to an expense claim (lines / details changed)."""
+    log_finance_audit(
+        user=user,
+        action='update',
+        entity_type='ExpenseClaim',
+        entity_id=expense.pk,
+        reference_number=getattr(expense, 'claim_number', str(expense.pk)),
+        amount_after=expense.total_amount,
+        details={
+            'status': expense.status,
+            'item_count': expense.items.count() if hasattr(expense, 'items') else None,
+        },
+        request=request
+    )
+
+
+def audit_expense_submit(expense, user, request=None):
+    """Log submission of an expense claim for approval."""
+    log_finance_audit(
+        user=user,
+        action='submit',
+        entity_type='ExpenseClaim',
+        entity_id=expense.pk,
+        reference_number=getattr(expense, 'claim_number', str(expense.pk)),
+        amount_after=expense.total_amount,
+        details={'status': expense.status},
+        request=request
+    )
+
+
+def audit_expense_reject(expense, user, reason='', request=None):
+    """Log rejection of an expense claim."""
+    log_finance_audit(
+        user=user,
+        action='reject',
+        entity_type='ExpenseClaim',
+        entity_id=expense.pk,
+        reference_number=getattr(expense, 'claim_number', str(expense.pk)),
+        reason=reason or 'No reason given',
+        details={'status': expense.status},
+        request=request
+    )
+
+
+def audit_expense_pay(expense, user, request=None):
+    """Log payment of an expense claim."""
+    log_finance_audit(
+        user=user,
+        action='pay',
+        entity_type='ExpenseClaim',
+        entity_id=expense.pk,
+        reference_number=getattr(expense, 'claim_number', str(expense.pk)),
+        amount_after=expense.total_amount,
+        details={
+            'status': expense.status,
+            'paid_from': expense.paid_from_bank.name if getattr(expense, 'paid_from_bank', None) else None,
+            'paid_date': serialize_value(getattr(expense, 'paid_date', None)),
+            'payment_reference': getattr(expense, 'payment_reference', '') or None,
+            'payment_journal': expense.payment_journal_entry.entry_number if getattr(expense, 'payment_journal_entry', None) else None,
+        },
+        request=request
+    )
+
+
+def audit_expense_reverse(expense, user, reason='', request=None):
+    """Log reversal of a paid expense claim (expense, VAT and payment backed out)."""
+    log_finance_audit(
+        user=user,
+        action='reverse',
+        entity_type='ExpenseClaim',
+        entity_id=expense.pk,
+        reference_number=getattr(expense, 'claim_number', str(expense.pk)),
+        amount_before=expense.total_amount,
+        reason=reason or 'No reason given',
+        details={
+            'status': expense.status,
+            'approval_journal': expense.journal_entry.entry_number if getattr(expense, 'journal_entry', None) else None,
+            'payment_journal': expense.payment_journal_entry.entry_number if getattr(expense, 'payment_journal_entry', None) else None,
         },
         request=request
     )

@@ -2,11 +2,14 @@
 Settings app URL configuration.
 """
 from django.urls import path
+from django.views.generic import RedirectView
+
 from . import views
 
 app_name = 'settings'
 
 urlpatterns = [
+    path('', RedirectView.as_view(pattern_name='settings:user_list', permanent=False)),
     # User Management
     path('users/', views.UserListView.as_view(), name='user_list'),
     path('users/create/', views.UserCreateView.as_view(), name='user_create'),

@@ -2012,11 +2012,14 @@ class ExpenseClaimCreateView(CreatePermissionMixin, CreateView):
         items_formset = context['items_formset']
         
         if items_formset.is_valid():
+            from apps.core.audit import audit_expense_create
+
             form.instance.employee = self.request.user
             self.object = form.save()
             items_formset.instance = self.object
             items_formset.save()
             self.object.calculate_totals()
+            audit_expense_create(self.object, self.request.user, request=self.request)
             messages.success(self.request, f'Expense Claim {self.object.claim_number} created.')
             return redirect(self.success_url)
         else:
@@ -2053,10 +2056,13 @@ class ExpenseClaimUpdateView(UpdatePermissionMixin, UpdateView):
         context = self.get_context_data()
         items_formset = context['items_formset']
         if items_formset.is_valid():
+            from apps.core.audit import audit_expense_update
+
             self.object = form.save()
             items_formset.instance = self.object
             items_formset.save()
             self.object.calculate_totals()
+            audit_expense_update(self.object, self.request.user, request=self.request)
             messages.success(self.request, f'Expense Claim {self.object.claim_number} updated.')
             return redirect('purchase:expenseclaim_detail', pk=self.object.pk)
         return self.render_to_response(context)
@@ -2115,6 +2121,8 @@ def expenseclaim_submit(request, pk):
     
     claim.status = 'submitted'
     claim.save()
+    from apps.core.audit import audit_expense_submit
+    audit_expense_submit(claim, request.user, request=request)
     messages.success(request, f'Expense Claim {claim.claim_number} submitted for approval.')
     return redirect('purchase:expenseclaim_detail', pk=pk)
 
@@ -2173,7 +2181,9 @@ def expenseclaim_reject(request, pk):
     claim.status = 'rejected'
     claim.rejection_reason = reason
     claim.save()
-    
+
+    from apps.core.audit import audit_expense_reject
+    audit_expense_reject(claim, request.user, reason=reason, request=request)
     messages.success(request, f'Expense Claim {claim.claim_number} rejected.')
     return redirect('purchase:expenseclaim_detail', pk=pk)
 
@@ -2204,6 +2214,8 @@ def expenseclaim_pay(request, pk):
                     reference=form.cleaned_data['payment_reference'],
                     user=request.user
                 )
+                from apps.core.audit import audit_expense_pay
+                audit_expense_pay(claim, request.user, request=request)
                 messages.success(request, f'Expense Claim {claim.claim_number} paid. Journal: {journal.entry_number}')
             except ValidationError as e:
                 messages.error(request, str(e))
@@ -2227,7 +2239,7 @@ def expenseclaim_reverse(request, pk):
     'reversed' status. Blocked automatically if the original entries fall in a
     filed/locked VAT period or a closed fiscal period.
     """
-    from apps.core.audit import audit_journal_reverse
+    from apps.core.audit import audit_journal_reverse, audit_expense_reverse
 
     claim = get_object_or_404(ExpenseClaim, pk=pk)
 
@@ -2247,6 +2259,9 @@ def expenseclaim_reverse(request, pk):
 
     try:
         claim.reverse_claim(user=request.user, reason=reason)
+
+        # Claim-level activity entry (shows on the claim's activity log).
+        audit_expense_reverse(claim, request.user, reason=reason, request=request)
 
         # Audit each original -> its freshly created reversal entry.
         for original in (payment_je, approval_je):

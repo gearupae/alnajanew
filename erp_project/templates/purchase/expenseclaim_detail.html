@@ -342,6 +342,59 @@
                 </code>
             </div>
         </div>
+
+        <!-- Activity Log -->
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-history me-2 text-secondary"></i>Activity Log</h6>
+            </div>
+            <div class="card-body p-0">
+                {% if audit_history %}
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 align-middle">
+                        <thead class="bg-light">
+                            <tr>
+                                <th style="width: 120px;">Action</th>
+                                <th style="width: 180px;">By</th>
+                                <th style="width: 150px;">Date &amp; time</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in audit_history %}
+                            <tr>
+                                <td>
+                                    {% if log.action == 'create' %}<span class="badge bg-secondary">Created</span>
+                                    {% elif log.action == 'update' %}<span class="badge bg-info text-dark">Edited</span>
+                                    {% elif log.action == 'submit' %}<span class="badge bg-warning text-dark">Submitted</span>
+                                    {% elif log.action == 'approve' %}<span class="badge bg-success">Approved</span>
+                                    {% elif log.action == 'reject' %}<span class="badge bg-danger">Rejected</span>
+                                    {% elif log.action == 'pay' %}<span class="badge bg-primary">Paid</span>
+                                    {% elif log.action == 'reverse' %}<span class="badge bg-dark">Reversed</span>
+                                    {% else %}<span class="badge bg-light text-dark">{{ log.get_action_display|title }}</span>{% endif %}
+                                </td>
+                                <td>{{ log.user.get_full_name|default:log.user.username|default:"System" }}</td>
+                                <td>{{ log.timestamp|date:"d/m/Y H:i" }}</td>
+                                <td class="small text-muted">
+                                    {% if log.changes.reason %}<div>Reason: {{ log.changes.reason }}</div>{% endif %}
+                                    {% if log.changes.paid_from %}<div>Paid from: {{ log.changes.paid_from }}</div>{% endif %}
+                                    {% if log.changes.payment_reference %}<div>Ref: {{ log.changes.payment_reference }}</div>{% endif %}
+                                    {% if log.changes.payment_journal %}<div>Payment JE: {{ log.changes.payment_journal }}</div>{% endif %}
+                                    {% if log.changes.approval_journal %}<div>Approval JE: {{ log.changes.approval_journal }}</div>{% endif %}
+                                    {% if log.changes.journal_entry %}<div>Journal: {{ log.changes.journal_entry }}</div>{% endif %}
+                                    {% if log.changes.amount_after %}<div>Amount: AED {{ log.changes.amount_after }}</div>{% endif %}
+                                    {% if log.ip_address %}<div class="text-body-tertiary">IP: {{ log.ip_address }}</div>{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted small mb-0 p-3">No activity recorded yet.</p>
+                {% endif %}
+            </div>
+        </div>
     </div>
 </div>
 

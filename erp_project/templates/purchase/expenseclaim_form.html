@@ -61,8 +61,11 @@
     </div>
     
     <div class="card border-0 shadow-sm mb-3">
-        <div class="card-header bg-white py-3">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
             <h6 class="mb-0 fw-bold"><i class="fas fa-list me-2 text-primary"></i>Expense items</h6>
+            <button type="button" class="btn btn-sm btn-primary" id="addItemLine">
+                <i class="fas fa-plus me-1"></i>Add line
+            </button>
         </div>
         <div class="card-body p-0">
             {{ items_formset.management_form }}
@@ -93,8 +96,11 @@
                             </td>
                             <td>{{ form_item.expense_account }}</td>
                             <td class="text-center">
-                                {{ form_item.DELETE }}
+                                <span class="d-none">{{ form_item.DELETE }}</span>
                                 {{ form_item.id }}
+                                <button type="button" class="btn btn-sm btn-outline-danger delete-row" title="Delete line">
+                                    <i class="fas fa-trash"></i>
+                                </button>
                             </td>
                         </tr>
                         {% endfor %}
@@ -115,7 +121,26 @@
             </div>
         </div>
     </div>
-    
+
+    <template id="emptyItemRowTemplate">
+        <tr class="item-row">
+            <td>{{ items_formset.empty_form.date }}</td>
+            <td>{{ items_formset.empty_form.category }}</td>
+            <td>{{ items_formset.empty_form.description }}</td>
+            <td>{{ items_formset.empty_form.amount }}</td>
+            <td>{{ items_formset.empty_form.tax_code }}</td>
+            <td class="text-center">{{ items_formset.empty_form.receipt }}</td>
+            <td>{{ items_formset.empty_form.expense_account }}</td>
+            <td class="text-center">
+                <span class="d-none">{{ items_formset.empty_form.DELETE }}</span>
+                {{ items_formset.empty_form.id }}
+                <button type="button" class="btn btn-sm btn-outline-danger delete-row" title="Delete line">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </td>
+        </tr>
+    </template>
+
     <div class="alert alert-info">
         <i class="fas fa-info-circle me-2"></i>
         <strong>VAT note:</strong> VAT can only be claimed with a valid receipt. Attach the receipt file on the line to claim input VAT; lines with no attached receipt are treated as 0% VAT.
@@ -273,6 +298,69 @@ jQuery(function () {
     }
     document.getElementById('items-table')?.addEventListener('input', recalcClaimTotals);
     document.getElementById('items-table')?.addEventListener('change', recalcClaimTotals);
+
+    const tbody = document.querySelector('#items-table tbody');
+    const totalFormsInput = document.querySelector('input[name$="-TOTAL_FORMS"]');
+    const formPrefix = totalFormsInput ? totalFormsInput.name.replace('-TOTAL_FORMS', '') : 'form';
+
+    function visibleRows() {
+        return Array.from(tbody.querySelectorAll('.item-row'))
+            .filter(function (r) { return r.style.display !== 'none'; });
+    }
+
+    function clearRowInputs(row) {
+        row.querySelectorAll('input, select, textarea').forEach(function (el) {
+            if (/-(DELETE|id)$/.test(el.name)) return;
+            if (el.type === 'checkbox' || el.type === 'radio') {
+                el.checked = false;
+            } else if (el.type === 'file') {
+                el.value = '';
+            } else if (el.tagName === 'SELECT') {
+                el.selectedIndex = 0;
+            } else {
+                el.value = '';
+            }
+        });
+    }
+
+    function deleteRow(row) {
+        const idInput = row.querySelector('input[name$="-id"]');
+        const delInput = row.querySelector('input[name$="-DELETE"]');
+        if (idInput && idInput.value) {
+            // Existing saved line: flag it for deletion and hide it, so it is
+            // removed on save (DELETE is submitted back to the formset).
+            if (delInput) delInput.checked = true;
+            row.style.display = 'none';
+        } else if (visibleRows().length > 1) {
+            // New unsaved line: just drop it from the DOM.
+            row.remove();
+        } else {
+            // Never leave the table with no visible line — blank the last one.
+            clearRowInputs(row);
+        }
+        recalcClaimTotals();
+    }
+
+    // Delegate delete clicks so cloned rows work without re-wiring.
+    tbody.addEventListener('click', function (e) {
+        const btn = e.target.closest('.delete-row');
+        if (!btn) return;
+        e.preventDefault();
+        deleteRow(btn.closest('.item-row'));
+    });
+
+    const addBtn = document.getElementById('addItemLine');
+    if (addBtn && totalFormsInput) {
+        addBtn.addEventListener('click', function () {
+            const idx = parseInt(totalFormsInput.value, 10) || 0;
+            const html = document.getElementById('emptyItemRowTemplate').innerHTML
+                .replace(new RegExp('__prefix__', 'g'), idx);
+            tbody.insertAdjacentHTML('beforeend', html);
+            totalFormsInput.value = idx + 1;
+            recalcClaimTotals();
+        });
+    }
+
     recalcClaimTotals();
 });
 </script>

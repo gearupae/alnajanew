@@ -10,6 +10,7 @@ from . import credit_note_views
 app_name = 'sales'
 
 urlpatterns = [
+    path('', RedirectView.as_view(pattern_name='sales:estimate_list', permanent=False)),
     # Estimates (formerly quotations)
     path('estimates/', views.EstimateListView.as_view(), name='estimate_list'),
     path('estimates/items/sample.csv', views.estimate_items_sample_csv, name='estimate_items_sample_csv'),
