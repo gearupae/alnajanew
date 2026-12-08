@@ -188,7 +188,6 @@ def compact_pdf_header_context(
 def compact_pdf_header_for_invoice(invoice) -> dict:
     rows = [
         pdf_meta_row('Invoice date', pdf_fmt_date(invoice.invoice_date)),
-        pdf_meta_row('Supply date', pdf_fmt_date(invoice.invoice_date)),
     ]
     if invoice.due_date:
         rows.append(pdf_meta_row('Due date', pdf_fmt_date(invoice.due_date)))

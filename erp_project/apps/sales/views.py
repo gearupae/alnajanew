@@ -3129,7 +3129,6 @@ def invoice_pdf(request, pk):
     - Seller details (Name, Address, TRN)
     - Buyer details (Name, Address, TRN if B2B)
     - Invoice number and date
-    - Supply date (if different)
     - Description of goods/services
     - Quantity and unit price
     - VAT rate and amount
