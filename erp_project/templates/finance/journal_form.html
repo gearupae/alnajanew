@@ -59,7 +59,7 @@
                         <tr class="line-row">
                             <td>
                                 {{ line_form.id }}
-                                <select name="{{ line_form.prefix }}-account" class="form-select">
+                                <select name="{{ line_form.prefix }}-account" class="form-select account-select">
                                     <option value="">Select Account</option>
                                     {% for acc in accounts %}
                                     <option value="{{ acc.id }}" {% if line_form.instance.account_id == acc.id %}selected{% endif %}>
@@ -115,18 +115,36 @@
 let formCount = {{ lines_formset.total_form_count }};
 const accountsOptions = `<option value="">Select Account</option>{% for acc in accounts %}<option value="{{ acc.id }}">{{ acc.code }} - {{ acc.name }}</option>{% endfor %}`;
 
+// Turn a plain account <select> into a searchable Select2 dropdown
+function initAccountSelect2(el) {
+    if (typeof $ === 'undefined' || !$.fn.select2) return;
+    const $el = $(el);
+    if ($el.hasClass('select2-hidden-accessible')) return; // already initialized
+    $el.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        placeholder: 'Search account…',
+        allowClear: true,
+    });
+}
+
+function initAllAccountSelects() {
+    document.querySelectorAll('select.account-select').forEach(initAccountSelect2);
+}
+
 function addLineRow() {
     const tbody = document.getElementById('linesBody');
     const newRow = document.createElement('tr');
     newRow.className = 'line-row';
     newRow.innerHTML = `
-        <td><select name="lines-${formCount}-account" class="form-select">${accountsOptions}</select></td>
+        <td><select name="lines-${formCount}-account" class="form-select account-select">${accountsOptions}</select></td>
         <td><input type="text" name="lines-${formCount}-description" class="form-control"></td>
         <td><input type="number" name="lines-${formCount}-debit" class="form-control line-debit" value="0" step="0.01" min="0" onchange="calculateTotals()"></td>
         <td><input type="number" name="lines-${formCount}-credit" class="form-control line-credit" value="0" step="0.01" min="0" onchange="calculateTotals()"></td>
         <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeLineRow(this)"><i class="fas fa-times"></i></button></td>
     `;
     tbody.appendChild(newRow);
+    initAccountSelect2(newRow.querySelector('select.account-select'));
     formCount++;
     document.getElementById('id_lines-TOTAL_FORMS').value = formCount;
 }
@@ -155,7 +173,10 @@ function calculateTotals() {
     diffEl.className = diff === 0 ? 'fw-bold text-success' : 'fw-bold text-danger';
 }
 
-document.addEventListener('DOMContentLoaded', calculateTotals);
+document.addEventListener('DOMContentLoaded', function() {
+    calculateTotals();
+    initAllAccountSelects();
+});
 </script>
 {% endblock %}
 {% endblock %}
