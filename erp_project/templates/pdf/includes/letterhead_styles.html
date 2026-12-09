@@ -437,6 +437,7 @@
         .pdf-print-fixed-layer,
         .pdf-print-overlay { display: none !important; }
         .pdf-print-footer-spacer { display: none; }
+        .pdf-print-flow { padding-bottom: 0; }
     }
 
     @media print {
@@ -466,14 +467,16 @@
         .pdf-print-overlay {
             display: block !important;
             position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: -28mm;
+            inset: 0;
             z-index: 10;
             pointer-events: none;
             background: transparent;
-            overflow: visible;
+        }
+
+        .pdf-print-flow {
+            padding-bottom: 26mm;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
         }
 
         .pdf-watermark {
@@ -503,9 +506,9 @@
         .pdf-print-overlay-footer {
             display: block !important;
             position: absolute;
-            left: 10mm;
-            right: 10mm;
-            bottom: 3mm;
+            left: 0;
+            right: 0;
+            bottom: 0;
             z-index: 1;
             background: #fff;
             -webkit-print-color-adjust: exact;

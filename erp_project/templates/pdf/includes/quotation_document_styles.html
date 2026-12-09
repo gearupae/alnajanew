@@ -597,11 +597,9 @@
         }
 
         @media print {
-            /* Bottom page margin keeps invoice text out of the footer band.
-               The overlay footer hangs into that margin so it does not cover terms. */
             @page {
                 size: A4;
-                margin: 8mm 10mm 28mm 10mm;
+                margin: 10mm 12mm 10mm 12mm;
             }
             @page {
                 @top-left { content: none; }
@@ -881,6 +879,9 @@
         .pdf-letterhead-footer--fixed,
         .pdf-print-fixed-layer,
         .pdf-print-overlay-footer { display: none !important; }
+        .pdf-print-flow {
+            padding-bottom: 0 !important;
+        }
         .pdf-print-sheet-foot,
         .pdf-print-footer-spacer { display: none !important; }
 
