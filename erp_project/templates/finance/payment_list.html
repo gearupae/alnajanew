@@ -104,7 +104,7 @@
                             <span class="badge badge-inactive">Made</span>
                             {% endif %}
                         </td>
-                        <td>{{ payment.party_name }}</td>
+                        <td>{{ payment.party_display_name|default:"—" }}</td>
                         <td>{{ payment.get_payment_method_display }}</td>
                         <td class="text-center">
                             {% if payment.attachment %}

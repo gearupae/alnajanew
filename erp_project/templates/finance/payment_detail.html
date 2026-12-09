@@ -11,7 +11,7 @@
     <div class="d-flex justify-content-between align-items-center">
         <div>
             <h4 class="mb-1 fw-bold">{{ payment.payment_number }}</h4>
-            <span class="text-muted">{{ payment.party_name }}</span>
+            <span class="text-muted">{{ payment.party_display_name|default:"—" }}</span>
         </div>
         <div>
             {% if can_post %}
@@ -53,7 +53,7 @@
                 <div class="row g-3 mb-4">
                     <div class="col-6 col-md-4 col-xl-3">
                         <div class="overview-label">Party</div>
-                        <div class="overview-value">{{ payment.party_name }}
+                        <div class="overview-value">{{ payment.party_display_name|default:"—" }}
                         {% if payment.party_type %}
                         <small class="text-muted text-capitalize d-block">{{ payment.party_type }}</small>
                         {% endif %}</div>

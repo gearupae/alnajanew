@@ -3512,7 +3512,7 @@ def invoice_receive_payment(request, pk):
             payment_date=payment_date,
             party_type='customer',
             party_id=invoice.customer_id,
-            party_name=invoice.customer.name,
+            party_name=(invoice.customer.display_name or '').strip() or invoice.customer.name or invoice.customer.customer_number,
             amount=amount,
             reference=reference or invoice.invoice_number,
             invoice=invoice,

@@ -1639,6 +1639,31 @@ class Payment(BaseModel):
         super().save(*args, **kwargs)
     
     @property
+    def party_display_name(self):
+        """Name to show for the party. Falls back to a live lookup of the
+        linked customer/vendor when the denormalized party_name is blank
+        (older or externally-created records sometimes stored it empty)."""
+        name = (self.party_name or '').strip()
+        if name:
+            return name
+        if not self.party_id:
+            return ''
+        try:
+            if self.party_type == 'customer':
+                from apps.crm.models import Customer
+                c = Customer.objects.filter(pk=self.party_id).first()
+                if c:
+                    return (c.display_name or '').strip() or c.customer_number
+            elif self.party_type == 'vendor':
+                from apps.purchase.models import Vendor
+                v = Vendor.objects.filter(pk=self.party_id).first()
+                if v:
+                    return (v.name or '').strip() or v.vendor_number
+        except Exception:
+            pass
+        return ''
+
+    @property
     def unallocated_amount(self):
         """Get unallocated (advance) amount."""
         return self.amount - self.allocated_amount
