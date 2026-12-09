@@ -23,7 +23,7 @@ User = get_user_model()
 
 from .models import (
     Account, AccountType, AccountCategory, FiscalYear, AccountingPeriod, JournalEntry, JournalEntryLine, 
-    TaxCode, Payment, BankAccount, ExpenseClaim, ExpenseItem, VATReturn, CorporateTaxComputation,
+    TaxCode, Payment, PaymentAttachment, BankAccount, ExpenseClaim, ExpenseItem, VATReturn, CorporateTaxComputation,
     Budget, BudgetLine, BankTransfer, BankReconciliation, BankStatement, BankStatementLine,
     ReconciliationItem, OpeningBalanceEntry, OpeningBalanceLine, WriteOff, ExchangeRate,
     AccountMapping, AccountingSettings, GL_REPORT_STATUSES, CreditCard
@@ -430,6 +430,37 @@ def journal_delete(request, pk):
 
 # ============ PAYMENT VIEWS ============
 
+def _save_payment_attachments(request, payment):
+    """Add uploaded files and remove any checked existing attachments."""
+    remove_ids = [pk for pk in request.POST.getlist('remove_attachment') if str(pk).isdigit()]
+    if remove_ids:
+        payment.attachments.filter(pk__in=remove_ids).delete()
+
+    errors = []
+    for uploaded in request.FILES.getlist('attachments'):
+        att = PaymentAttachment(
+            payment=payment,
+            file=uploaded,
+            filename=getattr(uploaded, 'name', '') or '',
+            uploaded_by=request.user if request.user.is_authenticated else None,
+        )
+        try:
+            att.full_clean()
+            att.save()
+        except ValidationError as exc:
+            name = getattr(uploaded, 'name', 'File')
+            if hasattr(exc, 'message_dict'):
+                msgs = []
+                for field_errors in exc.message_dict.values():
+                    msgs.extend(field_errors)
+                detail = '; '.join(str(m) for m in msgs)
+            else:
+                detail = '; '.join(str(m) for m in getattr(exc, 'messages', [exc]))
+            errors.append(f'{name}: {detail}' if detail else str(name))
+    if errors:
+        messages.warning(request, 'Some attachments were not saved: ' + ' '.join(errors))
+
+
 class PaymentListView(PermissionRequiredMixin, ListView):
     model = Payment
     template_name = 'finance/payment_list.html'
@@ -441,7 +472,7 @@ class PaymentListView(PermissionRequiredMixin, ListView):
     def get_queryset(self):
         queryset = Payment.objects.filter(is_active=True).select_related(
             'bank_account', 'account', 'cash_account', 'journal_entry'
-        )
+        ).prefetch_related('attachments')
         
         search = self.request.GET.get('search')
         if search:
@@ -488,6 +519,7 @@ class PaymentCreateView(CreatePermissionMixin, CreateView):
     def form_valid(self, form):
         from apps.core.audit import audit_payment_create
         response = super().form_valid(form)
+        _save_payment_attachments(self.request, self.object)
         try:
             audit_payment_create(self.object, self.request.user, request=self.request)
         except Exception:
@@ -510,7 +542,7 @@ class PaymentDetailView(PermissionRequiredMixin, DetailView):
     def get_queryset(self):
         return Payment.objects.select_related(
             'bank_account', 'account', 'cash_account', 'journal_entry'
-        ).prefetch_related('journal_entry__lines__account')
+        ).prefetch_related('journal_entry__lines__account', 'attachments')
     
     def get_context_data(self, **kwargs):
         from apps.core.audit import get_entity_audit_history
@@ -548,6 +580,7 @@ class PaymentUpdateView(UpdatePermissionMixin, UpdateView):
     def form_valid(self, form):
         from apps.core.audit import audit_payment_update
         response = super().form_valid(form)
+        _save_payment_attachments(self.request, self.object)
         try:
             audit_payment_update(self.object, self.request.user, request=self.request)
         except Exception:

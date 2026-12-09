@@ -97,14 +97,32 @@
     <div class="overview-value">{{ payment.reference }}</div>
 </div>
                     {% endif %}
-                    {% if payment.attachment %}
-                    <div class="col-6 col-md-4 col-xl-3">
-    <div class="overview-label">Attachment</div>
-    <div class="overview-value"><a href="{{ payment.attachment.url }}" target="_blank" rel="noopener">
-                                <i class="fas fa-paperclip me-1"></i>{{ payment.attachment.name|cut:"payments/attachments/" }}
-                            </a></div>
-</div>
+                    {% with atts=payment.attachments.all %}
+                    {% if atts or payment.attachment %}
+                    <div class="col-12">
+                        <div class="overview-label">{% if atts|length > 1 or atts and payment.attachment %}Attachments{% else %}Attachment{% endif %}</div>
+                        <div class="overview-value">
+                            <ul class="list-unstyled mb-0">
+                                {% for att in atts %}
+                                <li class="mb-1">
+                                    <a href="{{ att.file.url }}" target="_blank" rel="noopener">
+                                        <i class="fas fa-paperclip me-1"></i>{{ att.display_name }}
+                                    </a>
+                                </li>
+                                {% empty %}
+                                {% if payment.attachment %}
+                                <li>
+                                    <a href="{{ payment.attachment.url }}" target="_blank" rel="noopener">
+                                        <i class="fas fa-paperclip me-1"></i>{{ payment.attachment.name|cut:"payments/attachments/" }}
+                                    </a>
+                                </li>
+                                {% endif %}
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    </div>
                     {% endif %}
+                    {% endwith %}
                     {% if payment.notes %}
                     <div class="col-12">
     <div class="overview-label">Notes</div>

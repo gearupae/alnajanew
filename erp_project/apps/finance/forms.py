@@ -222,7 +222,7 @@ class PaymentForm(forms.ModelForm):
         model = Payment
         fields = [
             'payment_type', 'payment_method', 'payment_date', 'amount',
-            'reference', 'notes', 'bank_account', 'cash_account', 'account', 'attachment',
+            'reference', 'notes', 'bank_account', 'cash_account', 'account',
         ]
         widgets = {
             'payment_date': forms.DateInput(
@@ -230,10 +230,6 @@ class PaymentForm(forms.ModelForm):
                 format='%Y-%m-%d',
             ),
             'notes': forms.Textarea(attrs={'rows': 2, 'class': 'form-control'}),
-            'attachment': forms.ClearableFileInput(attrs={
-                'class': 'form-control',
-                'accept': '.pdf,.jpg,.jpeg,.png,.xlsx,.docx',
-            }),
         }
 
     def __init__(self, *args, **kwargs):
@@ -256,7 +252,7 @@ class PaymentForm(forms.ModelForm):
             if field_name in ['payment_type', 'payment_method', 'bank_account', 'cash_account', 'account']:
                 field.widget.attrs['class'] = 'form-select'
             elif field_name not in [
-                'notes', 'payment_date', 'attachment', 'party_customer', 'party_vendor',
+                'notes', 'payment_date', 'party_customer', 'party_vendor',
             ]:
                 field.widget.attrs['class'] = 'form-control'
 

@@ -126,12 +126,47 @@
                     {{ form.reference }}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Attachment</label>
-                    {{ form.attachment }}
-                    <div class="form-text">PDF, JPG, PNG, XLSX, or DOCX — max 5 MB</div>
-                    {% if form.instance.attachment %}
-                    <div class="form-text">Current: {{ form.instance.attachment.name|cut:"payments/attachments/" }}</div>
+                    <label class="form-label">Attachments</label>
+                    {% if form.instance.pk %}
+                    {% with atts=form.instance.attachments.all %}
+                    {% if atts or form.instance.attachment %}
+                    <ul class="list-unstyled small mb-2">
+                        {% for att in atts %}
+                        <li class="mb-1 d-flex align-items-center gap-2">
+                            <a href="{{ att.file.url }}" target="_blank" rel="noopener">
+                                <i class="fas fa-paperclip me-1"></i>{{ att.display_name }}
+                            </a>
+                            <label class="text-muted mb-0">
+                                <input type="checkbox" name="remove_attachment" value="{{ att.pk }}" class="form-check-input me-1">
+                                Remove
+                            </label>
+                        </li>
+                        {% empty %}
+                        {% if form.instance.attachment %}
+                        <li class="mb-1">
+                            <a href="{{ form.instance.attachment.url }}" target="_blank" rel="noopener">
+                                <i class="fas fa-paperclip me-1"></i>{{ form.instance.attachment.name|cut:"payments/attachments/" }}
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% endfor %}
+                    </ul>
                     {% endif %}
+                    {% endwith %}
+                    {% endif %}
+                    <div id="payment-attachment-rows">
+                        <div class="input-group mb-2 payment-attachment-row">
+                            <input type="file" name="attachments" class="form-control"
+                                   accept=".pdf,.jpg,.jpeg,.png,.xlsx,.docx">
+                            <button type="button" class="btn btn-outline-secondary payment-attachment-remove d-none" title="Remove this file">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="payment-add-attachment">
+                        <i class="fas fa-plus me-1"></i>Add another file
+                    </button>
+                    <div class="form-text">PDF, JPG, PNG, XLSX, or DOCX — max 5 MB each. Use Add another file for more attachments.</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Notes</label>
@@ -243,6 +278,50 @@ $(function () {
         initVisiblePartySelect2();
         initPaymentSelect2('#id_account', 'Search account by code or name…', false);
     }, 0);
+
+    const attachmentRows = document.getElementById('payment-attachment-rows');
+    const addAttachmentBtn = document.getElementById('payment-add-attachment');
+
+    function syncAttachmentRemoveButtons() {
+        if (!attachmentRows) return;
+        const rows = attachmentRows.querySelectorAll('.payment-attachment-row');
+        rows.forEach(function (row) {
+            const removeBtn = row.querySelector('.payment-attachment-remove');
+            if (!removeBtn) return;
+            removeBtn.classList.toggle('d-none', rows.length < 2);
+        });
+    }
+
+    function addAttachmentRow() {
+        if (!attachmentRows) return;
+        const first = attachmentRows.querySelector('.payment-attachment-row');
+        if (!first) return;
+        const row = first.cloneNode(true);
+        const input = row.querySelector('input[type="file"]');
+        if (input) input.value = '';
+        attachmentRows.appendChild(row);
+        syncAttachmentRemoveButtons();
+    }
+
+    if (addAttachmentBtn) {
+        addAttachmentBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            addAttachmentRow();
+        });
+    }
+    if (attachmentRows) {
+        attachmentRows.addEventListener('click', function (e) {
+            const btn = e.target.closest('.payment-attachment-remove');
+            if (!btn) return;
+            e.preventDefault();
+            const row = btn.closest('.payment-attachment-row');
+            if (row && attachmentRows.querySelectorAll('.payment-attachment-row').length > 1) {
+                row.remove();
+                syncAttachmentRemoveButtons();
+            }
+        });
+    }
+    syncAttachmentRemoveButtons();
 });
 </script>
 {% endblock %}

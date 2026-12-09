@@ -1715,6 +1715,59 @@ class Payment(BaseModel):
         """Check if this is an overpayment."""
         return self.unallocated_amount > 0 and self.status == 'confirmed'
 
+    def has_any_attachment(self):
+        if self.attachment:
+            return True
+        cache = getattr(self, '_prefetched_objects_cache', None)
+        if cache is not None and 'attachments' in cache:
+            return bool(cache['attachments'])
+        return self.attachments.exists()
+
+
+class PaymentAttachment(models.Model):
+    """One of possibly many files linked to a payment (receipt, transfer advice, etc.)."""
+
+    payment = models.ForeignKey(
+        Payment,
+        on_delete=models.CASCADE,
+        related_name='attachments',
+    )
+    file = models.FileField(
+        upload_to='payments/attachments/%Y/%m/',
+        validators=[
+            FileExtensionValidator(
+                allowed_extensions=['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'docx']
+            ),
+            validate_payment_attachment_size,
+        ],
+    )
+    filename = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text='Original filename for display',
+    )
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='payment_attachments',
+    )
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return self.filename or (self.file.name if self.file else str(self.pk))
+
+    @property
+    def display_name(self):
+        if self.filename:
+            return self.filename
+        name = self.file.name if self.file else ''
+        return name.split('/')[-1] if name else str(self.pk)
+
 
 class ExpenseClaim(BaseModel):
     """

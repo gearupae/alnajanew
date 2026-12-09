@@ -107,7 +107,7 @@
                         <td>{{ payment.party_display_name|default:"—" }}</td>
                         <td>{{ payment.get_payment_method_display }}</td>
                         <td class="text-center">
-                            {% if payment.attachment %}
+                            {% if payment.has_any_attachment %}
                             <a href="{% url 'finance:payment_detail' payment.pk %}" title="Has attachment"><i class="fas fa-paperclip text-muted"></i></a>
                             {% endif %}
                         </td>
