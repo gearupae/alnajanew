@@ -286,6 +286,59 @@ def audit_payment_post(payment, user, request=None):
     )
 
 
+def audit_payment_update(payment, user, request=None):
+    """Log payment edit (draft payments only)."""
+    log_finance_audit(
+        user=user,
+        action='update',
+        entity_type='Payment',
+        entity_id=payment.pk,
+        reference_number=payment.payment_number,
+        amount_after=payment.amount,
+        details={
+            'payment_type': payment.payment_type,
+            'payment_method': payment.payment_method,
+            'party_name': payment.party_name,
+            'date': serialize_value(payment.payment_date),
+        },
+        request=request
+    )
+
+
+def audit_payment_cancel(payment, user, reason='', request=None):
+    """Log payment cancellation (GL reversed)."""
+    log_finance_audit(
+        user=user,
+        action='cancel',
+        entity_type='Payment',
+        entity_id=payment.pk,
+        reference_number=payment.payment_number,
+        amount_after=payment.amount,
+        details={
+            'reason': reason or payment.cancellation_reason,
+            'reversal_entry': payment.reversal_entry.entry_number if payment.reversal_entry else None,
+        },
+        request=request
+    )
+
+
+def audit_payment_delete(payment, user, request=None):
+    """Log payment deletion (soft delete of a draft)."""
+    log_finance_audit(
+        user=user,
+        action='delete',
+        entity_type='Payment',
+        entity_id=payment.pk,
+        reference_number=payment.payment_number,
+        amount_after=payment.amount,
+        details={
+            'payment_type': payment.payment_type,
+            'party_name': payment.party_name,
+        },
+        request=request
+    )
+
+
 # ============================================
 # INVOICE AUDIT
 # ============================================

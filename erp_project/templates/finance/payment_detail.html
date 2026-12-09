@@ -177,12 +177,33 @@
                 <h6 class="text-muted mb-3">Audit Information</h6>
                 <div class="mb-2">
                     <small class="text-muted">Created</small>
-                    <p class="mb-0 small">{{ payment.created_at|date:"d/m/Y H:i" }}</p>
+                    <p class="mb-0 small">
+                        {{ payment.created_at|date:"d/m/Y H:i" }}
+                        {% if payment.created_by %}
+                        <span class="d-block text-muted">by {{ payment.created_by.get_full_name|default:payment.created_by.username }}</span>
+                        {% endif %}
+                    </p>
                 </div>
                 <div>
                     <small class="text-muted">Last Updated</small>
-                    <p class="mb-0 small">{{ payment.updated_at|date:"d/m/Y H:i" }}</p>
+                    <p class="mb-0 small">
+                        {{ payment.updated_at|date:"d/m/Y H:i" }}
+                        {% if payment.updated_by %}
+                        <span class="d-block text-muted">by {{ payment.updated_by.get_full_name|default:payment.updated_by.username }}</span>
+                        {% endif %}
+                    </p>
                 </div>
+                {% if payment.status == 'cancelled' %}
+                <div class="mt-2">
+                    <small class="text-muted">Cancelled</small>
+                    <p class="mb-0 small">
+                        {{ payment.cancelled_date|date:"d/m/Y H:i"|default:"—" }}
+                        {% if payment.cancellation_reason %}
+                        <span class="d-block text-muted">{{ payment.cancellation_reason }}</span>
+                        {% endif %}
+                    </p>
+                </div>
+                {% endif %}
             </div>
         </div>
         

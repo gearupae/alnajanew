@@ -24,6 +24,8 @@
                     <span class="badge bg-info rounded-pill"><i class="fas fa-edit fa-xs"></i></span>
                     {% elif log.action == 'delete' %}
                     <span class="badge bg-danger rounded-pill"><i class="fas fa-trash fa-xs"></i></span>
+                    {% elif log.action == 'cancel' %}
+                    <span class="badge bg-warning rounded-pill"><i class="fas fa-ban fa-xs"></i></span>
                     {% elif log.action == 'reconcile' %}
                     <span class="badge bg-info rounded-pill"><i class="fas fa-balance-scale fa-xs"></i></span>
                     {% elif log.action == 'lock' %}

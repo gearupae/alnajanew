@@ -486,8 +486,14 @@ class PaymentCreateView(CreatePermissionMixin, CreateView):
         return context
 
     def form_valid(self, form):
+        from apps.core.audit import audit_payment_create
+        response = super().form_valid(form)
+        try:
+            audit_payment_create(self.object, self.request.user, request=self.request)
+        except Exception:
+            pass
         messages.success(self.request, 'Payment created.')
-        return super().form_valid(form)
+        return response
 
     def get_success_url(self):
         return reverse_lazy('finance:payment_detail', kwargs={'pk': self.object.pk})
@@ -540,8 +546,14 @@ class PaymentUpdateView(UpdatePermissionMixin, UpdateView):
         return context
     
     def form_valid(self, form):
+        from apps.core.audit import audit_payment_update
+        response = super().form_valid(form)
+        try:
+            audit_payment_update(self.object, self.request.user, request=self.request)
+        except Exception:
+            pass
         messages.success(self.request, f'Payment {form.instance.payment_number} updated.')
-        return super().form_valid(form)
+        return response
 
 
 @login_required
@@ -616,6 +628,12 @@ def payment_cancel(request, pk):
         messages.error(request, f'Could not cancel payment: {e}')
         return redirect('finance:payment_detail', pk=pk)
 
+    try:
+        from apps.core.audit import audit_payment_cancel
+        audit_payment_cancel(payment, request.user, reason=payment.cancellation_reason, request=request)
+    except Exception:
+        pass
+
     messages.success(request, f'Payment {payment.payment_number} cancelled.')
     return redirect('finance:payment_list')
 
@@ -637,7 +655,13 @@ def payment_delete(request, pk):
     # Soft delete
     payment.is_active = False
     payment.save()
-    
+
+    try:
+        from apps.core.audit import audit_payment_delete
+        audit_payment_delete(payment, request.user, request=request)
+    except Exception:
+        pass
+
     messages.success(request, f'Payment {payment.payment_number} deleted.')
     return redirect('finance:payment_list')
 

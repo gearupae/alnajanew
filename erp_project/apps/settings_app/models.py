@@ -582,6 +582,7 @@ class AuditLog(models.Model):
         ('post', 'Post'),
         ('post_bypass', 'Post (Closed Period Bypass)'),
         ('reverse', 'Reverse'),
+        ('cancel', 'Cancel'),
         ('approve', 'Approve'),
         ('reject', 'Reject'),
         ('reconcile', 'Reconcile'),
