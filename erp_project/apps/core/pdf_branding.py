@@ -111,6 +111,9 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
     pdf_letterhead_cyan_bar_url = pdf_static_absolute_url(
         request, 'img/letterhead/footer-cyan-bar.png', **kw
     )
+    pdf_letterhead_footer_img_url = pdf_static_absolute_url(
+        request, 'img/letterhead/footer-bottom.png', **kw
+    )
     stationery_logo = pdf_static_absolute_url(
         request, 'img/letterhead/logo-alnajah.png', **kw
     )
@@ -163,6 +166,7 @@ def build_company_pdf_branding_context(request, *, for_weasyprint: bool = False)
         'pdf_letterhead_email_url': pdf_letterhead_email_url,
         'pdf_letterhead_web_url': pdf_letterhead_web_url,
         'pdf_letterhead_cyan_bar_url': pdf_letterhead_cyan_bar_url,
+        'pdf_letterhead_footer_img_url': pdf_letterhead_footer_img_url,
         'pdf_stamp_url': pdf_stamp_url,
         'pdf_footer_badge_url': pdf_footer_badge_url,
         'invoice_stamp_url': invoice_stamp_url,

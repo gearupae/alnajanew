@@ -494,11 +494,25 @@
             top: auto;
             width: 100%;
             margin: 0;
-            padding: 0 28px 6mm;
+            padding: 0 28px 4mm;
             background: #fff;
             z-index: 10;
             pointer-events: none;
             box-sizing: border-box;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        .pdf-print-fixed-footer-img {
+            display: block !important;
+            width: 100%;
+            height: auto;
+            max-height: 24mm;
+            margin: 0;
+            padding: 0;
+            border: 0;
+            object-fit: contain;
+            object-position: left bottom;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
@@ -512,6 +526,32 @@
             background: #fff;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
+        }
+
+        .pdf-print-fixed-layer .pdf-letterhead-address-bar {
+            font-size: 8pt;
+            padding: 0;
+            gap: 6px;
+        }
+
+        .pdf-print-fixed-layer .pdf-letterhead-address-pin-img {
+            width: 18px;
+            height: 18px;
+            max-width: 18px;
+            max-height: 18px;
+        }
+
+        .pdf-print-fixed-layer .pdf-letterhead-cyan-bar-img {
+            margin: 1px 0 3px;
+            max-height: 7mm;
+            height: 7mm;
+            object-fit: contain;
+            object-position: left center;
+        }
+
+        .pdf-print-fixed-layer .pdf-letterhead-services-pill {
+            padding: 2px 8px;
+            font-size: 7.5pt;
         }
 
         .estimate-container .pdf-letterhead-footer {

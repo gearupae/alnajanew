@@ -19,9 +19,19 @@
 {% endif %}
 {% if not for_weasyprint %}
 <div class="pdf-print-fixed-layer" aria-hidden="true">
+    {% if pdf_letterhead_footer_img_url %}
+    <img
+        class="pdf-print-fixed-footer-img"
+        src="{{ pdf_letterhead_footer_img_url }}"
+        alt=""
+        width="794"
+        height="90"
+    >
+    {% else %}
     <footer class="pdf-letterhead-footer pdf-letterhead-footer--fixed">
         {% include 'pdf/includes/letterhead_footer_content.html' %}
     </footer>
+    {% endif %}
 </div>
 {% endif %}
 <table class="pdf-print-sheet" role="presentation">
