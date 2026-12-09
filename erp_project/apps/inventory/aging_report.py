@@ -106,10 +106,9 @@ def build_aging_report(
         items_qs = items_qs.filter(category_id=category_id)
 
     if search:
-        from django.db.models import Q
-        items_qs = items_qs.filter(
-            Q(name__icontains=search) | Q(item_code__icontains=search)
-        )
+        from .search import apply_text_search
+
+        items_qs = apply_text_search(items_qs, search, 'name', 'item_code')
 
     # -----------------------------------------------------------------------
     # Pre-aggregate movement data (single DB round-trips)

@@ -262,10 +262,9 @@ class ItemListView(PermissionRequiredMixin, ListView):
 
         search = self.request.GET.get('search')
         if search:
-            queryset = queryset.filter(
-                Q(item_code__icontains=search) |
-                Q(name__icontains=search)
-            )
+            from .search import apply_text_search
+
+            queryset = apply_text_search(queryset, search, 'item_code', 'name')
 
         category = self.request.GET.get('category')
         if category:
@@ -555,11 +554,9 @@ def item_picker_search(request):
     if exclude_ids:
         qs = qs.exclude(pk__in=exclude_ids)
     if q:
-        qs = qs.filter(
-            Q(item_code__icontains=q)
-            | Q(name__icontains=q)
-            | Q(brand__icontains=q)
-        )
+        from .search import apply_text_search
+
+        qs = apply_text_search(qs, q, 'item_code', 'name', 'brand')
 
     results = []
     seen = set()
