@@ -3551,13 +3551,48 @@ def invoice_receive_payment(request, pk):
         if payment_method in ('bank', 'cheque', 'card') and bank_account and bank_account.gl_account:
             bank_gl_account = bank_account.gl_account
         elif payment_method == 'cash':
-            bank_gl_account = Account.objects.filter(
-                account_type=AccountType.ASSET, is_active=True, name__icontains='cash'
-            ).first()
-            if not bank_gl_account:
-                bank_gl_account = Account.objects.filter(
-                    account_type=AccountType.ASSET, is_active=True
-                ).first()
+            # Cash must post to a LEAF, postable cash account — never a parent
+            # header like "Cash & Bank" (1001) or "Current Assets" (1000), which
+            # the posting validator rejects ("Cannot post to parent account").
+            # Prefer an account explicitly flagged as cash (is_cash_account),
+            # e.g. "Cash in Hand".
+            bank_gl_account = (
+                Account.objects.filter(
+                    account_type=AccountType.ASSET, is_active=True,
+                    is_cash_account=True, name__icontains='cash',
+                )
+                .order_by('code')
+                .first()
+            )
+            if not (bank_gl_account and bank_gl_account.is_leaf):
+                bank_gl_account = (
+                    Account.objects.filter(
+                        account_type=AccountType.ASSET, is_active=True,
+                        is_cash_account=True,
+                    )
+                    .order_by('code')
+                    .first()
+                )
+            if not (bank_gl_account and bank_gl_account.is_leaf):
+                # Last resort: resolve any "cash" asset, mapping a parent header
+                # down to a postable leaf child when necessary.
+                candidate = (
+                    Account.objects.filter(
+                        account_type=AccountType.ASSET, is_active=True,
+                        name__icontains='cash',
+                    )
+                    .order_by('code')
+                    .first()
+                )
+                bank_gl_account = Account.resolve_for_posting(
+                    candidate,
+                    transaction_type='customer_receipt_cash',
+                    context='customer cash receipt',
+                ) if candidate else None
+            # Only accept a genuinely postable leaf; otherwise fall through to
+            # the "not configured" guard below rather than failing at posting.
+            if bank_gl_account and not bank_gl_account.is_leaf:
+                bank_gl_account = None
         else:
             messages.error(request, 'Bank account GL is required for this payment method.')
             payment.delete()
