@@ -1,6 +1,44 @@
 {% extends 'base.html' %}
 {% load text_extras %}
 
+{% block extra_css %}
+<style>
+.invoice-activity-card .invoice-activity-item + .invoice-activity-item {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid #eef0f3;
+}
+.invoice-activity-avatar {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.4rem;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+}
+.invoice-activity-name {
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: #0f172a;
+    line-height: 1.3;
+}
+.invoice-activity-time {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    white-space: nowrap;
+}
+.invoice-activity-detail {
+    font-size: 0.8125rem;
+    color: #64748b;
+    line-height: 1.4;
+    margin-top: 0.15rem;
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
     <nav aria-label="breadcrumb">
@@ -22,6 +60,32 @@
             <button type="button" class="btn btn-outline-primary" onclick="toggleInlineForm('advanceForm')">
                 <i class="fas fa-money-bill-wave me-2"></i>Record Advance
             </button>
+            {% endif %}
+            {% if can_submit_approval %}
+            {% if invoice.prepared_by_signature %}
+            <form method="post" action="{% url 'sales:invoice_submit_approval' invoice.pk %}" class="d-inline" onsubmit="return confirm('Submit this tax invoice for approval?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-primary">
+                    <i class="fas fa-paper-plane me-2"></i>Submit for approval
+                </button>
+            </form>
+            {% else %}
+            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#invoiceSubmitSignModal">
+                <i class="fas fa-paper-plane me-2"></i>Submit for approval
+            </button>
+            {% endif %}
+            {% endif %}
+            {% if can_approve_invoice %}
+            <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#invoiceApproveSignModal">
+                <i class="fas fa-check me-2"></i>Approve
+            </button>
+            <form method="post" action="{% url 'sales:invoice_reject' invoice.pk %}" class="d-inline">
+                {% csrf_token %}
+                <input type="text" name="comment" class="form-control form-control-sm d-inline-block" style="width:14rem; vertical-align:middle;" placeholder="Rejection reason (optional)">
+                <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Reject this tax invoice?');">
+                    <i class="fas fa-times me-2"></i>Reject
+                </button>
+            </form>
             {% endif %}
             {% if can_post %}
             <form method="post" action="{% url 'sales:invoice_post' invoice.pk %}" class="d-inline">
@@ -64,6 +128,16 @@
         </div>
     </div>
 </div>
+
+{% if invoice.approval_status == 'rejected' and invoice.approval_rejection_reason %}
+<div class="alert alert-danger">
+    <strong>Approval rejected.</strong> {{ invoice.approval_rejection_reason }}
+</div>
+{% elif invoice.approval_status == 'pending' %}
+<div class="alert alert-warning">
+    This tax invoice is waiting for approval. It cannot be posted until the configured approver signs off.
+</div>
+{% endif %}
 
 <div class="row g-4">
     <div class="col-lg-8">
@@ -252,7 +326,13 @@
             <div class="card-body">
                 <h6 class="text-muted mb-3">Status</h6>
                 <div class="mb-3">
-                    {% if invoice.status == 'draft' %}
+                    {% if invoice.status == 'pending_approval' %}
+                        <span class="badge bg-warning text-dark fs-6">Pending Approval</span>
+                    {% elif invoice.status == 'approved' %}
+                        <span class="badge fs-6" style="background-color: #dcfce7; color: #166534;">Approved</span>
+                    {% elif invoice.status == 'rejected' %}
+                        <span class="badge bg-danger fs-6">Rejected</span>
+                    {% elif invoice.status == 'draft' %}
                         <span class="badge bg-secondary fs-6">Draft</span>
                     {% elif invoice.status == 'posted' %}
                         <span class="badge fs-6" style="background-color: #dcfce7; color: #166534;">Posted</span>
@@ -341,6 +421,8 @@
                 {% endif %}
             </div>
         </div>
+
+        {% include 'includes/document_signatures_detail.html' with doc=invoice signatures_save_url=invoice_signatures_save_url %}
 
         <div class="card mb-4">
             <div class="card-body">
@@ -481,73 +563,39 @@
         </div>
         {% endif %}
         
-        <!-- Audit Info -->
-        <div class="card mb-4">
-            <div class="card-body">
-                <h6 class="text-muted mb-3">Audit Information</h6>
-                <div class="mb-2">
-                    <small class="text-muted">Created</small>
-                    <p class="mb-0 small">{{ invoice.created_at|date:"d/m/Y H:i" }}</p>
-                </div>
-                <div>
-                    <small class="text-muted">Last Updated</small>
-                    <p class="mb-0 small">{{ invoice.updated_at|date:"d/m/Y H:i" }}</p>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Full Audit History -->
-        {% if audit_history %}
-        <div class="card">
-            <div class="card-header bg-transparent border-bottom-0">
-                <h6 class="text-muted mb-0 small text-uppercase">
-                    <i class="fas fa-history me-1"></i>Audit History
+        <div class="card invoice-activity-card">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-semibold">
+                    <i class="fas fa-bars me-2 text-secondary"></i>Activity &amp; audit log
                 </h6>
             </div>
-            <div class="card-body pt-0">
-                <div class="audit-timeline">
-                    {% for log in audit_history %}
-                    <div class="audit-item d-flex align-items-start mb-3 pb-3 {% if not forloop.last %}border-bottom{% endif %}">
-                        <div class="audit-icon me-3">
-                            {% if log.action == 'create' %}
-                            <span class="badge bg-success rounded-pill"><i class="fas fa-plus fa-xs"></i></span>
-                            {% elif log.action == 'post' %}
-                            <span class="badge bg-primary rounded-pill"><i class="fas fa-check fa-xs"></i></span>
-                            {% elif log.action == 'approve' %}
-                            <span class="badge bg-success rounded-pill"><i class="fas fa-thumbs-up fa-xs"></i></span>
-                            {% elif log.action == 'update' %}
-                            <span class="badge bg-info rounded-pill"><i class="fas fa-edit fa-xs"></i></span>
-                            {% elif log.action == 'delete' %}
-                            <span class="badge bg-danger rounded-pill"><i class="fas fa-trash fa-xs"></i></span>
-                            {% else %}
-                            <span class="badge bg-secondary rounded-pill"><i class="fas fa-circle fa-xs"></i></span>
-                            {% endif %}
-                        </div>
-                        <div class="audit-content flex-grow-1">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <strong class="text-capitalize small">{{ log.action }}</strong>
-                                    <span class="text-muted small">by {{ log.user.get_full_name|default:log.user.username }}</span>
-                                </div>
-                                <small class="text-muted">{{ log.timestamp|date:"d/m/Y H:i" }}</small>
+            <div class="card-body">
+                {% if invoice_activity %}
+                    {% for item in invoice_activity %}
+                    <div class="invoice-activity-item d-flex align-items-start gap-2">
+                        <div class="invoice-activity-avatar d-flex align-items-center justify-content-center">{{ item.initials }}</div>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div class="invoice-activity-name">{{ item.user_label }}</div>
+                                <div class="invoice-activity-time">{{ item.timestamp|date:"d/m/Y H:i" }}</div>
                             </div>
-                            {% if log.ip_address %}
-                            <small class="text-muted d-block">IP: {{ log.ip_address }}</small>
-                            {% endif %}
-                            {% if log.changes.amount_after %}
-                            <small class="text-muted d-block">Amount: AED {{ log.changes.amount_after }}</small>
-                            {% endif %}
-                            {% if log.changes.journal_entry %}
-                            <small class="text-muted d-block">Journal: {{ log.changes.journal_entry }}</small>
-                            {% endif %}
+                            <div class="invoice-activity-detail">• {{ item.detail }}</div>
                         </div>
                     </div>
                     {% endfor %}
-                </div>
+                {% else %}
+                <p class="text-muted small mb-0">No activity recorded yet.</p>
+                {% endif %}
             </div>
         </div>
-        {% endif %}
     </div>
 </div>
+
+{% if can_submit_approval and not invoice.prepared_by_signature %}
+{% include 'includes/document_sign_action_modal.html' with modal_id='invoiceSubmitSignModal' action_url=invoice_submit_url title='Sign and submit for approval' hint='The person who prepared this tax invoice signs now. The approver will sign separately when they approve.' name_field='prepared_by' name_label='Prepared by' name_value=signature_user_name sign_field='prepared_by_signature' sign_label='Your signature' submit_label='Submit for approval' submit_class='btn-primary' %}
+{% endif %}
+{% if can_approve_invoice %}
+{% include 'includes/document_sign_action_modal.html' with modal_id='invoiceApproveSignModal' action_url=invoice_approve_url title='Sign to approve' hint='Sign here to approve this tax invoice. This prints as Approved by on the PDF.' name_field='approved_by_name' name_label='Approved by' name_value=signature_user_name sign_field='approved_by_signature' sign_label='Your signature' submit_label='Approve' submit_class='btn-success' %}
+{% endif %}
 {% endblock %}
 

@@ -77,6 +77,26 @@ def purchase_request_approver_records_q(user):
     return pending & amount_q
 
 
+def invoice_approver_records_q(user):
+    """Draft tax invoices the user may see as configured approver."""
+    config = ApprovalConfiguration.objects.filter(module='invoice', is_active=True).first()
+    if not config:
+        return Q(pk__in=[])
+    pending = Q(status='draft', approval_status='pending')
+    amount_q = _build_amount_tier_q(config, user, 'total_amount')
+    return pending & amount_q
+
+
+def purchase_order_approver_records_q(user):
+    """Draft POs the user may see as configured approver."""
+    config = ApprovalConfiguration.objects.filter(module='purchase_order', is_active=True).first()
+    if not config:
+        return Q(pk__in=[])
+    pending = Q(status='draft', approval_status='pending')
+    amount_q = _build_amount_tier_q(config, user, 'total_amount')
+    return pending & amount_q
+
+
 def project_approver_records_q(user):
     """Projects the user may see as configured completion approver (pending, rejected, or completed)."""
     config = ApprovalConfiguration.objects.filter(module='project', is_active=True).first()
@@ -125,6 +145,22 @@ def user_is_purchase_request_approver_for(user, purchase_request):
     if not purchase_request or purchase_request.status != 'pending':
         return False
     return user_can_act_on_purchase_request(user, purchase_request)
+
+
+def user_is_invoice_approver_for(user, invoice):
+    from apps.sales.invoice_approval_rules import user_can_act_on_invoice
+
+    if not invoice:
+        return False
+    return user_can_act_on_invoice(user, invoice)
+
+
+def user_is_purchase_order_approver_for(user, purchase_order):
+    from apps.purchase.po_approval_rules import user_can_act_on_purchase_order
+
+    if not purchase_order:
+        return False
+    return user_can_act_on_purchase_order(user, purchase_order)
 
 
 def user_is_project_approver_for(user, project):

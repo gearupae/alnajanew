@@ -63,6 +63,40 @@ def dashboard_pending_work(user, request) -> list[dict]:
         pass
 
     try:
+        from apps.sales.invoice_approval_rules import pending_invoices_for_user
+
+        for invoice in pending_invoices_for_user(user)[:8]:
+            items.append(
+                _item(
+                    kind='invoice',
+                    title=f'Approve tax invoice {invoice.invoice_number}',
+                    detail=invoice.customer.name if invoice.customer_id else 'Tax invoice',
+                    path=reverse('sales:invoice_detail', kwargs={'pk': invoice.pk}),
+                    request=request,
+                    severity='danger',
+                )
+            )
+    except Exception:
+        pass
+
+    try:
+        from apps.purchase.po_approval_rules import pending_purchase_orders_for_user
+
+        for po in pending_purchase_orders_for_user(user)[:8]:
+            items.append(
+                _item(
+                    kind='purchase_order',
+                    title=f'Approve purchase order {po.po_number}',
+                    detail=po.vendor.name if po.vendor_id else 'Purchase order',
+                    path=reverse('purchase:po_detail', kwargs={'pk': po.pk}),
+                    request=request,
+                    severity='danger',
+                )
+            )
+    except Exception:
+        pass
+
+    try:
         from apps.inventory.inventory_approval_rules import pending_items_for_user, pending_adjustments_for_user
 
         for item in pending_items_for_user(user)[:8]:

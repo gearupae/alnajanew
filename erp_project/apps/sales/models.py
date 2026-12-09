@@ -704,12 +704,25 @@ class Invoice(BaseModel):
     """
     STATUS_CHOICES = [
         ('draft', 'Draft'),
+        ('pending_approval', 'Pending Approval'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
         ('posted', 'Posted'),  # Posted to accounting
         ('sent', 'Sent'),
         ('paid', 'Paid'),
         ('partial', 'Partially Paid'),
         ('overdue', 'Overdue'),
         ('cancelled', 'Cancelled'),
+    ]
+    PRE_ACCOUNTING_STATUSES = frozenset({
+        'draft', 'pending_approval', 'approved', 'rejected',
+    })
+    POSTABLE_STATUSES = frozenset({'draft', 'approved'})
+    APPROVAL_STATUS_CHOICES = [
+        ('none', 'Not submitted'),
+        ('pending', 'Pending Approval'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
     ]
     
     invoice_number = models.CharField(max_length=50, unique=True, editable=False)
@@ -728,6 +741,21 @@ class Invoice(BaseModel):
     invoice_date = models.DateField()
     due_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    approval_status = models.CharField(
+        max_length=20,
+        choices=APPROVAL_STATUS_CHOICES,
+        default='none',
+        help_text='When tax invoice approval is configured, draft invoices must be approved before posting.',
+    )
+    approval_submitted_at = models.DateTimeField(null=True, blank=True)
+    approval_submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice_approval_submissions',
+    )
+    approval_rejection_reason = models.TextField(blank=True)
     document_title = models.CharField(
         max_length=100,
         default='TAX INVOICE',
@@ -785,6 +813,28 @@ class Invoice(BaseModel):
     terms_and_conditions = models.TextField(
         blank=True,
         help_text='Terms and conditions printed on the invoice PDF.',
+    )
+    prepared_by = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text='Name printed under Prepared by on the invoice PDF.',
+    )
+    prepared_by_signature = models.ImageField(
+        upload_to='invoice_signatures/',
+        blank=True,
+        null=True,
+        help_text='Prepared-by signature image.',
+    )
+    approved_by_name = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text='Name printed under Approved by on the invoice PDF.',
+    )
+    approved_by_signature = models.ImageField(
+        upload_to='invoice_signatures/',
+        blank=True,
+        null=True,
+        help_text='Approved-by signature image.',
     )
     prices_include_vat = models.BooleanField(
         default=False,
@@ -953,8 +1003,8 @@ class Invoice(BaseModel):
         """
         from apps.finance.models import JournalEntry, JournalEntryLine, Account, AccountType, AccountMapping, FiscalYear
 
-        if self.status != 'draft':
-            raise ValidationError("Only draft invoices can be posted.")
+        if self.status not in self.POSTABLE_STATUSES:
+            raise ValidationError("Only draft or approved invoices can be posted.")
 
         FiscalYear.validate_posting_allowed(self.invoice_date)
 

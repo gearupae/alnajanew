@@ -1,0 +1,35 @@
+{% load static %}
+<style>
+.doc-sign-pad {
+    border: 1px dashed #cbd5e1;
+    border-radius: 0.4rem;
+    background: #f8fafc;
+    overflow: hidden;
+}
+.doc-sign-pad canvas {
+    display: block;
+    width: 100%;
+    height: 110px;
+    cursor: crosshair;
+    touch-action: none;
+    background: #fff;
+}
+</style>
+<div class="card mb-4">
+    <div class="card-header">
+        <h6 class="mb-0 fw-semibold"><i class="fas fa-signature me-2"></i>Prepared by</h6>
+    </div>
+    <div class="card-body">
+        <p class="text-muted small mb-3">The person preparing this document signs here. The approver signs later when they click Approve.</p>
+        <div class="row g-4">
+            <div class="col-md-6">
+                <label class="form-label" for="{{ form.prepared_by.id_for_label }}">Prepared by</label>
+                {{ form.prepared_by }}
+                {% if form.prepared_by.errors %}<div class="text-danger small">{{ form.prepared_by.errors|join:", " }}</div>{% endif %}
+                <label class="form-label mt-3">Signature</label>
+                {% include 'includes/document_signature_pad.html' with field_name='prepared_by_signature' label='Prepared by signature' existing=object.prepared_by_signature %}
+            </div>
+        </div>
+    </div>
+</div>
+<script src="{% static 'js/document_signature_pad.js' %}?v=20261209c"></script>

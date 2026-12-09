@@ -126,7 +126,7 @@ USER_GUIDE_SECTIONS = [
                 'screenshot': 'settings-approval.png',
                 'steps': [
                     'Go to Settings → Approval Configuration.',
-                    'Configure approval chains for: Purchase Requests, Inventory Requests, Inventory Items, Stock Adjustments, Service Requests, Sales Estimates, Projects, Project Conversion, Project Operation Access, and Leave Requests.',
+                    'Configure approval chains for: Purchase Requests, Tax Invoices, Purchase Orders, Inventory Requests, Inventory Items, Stock Adjustments, Service Requests, Sales Estimates, Projects, Project Conversion, Project Operation Access, and Leave Requests.',
                     'For each module set the number of approval levels and assign approver roles or users.',
                     'Save each section. Submitted documents route through the configured chain.',
                 ],

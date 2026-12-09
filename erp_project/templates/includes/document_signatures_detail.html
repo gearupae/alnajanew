@@ -1,0 +1,69 @@
+<style>
+.doc-sign-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+}
+.doc-sign-col {
+    min-width: 0;
+}
+.doc-sign-preview {
+    width: 100%;
+    height: 88px;
+    margin-top: 0.5rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.4rem;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+.doc-sign-preview img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    object-position: center;
+}
+.doc-sign-preview-empty {
+    border-style: dashed;
+    background: #f8fafc;
+}
+</style>
+<div class="card mb-4">
+    <div class="card-header">
+        <h6 class="mb-0 fw-semibold"><i class="fas fa-signature me-2"></i>Signatures</h6>
+    </div>
+    <div class="card-body">
+        <div class="doc-sign-columns">
+            <div class="doc-sign-col">
+                <div class="text-muted small mb-1">Prepared by</div>
+                <div>{{ doc.prepared_by|default:"—" }}</div>
+                {% if doc.prepared_by_signature %}
+                <div class="doc-sign-preview">
+                    <img src="{{ doc.prepared_by_signature.url }}" alt="Prepared by">
+                </div>
+                {% else %}
+                <div class="doc-sign-preview doc-sign-preview-empty">
+                    <span class="small text-muted">Signed when prepared or submitted</span>
+                </div>
+                {% endif %}
+            </div>
+            <div class="doc-sign-col">
+                <div class="text-muted small mb-1">Approved by</div>
+                <div>{{ doc.approved_by_name|default:"—" }}</div>
+                {% if doc.approved_by_signature %}
+                <div class="doc-sign-preview">
+                    <img src="{{ doc.approved_by_signature.url }}" alt="Approved by">
+                </div>
+                {% else %}
+                <div class="doc-sign-preview doc-sign-preview-empty">
+                    <span class="small text-muted">Signed when approved</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>

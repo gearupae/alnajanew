@@ -1593,6 +1593,7 @@ def estimate_convert_to_invoice(request, pk):
         document_title='TAX INVOICE',
         source='standard',
         pos_payment_method='cash',
+        prepared_by=estimate.prepared_by or '',
         notes=estimate.notes,
         terms_and_conditions=(
             default_invoice_terms_body() or (estimate.terms_and_conditions or '')
@@ -1603,7 +1604,24 @@ def estimate_convert_to_invoice(request, pk):
         round_off=estimate.round_off,
     )
 
+    if estimate.authorized_signature:
+        import os
+
+        from django.core.files.base import ContentFile
+
+        try:
+            with estimate.authorized_signature.open('rb') as src:
+                invoice.prepared_by_signature.save(
+                    os.path.basename(estimate.authorized_signature.name),
+                    ContentFile(src.read()),
+                    save=True,
+                )
+        except (FileNotFoundError, OSError, ValueError):
+            pass
+
     copy_estimate_lines_to_invoice(estimate, invoice)
+    from apps.core.audit import audit_invoice_create
+    audit_invoice_create(invoice, request.user, request=request)
     project = resolve_estimate_project(estimate)
     if project:
         save_invoice_project_link(invoice, project)
@@ -2667,6 +2685,7 @@ class InvoiceCreateView(CreatePermissionMixin, CreateView):
                 'discount_type',
                 'discount_value',
                 'round_off',
+                'prepared_by',
             ).first()
             if est:
                 if est.customer_id:
@@ -2677,11 +2696,15 @@ class InvoiceCreateView(CreatePermissionMixin, CreateView):
                 initial['discount_type'] = est.discount_type
                 initial['discount_value'] = est.discount_value
                 initial['round_off'] = est.round_off or Decimal('0.00')
+                if (est.prepared_by or '').strip():
+                    initial['prepared_by'] = est.prepared_by
         customer_pk = self.request.GET.get('customer')
         if customer_pk and str(customer_pk).isdigit() and 'customer' not in initial:
             initial['customer'] = int(customer_pk)
         if 'prices_include_vat' not in initial:
             initial['prices_include_vat'] = default_prices_include_vat()
+        u = self.request.user
+        initial.setdefault('prepared_by', (u.get_full_name() or '').strip() or u.username)
         return initial
 
     def _project_pk_from_request(self):
@@ -2804,6 +2827,10 @@ class InvoiceCreateView(CreatePermissionMixin, CreateView):
         items_formset.save()
         sync_document_line_vat_flags(self.object)
         self.object.calculate_totals()
+        from apps.core.document_signatures import apply_signature_post
+        apply_signature_post(self.object, self.request)
+        from apps.core.audit import audit_invoice_create
+        audit_invoice_create(self.object, self.request.user, request=self.request)
         messages.success(self.request, f'Invoice {self.object.invoice_number} created successfully.')
         inv = self.object
         est = inv.estimate if inv.estimate_id else None
@@ -2835,10 +2862,15 @@ class InvoiceUpdateView(UpdatePermissionMixin, UpdateView):
     module_name = 'sales'
     
     def get_object(self, queryset=None):
+        from .invoice_approval_rules import user_can_edit_invoice
+
         obj = super().get_object(queryset)
         # Block editing posted invoices
-        if obj.status != 'draft':
+        if obj.status not in ('draft', 'rejected'):
             messages.error(self.request, 'Posted invoices cannot be edited. Only draft invoices are editable.')
+            return None
+        if not user_can_edit_invoice(self.request.user, obj):
+            messages.error(self.request, 'This tax invoice is pending approval and cannot be edited.')
             return None
         return obj
     
@@ -2866,7 +2898,7 @@ class InvoiceUpdateView(UpdatePermissionMixin, UpdateView):
         context.update(_invoice_form_project_context())
         context.update(_invoice_terms_templates_context())
         context.update(_invoice_stamp_context())
-        context['prices_include_vat_editable'] = self.object.status == 'draft'
+        context['prices_include_vat_editable'] = self.object.status in ('draft', 'rejected')
         return context
 
     def post(self, request, *args, **kwargs):
@@ -2887,6 +2919,8 @@ class InvoiceUpdateView(UpdatePermissionMixin, UpdateView):
         items_formset.save()
         sync_document_line_vat_flags(self.object)
         self.object.calculate_totals()
+        from apps.core.document_signatures import apply_signature_post
+        apply_signature_post(self.object, self.request)
         self.object.refresh_from_db()
         messages.success(self.request, f'Invoice {self.object.invoice_number} updated successfully.')
         return redirect('sales:invoice_detail', pk=self.object.pk)
@@ -2911,7 +2945,14 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
         return (
             super()
             .get_queryset()
-            .select_related('customer', 'estimate')
+            .select_related(
+                'customer',
+                'estimate',
+                'created_by',
+                'updated_by',
+                'approval_submitted_by',
+                'journal_entry',
+            )
             .prefetch_related(
                 Prefetch(
                     'items',
@@ -2925,7 +2966,7 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
         )
     
     def get_context_data(self, **kwargs):
-        from apps.core.audit import get_entity_audit_history
+        from .invoice_activity import build_invoice_activity
         from .invoice_project_link import get_invoice_project
 
         context = super().get_context_data(**kwargs)
@@ -2934,10 +2975,22 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
         has_permission = self.request.user.is_superuser or PermissionChecker.has_permission(
             self.request.user, 'sales', 'edit'
         )
-        # Only allow editing draft invoices
-        context['can_edit'] = has_permission and self.object.status == 'draft'
-        # Allow posting draft invoices
-        context['can_post'] = has_permission and self.object.status == 'draft' and self.object.total_amount > 0
+        from .invoice_approval_rules import (
+            user_can_act_on_invoice,
+            user_can_edit_invoice,
+            user_can_post_invoice,
+            user_can_submit_invoice,
+        )
+        # Only allow editing draft invoices (not while pending approval)
+        context['can_edit'] = user_can_edit_invoice(self.request.user, self.object)
+        context['can_submit_approval'] = user_can_submit_invoice(self.request.user, self.object)
+        context['can_approve_invoice'] = user_can_act_on_invoice(self.request.user, self.object)
+        from apps.core.document_signatures import user_display_name
+        context['signature_user_name'] = user_display_name(self.request.user)
+        context['invoice_submit_url'] = reverse('sales:invoice_submit_approval', args=[self.object.pk])
+        context['invoice_approve_url'] = reverse('sales:invoice_approve', args=[self.object.pk])
+        # Allow posting draft invoices (after approval when configured)
+        context['can_post'] = user_can_post_invoice(self.request.user, self.object)
         from .models import CreditNote
         context['can_create_credit_note'] = (
             has_permission
@@ -2946,8 +2999,7 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
         context['tax_credit_notes'] = self.object.tax_credit_notes.filter(is_active=True).order_by('-created_at')
         context['tax_credit_notes_total'] = CreditNote.posted_total_for_invoice(self.object)
         
-        # Audit History
-        context['audit_history'] = get_entity_audit_history('Invoice', self.object.pk)
+        context['invoice_activity'] = build_invoice_activity(self.object)
 
         from datetime import date
         from apps.advances.forms import CustomerAdvanceForm
@@ -2996,13 +3048,13 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
         )
         context['can_receive_payment'] = (
             has_permission
-            and self.object.status != 'draft'
+            and self.object.status not in Invoice.PRE_ACCOUNTING_STATUSES
             and self.object.balance > 0
         )
         latest_payment = context['invoice_payments'].first() if context['invoice_payments'] else None
         context['latest_invoice_payment'] = latest_payment
         context['show_receipt_vouchers'] = (
-            self.object.status != 'draft'
+            self.object.status not in Invoice.PRE_ACCOUNTING_STATUSES
             and (context['invoice_payments'] or context['can_receive_payment'])
         )
         context['can_toggle_stamp'] = has_permission
@@ -3065,8 +3117,13 @@ def invoice_post(request, pk):
         messages.error(request, 'Permission denied.')
         return redirect('sales:invoice_list')
     
-    if invoice.status != 'draft':
-        messages.error(request, 'Only draft invoices can be posted to accounting.')
+    if invoice.status not in Invoice.POSTABLE_STATUSES:
+        messages.error(request, 'Only draft or approved invoices can be posted to accounting.')
+        return redirect('sales:invoice_detail', pk=pk)
+
+    from .invoice_approval_rules import user_can_post_invoice
+    if not user_can_post_invoice(request.user, invoice):
+        messages.error(request, 'This tax invoice must be approved before it can be posted.')
         return redirect('sales:invoice_detail', pk=pk)
     
     try:
@@ -3081,6 +3138,131 @@ def invoice_post(request, pk):
         traceback.print_exc()
         messages.error(request, f'Error posting invoice: {e}')
     
+    return redirect('sales:invoice_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def invoice_submit_approval(request, pk):
+    from apps.settings_app.models import ApprovalConfiguration
+    from .invoice_approval_rules import user_can_submit_invoice
+
+    invoice = get_object_or_404(Invoice, pk=pk)
+    if not user_can_submit_invoice(request.user, invoice):
+        messages.error(request, 'This tax invoice cannot be submitted for approval.')
+        return redirect('sales:invoice_detail', pk=pk)
+    from apps.core.document_signatures import apply_signature_post, user_display_name
+    apply_signature_post(invoice, request)
+    if not (invoice.prepared_by or '').strip():
+        invoice.prepared_by = user_display_name(request.user)
+        invoice.save(update_fields=['prepared_by', 'updated_at'])
+    if not invoice.prepared_by_signature:
+        messages.error(request, 'Sign as Prepared by before submitting this tax invoice for approval.')
+        return redirect('sales:invoice_detail', pk=pk)
+    invoice.approval_status = 'pending'
+    invoice.status = 'pending_approval'
+    invoice.approval_submitted_at = timezone.now()
+    invoice.approval_submitted_by = request.user
+    invoice.approval_rejection_reason = ''
+    invoice.save(update_fields=[
+        'status', 'approval_status', 'approval_submitted_at', 'approval_submitted_by',
+        'approval_rejection_reason', 'updated_at',
+    ])
+    ApprovalConfiguration.notify_approver(invoice, 'invoice')
+    messages.success(request, f'Tax invoice {invoice.invoice_number} submitted for approval.')
+    return redirect('sales:invoice_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def invoice_approve(request, pk):
+    from apps.core.notification_utils import notify_user
+    from apps.settings_app.models import ApprovalAuditLog
+    from .invoice_approval_rules import user_can_act_on_invoice
+
+    invoice = get_object_or_404(Invoice, pk=pk)
+    if not user_can_act_on_invoice(request.user, invoice):
+        messages.error(request, 'Only the configured approver can approve this tax invoice.')
+        return redirect('sales:invoice_detail', pk=pk)
+    from apps.core.document_signatures import apply_signature_post
+    apply_signature_post(invoice, request, default_approved_by=request.user)
+    if not invoice.approved_by_signature:
+        messages.error(request, 'Sign in the box to approve this tax invoice.')
+        return redirect('sales:invoice_detail', pk=pk)
+    invoice.approval_status = 'approved'
+    invoice.status = 'approved'
+    invoice.approval_rejection_reason = ''
+    invoice.save(update_fields=['status', 'approval_status', 'approval_rejection_reason', 'updated_at'])
+    ApprovalAuditLog.objects.create(
+        module='invoice',
+        reference=invoice.invoice_number,
+        approver=request.user,
+        action='approve',
+        comment='',
+    )
+    notify_user(
+        invoice.approval_submitted_by or invoice.created_by,
+        f'Tax invoice {invoice.invoice_number} approved',
+        f'{invoice.invoice_number} was approved and can now be posted to accounting.',
+        reverse('sales:invoice_detail', kwargs={'pk': invoice.pk}),
+    )
+    messages.success(request, f'Tax invoice {invoice.invoice_number} approved. You can now post it to accounting.')
+    return redirect('sales:invoice_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def invoice_save_signatures(request, pk):
+    from apps.core.document_signatures import apply_signature_post
+    from .invoice_approval_rules import user_can_act_on_invoice
+
+    invoice = get_object_or_404(Invoice, pk=pk)
+    if invoice.status == 'cancelled':
+        messages.error(request, 'Cannot update signatures on a cancelled invoice.')
+        return redirect('sales:invoice_detail', pk=pk)
+    can_save = (
+        request.user.is_superuser
+        or PermissionChecker.has_permission(request.user, 'sales', 'edit')
+        or user_can_act_on_invoice(request.user, invoice)
+    )
+    if not can_save:
+        messages.error(request, 'Permission denied.')
+        return redirect('sales:invoice_detail', pk=pk)
+    apply_signature_post(invoice, request)
+    messages.success(request, 'Signatures saved.')
+    return redirect('sales:invoice_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def invoice_reject(request, pk):
+    from apps.core.notification_utils import notify_user
+    from apps.settings_app.models import ApprovalAuditLog
+    from .invoice_approval_rules import user_can_act_on_invoice
+
+    invoice = get_object_or_404(Invoice, pk=pk)
+    if not user_can_act_on_invoice(request.user, invoice):
+        messages.error(request, 'Only the configured approver can reject this tax invoice.')
+        return redirect('sales:invoice_detail', pk=pk)
+    comment = (request.POST.get('comment') or '').strip()
+    invoice.approval_status = 'rejected'
+    invoice.status = 'rejected'
+    invoice.approval_rejection_reason = comment
+    invoice.save(update_fields=['status', 'approval_status', 'approval_rejection_reason', 'updated_at'])
+    ApprovalAuditLog.objects.create(
+        module='invoice',
+        reference=invoice.invoice_number,
+        approver=request.user,
+        action='reject',
+        comment=comment,
+    )
+    notify_user(
+        invoice.approval_submitted_by or invoice.created_by,
+        f'Tax invoice {invoice.invoice_number} rejected',
+        comment or f'{invoice.invoice_number} was rejected. Correct it and submit again.',
+        reverse('sales:invoice_detail', kwargs={'pk': invoice.pk}),
+    )
+    messages.success(request, f'Tax invoice {invoice.invoice_number} rejected.')
     return redirect('sales:invoice_detail', pk=pk)
 
 
@@ -3102,8 +3284,8 @@ def invoice_update_status(request, pk, status):
         messages.error(request, 'Invalid status.')
         return redirect('sales:invoice_detail', pk=pk)
     
-    # Don't allow changing draft invoices - they need to be posted first
-    if invoice.status == 'draft':
+    # Don't allow changing unposted invoices - they need to be posted first
+    if invoice.status in Invoice.PRE_ACCOUNTING_STATUSES:
         messages.error(request, 'Please post the invoice to accounting first.')
         return redirect('sales:invoice_detail', pk=pk)
     
@@ -3188,6 +3370,8 @@ def invoice_pdf(request, pk):
 
     output_format = request.GET.get('format', 'html')
     for_weasy = output_format == 'pdf'
+    from apps.core.document_signatures import pdf_signature_context
+
     context = merge_pdf_branding_with_compact_header(
         request,
         {
@@ -3196,6 +3380,7 @@ def invoice_pdf(request, pk):
             'vat_summary': vat_summary,
             'invoice_terms_text': invoice_terms_for_pdf(invoice),
             'is_pdf': True,
+            **pdf_signature_context(request, invoice, for_weasyprint=for_weasy),
         },
         compact_pdf_header_for_invoice(invoice),
         for_weasyprint=for_weasy,
@@ -3268,7 +3453,7 @@ def invoice_receive_payment(request, pk):
         return redirect('sales:invoice_detail', pk=pk)
     
     # Invoice must be posted first
-    if invoice.status == 'draft':
+    if invoice.status in Invoice.PRE_ACCOUNTING_STATUSES:
         messages.error(request, 'Invoice must be posted to accounting before receiving payment.')
         return redirect('sales:invoice_detail', pk=pk)
     

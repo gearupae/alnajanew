@@ -291,6 +291,7 @@ class PurchaseOrderForm(forms.ModelForm):
             'is_active', 'vendor', 'project', 'purchase_request', 'service_request',
             'order_date', 'expected_delivery_date', 'status', 'notes',
             'terms_and_conditions',
+            'prepared_by', 'prepared_by_signature', 'approved_by_name', 'approved_by_signature',
             'prices_include_vat', 'round_off',
         ]
         widgets = {
@@ -298,6 +299,10 @@ class PurchaseOrderForm(forms.ModelForm):
             'expected_delivery_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
             'notes': forms.Textarea(attrs={'rows': 2, 'class': 'form-control'}),
             'terms_and_conditions': forms.Textarea(attrs={'rows': 6, 'class': 'form-control'}),
+            'prepared_by': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Name'}),
+            'prepared_by_signature': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'approved_by_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Name'}),
+            'approved_by_signature': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'round_off': forms.NumberInput(
                 attrs={'class': 'form-control', 'step': '0.01', 'id': 'id_round_off'},
             ),
@@ -365,6 +370,14 @@ class PurchaseOrderForm(forms.ModelForm):
         self.fields['notes'].required = False
         self.fields['terms_and_conditions'].required = False
         self.fields['terms_and_conditions'].label = 'Terms & conditions'
+        self.fields['prepared_by'].required = False
+        self.fields['prepared_by'].label = 'Prepared by'
+        self.fields['prepared_by_signature'].required = False
+        self.fields['prepared_by_signature'].label = 'Prepared by signature'
+        self.fields['approved_by_name'].required = False
+        self.fields['approved_by_name'].label = 'Approved by'
+        self.fields['approved_by_signature'].required = False
+        self.fields['approved_by_signature'].label = 'Approved by signature'
         if not self.instance.pk and not self.is_bound:
             from apps.settings_app.models import PurchaseOrderTermsTemplate
 

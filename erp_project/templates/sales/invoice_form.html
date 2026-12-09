@@ -62,6 +62,17 @@
 .invoice-item-picker-hint {
     font-size: 0.78rem;
 }
+.invoice-inv-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+}
+.invoice-inv-option-text {
+    min-width: 0;
+    flex: 1;
+}
 .invoice-inv-option-name {
     font-weight: 600;
     line-height: 1.25;
@@ -69,6 +80,26 @@
 .invoice-inv-option-meta {
     font-size: 0.75rem;
     color: #6c757d;
+}
+.invoice-inv-qty-badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    padding: 0 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    border-radius: 3px;
+}
+.invoice-inv-qty-badge.is-available {
+    background: #198754;
+}
+.invoice-inv-qty-badge.is-zero {
+    background: #dc3545;
 }
 </style>
 {% endblock %}
@@ -99,7 +130,7 @@
 </div>
 {% endif %}
 
-<form method="post" id="invoiceForm">
+<form method="post" id="invoiceForm" enctype="multipart/form-data">
     {% csrf_token %}
     {% if invoice_return_project_id %}
     <input type="hidden" name="return_project_id" value="{{ invoice_return_project_id }}">
@@ -449,6 +480,8 @@
         </div>
     </div>
 
+    {% include 'includes/document_signatures_fields.html' %}
+
     {% if object and object.is_active or not object %}
     <input type="hidden" name="is_active" value="on">
     {% endif %}
@@ -660,21 +693,28 @@ function formatInvoiceInventoryOption(item) {
     }
     const typeLabel = item.item_type_label || (item.item_type === 'service' ? 'Service' : 'Product');
     const bits = [item.item_code, typeLabel, item.brand].filter(Boolean);
-    if (item.item_type !== 'service' && item.available_qty != null && item.available_qty !== '') {
-        const n = Number(item.available_qty);
-        const shown = Number.isFinite(n) && Math.abs(n - Math.round(n)) < 0.0001 ? String(Math.round(n)) : String(item.available_qty);
-        bits.push('Qty ' + shown);
-    }
     const wrap = document.createElement('div');
+    wrap.className = 'invoice-inv-option';
+    const text = document.createElement('div');
+    text.className = 'invoice-inv-option-text';
     const name = document.createElement('div');
     name.className = 'invoice-inv-option-name';
     name.textContent = item.name || item.text || '';
-    wrap.appendChild(name);
+    text.appendChild(name);
     if (bits.length) {
         const meta = document.createElement('div');
         meta.className = 'invoice-inv-option-meta';
         meta.textContent = bits.join(' · ');
-        wrap.appendChild(meta);
+        text.appendChild(meta);
+    }
+    wrap.appendChild(text);
+    if (item.item_type !== 'service' && item.available_qty != null && item.available_qty !== '') {
+        const n = Number(item.available_qty);
+        const shown = Number.isFinite(n) && Math.abs(n - Math.round(n)) < 0.0001 ? String(Math.round(n)) : String(item.available_qty);
+        const badge = document.createElement('span');
+        badge.className = 'invoice-inv-qty-badge ' + (n > 0 ? 'is-available' : 'is-zero');
+        badge.textContent = shown;
+        wrap.appendChild(badge);
     }
     return wrap;
 }

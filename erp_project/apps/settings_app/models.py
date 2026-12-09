@@ -651,6 +651,8 @@ class ApprovalConfiguration(BaseModel):
         ('inventory_adjustment', 'Inventory Stock Adjustment'),
         ('service_request', 'Service Request'),
         ('estimate', 'Sales Estimate'),
+        ('invoice', 'Tax Invoice'),
+        ('purchase_order', 'Purchase Order'),
         ('project', 'Project'),
         ('project_conversion', 'Project from estimate (draft)'),
         ('project_operation_access', 'Project operation access (estimate)'),
@@ -717,6 +719,8 @@ class ApprovalConfiguration(BaseModel):
                 or getattr(request_obj, 'project_code', None)
                 or getattr(request_obj, 'sr_number', None)
                 or getattr(request_obj, 'pr_number', None)
+                or getattr(request_obj, 'invoice_number', None)
+                or getattr(request_obj, 'po_number', None)
                 or getattr(request_obj, 'request_number', None)
                 or getattr(request_obj, 'movement_number', None)
                 or getattr(request_obj, 'item_code', None)
@@ -731,6 +735,8 @@ class ApprovalConfiguration(BaseModel):
                 'inventory_item': f'/inventory/items/{pk}/' if pk else '',
                 'inventory_adjustment': f'/inventory/movements/{pk}/' if pk else '',
                 'estimate': f'/sales/estimates/{pk}/' if pk else '',
+                'invoice': f'/sales/invoices/{pk}/' if pk else '',
+                'purchase_order': f'/purchase/orders/{pk}/' if pk else '',
                 'project': f'/projects/{pk}/' if pk else '',
                 'project_conversion': f'/projects/{pk}/' if pk else '',
                 'project_operation_access': f'/projects/{pk}/' if pk else '',
@@ -740,6 +746,10 @@ class ApprovalConfiguration(BaseModel):
             title = f'Approval Required: {module.replace("_", " ").title()}'
             if module == 'estimate':
                 msg = f'{ref} was edited and needs your approval to clear the review queue.'
+            elif module == 'invoice':
+                msg = f'Tax invoice {ref} requires your approval before it can be posted.'
+            elif module == 'purchase_order':
+                msg = f'Purchase order {ref} requires your approval before it can be confirmed.'
             elif module == 'project':
                 msg = f'{ref} completion was requested and needs your approval.'
             elif module == 'project_conversion':

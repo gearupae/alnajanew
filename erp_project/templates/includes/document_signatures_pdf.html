@@ -1,0 +1,22 @@
+<table class="signature-row" role="presentation">
+    <tr>
+        <td class="signature-box">
+            <div class="signature-img-wrap">
+                {% if prepared_by_signature_url %}
+                <img src="{{ prepared_by_signature_url }}" alt="" class="signature-img">
+                {% endif %}
+            </div>
+            <div class="signature-label">Prepared by</div>
+            {% if prepared_by_name %}<div class="signature-person">{{ prepared_by_name }}</div>{% endif %}
+        </td>
+        <td class="signature-box">
+            <div class="signature-img-wrap">
+                {% if approved_by_signature_url %}
+                <img src="{{ approved_by_signature_url }}" alt="" class="signature-img">
+                {% endif %}
+            </div>
+            <div class="signature-label">Approved by</div>
+            {% if approved_by_name %}<div class="signature-person">{{ approved_by_name }}</div>{% endif %}
+        </td>
+    </tr>
+</table>

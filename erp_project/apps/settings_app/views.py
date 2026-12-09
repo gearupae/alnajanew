@@ -679,8 +679,8 @@ class AuditLogListView(PermissionRequiredMixin, ListView):
 
 class ApprovalConfigurationView(PermissionRequiredMixin, TemplateView):
     """
-    Configure approval workflows for Purchase Request, Inventory Request, Service Request,
-    optional per-edit review for Sales Estimates and Projects.
+    Configure approval workflows for Purchase Request, Tax Invoice, Purchase Order,
+    Inventory Request, Service Request, optional per-edit review for Sales Estimates and Projects.
     Single Level: one approver regardless of amount.
     Multi Level: sequential approvers based on value (AED).
     """

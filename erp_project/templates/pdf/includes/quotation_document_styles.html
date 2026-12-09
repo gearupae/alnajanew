@@ -544,15 +544,22 @@
             padding: 0 0 0 20px;
         }
 
+        .signature-img-wrap {
+            width: 100%;
+            height: 18mm;
+            margin-bottom: 4px;
+            border-bottom: 1px solid #333;
+            overflow: hidden;
+        }
+
         .signature-img {
             display: block;
-            max-height: 18mm;
+            width: 100%;
+            height: 18mm;
             max-width: 100%;
-            width: auto;
-            height: auto;
+            max-height: 18mm;
             object-fit: contain;
             object-position: left bottom;
-            margin-bottom: 4px;
         }
 
         .signature-line {
@@ -577,6 +584,12 @@
         .signature-label {
             font-size: 9px;
             color: var(--silver);
+        }
+
+        .signature-person {
+            font-size: 9px;
+            color: #333;
+            margin-top: 2px;
         }
 
         /* Footer */

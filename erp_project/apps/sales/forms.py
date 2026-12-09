@@ -443,6 +443,7 @@ class InvoiceForm(forms.ModelForm):
         fields = [
             'is_active', 'customer', 'estimate', 'invoice_date', 'due_date',
             'status', 'document_title', 'notes', 'terms_and_conditions', 'show_stamp_on_pdf',
+            'prepared_by', 'prepared_by_signature', 'approved_by_name', 'approved_by_signature',
             'prices_include_vat',
             'discount_type', 'discount_value', 'round_off',
         ]
@@ -467,6 +468,10 @@ class InvoiceForm(forms.ModelForm):
             'show_stamp_on_pdf': forms.CheckboxInput(
                 attrs={'class': 'form-check-input', 'role': 'switch', 'id': 'id_show_stamp_on_pdf'},
             ),
+            'prepared_by': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Name'}),
+            'prepared_by_signature': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'approved_by_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Name'}),
+            'approved_by_signature': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         }
     
     def __init__(self, *args, **kwargs):
@@ -500,6 +505,14 @@ class InvoiceForm(forms.ModelForm):
             self.fields['show_stamp_on_pdf'].initial = True
         self.fields['terms_and_conditions'].required = False
         self.fields['terms_and_conditions'].label = 'Terms & conditions'
+        self.fields['prepared_by'].required = False
+        self.fields['prepared_by'].label = 'Prepared by'
+        self.fields['prepared_by_signature'].required = False
+        self.fields['prepared_by_signature'].label = 'Prepared by signature'
+        self.fields['approved_by_name'].required = False
+        self.fields['approved_by_name'].label = 'Approved by'
+        self.fields['approved_by_signature'].required = False
+        self.fields['approved_by_signature'].label = 'Approved by signature'
         if not self.instance.pk and not self.is_bound:
             from apps.core.html_text import html_to_plain_breaks
             from apps.settings_app.models import InvoiceTermsTemplate

@@ -250,6 +250,12 @@ class PurchaseOrder(BaseModel):
         ('received', 'Received'),
         ('cancelled', 'Cancelled'),
     ]
+    APPROVAL_STATUS_CHOICES = [
+        ('none', 'Not submitted'),
+        ('pending', 'Pending Approval'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
+    ]
     
     po_number = models.CharField(max_length=50, unique=True, editable=False)
     purchase_request = models.ForeignKey(
@@ -282,10 +288,47 @@ class PurchaseOrder(BaseModel):
     order_date = models.DateField()
     expected_delivery_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
+    approval_status = models.CharField(
+        max_length=20,
+        choices=APPROVAL_STATUS_CHOICES,
+        default='none',
+        help_text='When purchase order approval is configured, draft POs must be approved before confirm or send.',
+    )
+    approval_submitted_at = models.DateTimeField(null=True, blank=True)
+    approval_submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='purchase_order_approval_submissions',
+    )
+    approval_rejection_reason = models.TextField(blank=True)
     notes = models.TextField(blank=True)
     terms_and_conditions = models.TextField(
         blank=True,
         help_text='Terms and conditions printed on the purchase order PDF.',
+    )
+    prepared_by = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text='Name printed under Prepared by on the purchase order PDF.',
+    )
+    prepared_by_signature = models.ImageField(
+        upload_to='po_signatures/',
+        blank=True,
+        null=True,
+        help_text='Prepared-by signature image.',
+    )
+    approved_by_name = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text='Name printed under Approved by on the purchase order PDF.',
+    )
+    approved_by_signature = models.ImageField(
+        upload_to='po_signatures/',
+        blank=True,
+        null=True,
+        help_text='Approved-by signature image.',
     )
 
     prices_include_vat = models.BooleanField(

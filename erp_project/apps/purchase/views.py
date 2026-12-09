@@ -1022,6 +1022,8 @@ class PurchaseOrderCreateView(CreatePermissionMixin, CreateView):
         pr_id = self.request.GET.get('pr')
         if pr_id:
             initial['purchase_request'] = pr_id
+        u = self.request.user
+        initial.setdefault('prepared_by', (u.get_full_name() or '').strip() or u.username)
         return initial
 
     def get_context_data(self, **kwargs):
@@ -1061,6 +1063,8 @@ class PurchaseOrderCreateView(CreatePermissionMixin, CreateView):
         items_formset.instance = self.object
         items_formset.save()
         _sync_po_line_vat_and_totals(self.object)
+        from apps.core.document_signatures import apply_signature_post
+        apply_signature_post(self.object, self.request)
         # When PO is created from PR, update PR status to converted
         if self.object.purchase_request:
             self.object.purchase_request.status = 'converted'
@@ -1083,6 +1087,15 @@ class PurchaseOrderUpdateView(UpdatePermissionMixin, UpdateView):
     form_class = PurchaseOrderForm
     template_name = 'purchase/po_form.html'
     module_name = 'purchase'
+
+    def dispatch(self, request, *args, **kwargs):
+        from .po_approval_rules import user_can_edit_purchase_order
+
+        po = get_object_or_404(PurchaseOrder.objects.filter(is_active=True), pk=kwargs['pk'])
+        if not user_can_edit_purchase_order(request.user, po):
+            messages.error(request, 'This purchase order is pending approval and cannot be edited.')
+            return redirect('purchase:po_detail', pk=po.pk)
+        return super().dispatch(request, *args, **kwargs)
     
     def get_context_data(self, **kwargs):
         from apps.finance.models import TaxCode
@@ -1119,6 +1132,8 @@ class PurchaseOrderUpdateView(UpdatePermissionMixin, UpdateView):
         items_formset.instance = self.object
         items_formset.save()
         _sync_po_line_vat_and_totals(self.object)
+        from apps.core.document_signatures import apply_signature_post
+        apply_signature_post(self.object, self.request)
         messages.success(self.request, f'Purchase Order {self.object.po_number} updated.')
         return redirect('purchase:po_detail', pk=self.object.pk)
     
@@ -1172,14 +1187,31 @@ class PurchaseOrderDetailView(PermissionRequiredMixin, DetailView):
         from .receiving import purchase_order_can_receive
 
         context = super().get_context_data(**kwargs)
+        from .po_approval_rules import (
+            po_may_send_to_vendor,
+            user_can_act_on_purchase_order,
+            user_can_confirm_purchase_order,
+            user_can_edit_purchase_order,
+            user_can_submit_purchase_order,
+        )
+
         context['title'] = f'PO: {self.object.po_number}'
-        context['can_edit'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
+        context['can_edit'] = user_can_edit_purchase_order(self.request.user, self.object)
         company = CompanySettings.get_settings()
         context['po_email_hint'] = outgoing_mail_hint(company)
         context['can_send_po_email'] = (
-            self.request.user.is_superuser
-            or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
-        ) and self.object.status != 'cancelled'
+            (
+                self.request.user.is_superuser
+                or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
+            )
+            and po_may_send_to_vendor(self.object)
+        )
+        context['can_submit_approval'] = user_can_submit_purchase_order(self.request.user, self.object)
+        context['can_approve_po'] = user_can_act_on_purchase_order(self.request.user, self.object)
+        from apps.core.document_signatures import user_display_name
+        context['signature_user_name'] = user_display_name(self.request.user)
+        context['po_submit_url'] = reverse('purchase:po_submit_approval', args=[self.object.pk])
+        context['po_approve_url'] = reverse('purchase:po_approve', args=[self.object.pk])
         context['po_email_send_url'] = reverse('purchase:po_send_email', args=[self.object.pk])
         context['po_email_default_subject'] = f'Purchase Order {self.object.po_number}'
         vendor_name = self.object.vendor.name if self.object.vendor_id else 'Vendor'
@@ -1196,11 +1228,7 @@ class PurchaseOrderDetailView(PermissionRequiredMixin, DetailView):
         context['can_receive_po'] = (
             context['can_edit'] and purchase_order_can_receive(self.object)
         )
-        context['can_confirm_po'] = (
-            context['can_edit']
-            and self.object.status == 'draft'
-            and self.object.items.exists()
-        )
+        context['can_confirm_po'] = user_can_confirm_purchase_order(self.request.user, self.object)
         context['po_receive_url'] = reverse('purchase:po_receive', args=[self.object.pk])
 
         from apps.inventory.models import Item
@@ -1252,12 +1280,138 @@ def po_confirm(request, pk):
     if not po.items.exists():
         messages.error(request, 'Add at least one line item before confirming this PO.')
         return redirect('purchase:po_edit', pk=pk)
+    from .po_approval_rules import user_can_confirm_purchase_order
+    if not user_can_confirm_purchase_order(request.user, po):
+        messages.error(request, 'This purchase order must be approved before it can be confirmed.')
+        return redirect('purchase:po_detail', pk=pk)
     po.status = 'confirmed'
     po.save(update_fields=['status', 'updated_at'])
     messages.success(
         request,
         f'PO {po.po_number} confirmed. You can now receive goods into inventory.',
     )
+    return redirect('purchase:po_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def po_submit_approval(request, pk):
+    from apps.settings_app.models import ApprovalConfiguration
+    from .po_approval_rules import user_can_submit_purchase_order
+
+    po = get_object_or_404(PurchaseOrder.objects.filter(is_active=True), pk=pk)
+    if not user_can_submit_purchase_order(request.user, po):
+        messages.error(request, 'This purchase order cannot be submitted for approval.')
+        return redirect('purchase:po_detail', pk=pk)
+    from apps.core.document_signatures import apply_signature_post, user_display_name
+    apply_signature_post(po, request)
+    if not (po.prepared_by or '').strip():
+        po.prepared_by = user_display_name(request.user)
+        po.save(update_fields=['prepared_by', 'updated_at'])
+    if not po.prepared_by_signature:
+        messages.error(request, 'Sign as Prepared by before submitting this purchase order for approval.')
+        return redirect('purchase:po_detail', pk=pk)
+    po.approval_status = 'pending'
+    po.approval_submitted_at = timezone.now()
+    po.approval_submitted_by = request.user
+    po.approval_rejection_reason = ''
+    po.save(update_fields=[
+        'approval_status', 'approval_submitted_at', 'approval_submitted_by',
+        'approval_rejection_reason', 'updated_at',
+    ])
+    ApprovalConfiguration.notify_approver(po, 'purchase_order')
+    messages.success(request, f'Purchase order {po.po_number} submitted for approval.')
+    return redirect('purchase:po_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def po_approve(request, pk):
+    from apps.core.notification_utils import notify_user
+    from apps.settings_app.models import ApprovalAuditLog
+    from .po_approval_rules import user_can_act_on_purchase_order
+
+    po = get_object_or_404(PurchaseOrder.objects.filter(is_active=True), pk=pk)
+    if not user_can_act_on_purchase_order(request.user, po):
+        messages.error(request, 'Only the configured approver can approve this purchase order.')
+        return redirect('purchase:po_detail', pk=pk)
+    from apps.core.document_signatures import apply_signature_post
+    apply_signature_post(po, request, default_approved_by=request.user)
+    if not po.approved_by_signature:
+        messages.error(request, 'Sign in the box to approve this purchase order.')
+        return redirect('purchase:po_detail', pk=pk)
+    po.approval_status = 'approved'
+    po.approval_rejection_reason = ''
+    po.save(update_fields=['approval_status', 'approval_rejection_reason', 'updated_at'])
+    ApprovalAuditLog.objects.create(
+        module='purchase_order',
+        reference=po.po_number,
+        approver=request.user,
+        action='approve',
+        comment='',
+    )
+    notify_user(
+        po.approval_submitted_by or po.created_by,
+        f'Purchase order {po.po_number} approved',
+        f'{po.po_number} was approved and can now be confirmed or sent to the vendor.',
+        reverse('purchase:po_detail', kwargs={'pk': po.pk}),
+    )
+    messages.success(request, f'PO {po.po_number} approved. You can now confirm it or send it to the vendor.')
+    return redirect('purchase:po_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def po_save_signatures(request, pk):
+    from apps.core.document_signatures import apply_signature_post
+    from .po_approval_rules import user_can_act_on_purchase_order
+
+    po = get_object_or_404(PurchaseOrder.objects.filter(is_active=True), pk=pk)
+    if po.status == 'cancelled':
+        messages.error(request, 'Cannot update signatures on a cancelled purchase order.')
+        return redirect('purchase:po_detail', pk=pk)
+    can_save = (
+        request.user.is_superuser
+        or PermissionChecker.has_permission(request.user, 'purchase', 'edit')
+        or user_can_act_on_purchase_order(request.user, po)
+    )
+    if not can_save:
+        messages.error(request, 'Permission denied.')
+        return redirect('purchase:po_detail', pk=pk)
+    apply_signature_post(po, request)
+    messages.success(request, 'Signatures saved.')
+    return redirect('purchase:po_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def po_reject(request, pk):
+    from apps.core.notification_utils import notify_user
+    from apps.settings_app.models import ApprovalAuditLog
+    from .po_approval_rules import user_can_act_on_purchase_order
+
+    po = get_object_or_404(PurchaseOrder.objects.filter(is_active=True), pk=pk)
+    if not user_can_act_on_purchase_order(request.user, po):
+        messages.error(request, 'Only the configured approver can reject this purchase order.')
+        return redirect('purchase:po_detail', pk=pk)
+    comment = (request.POST.get('comment') or '').strip()
+    po.approval_status = 'rejected'
+    po.approval_rejection_reason = comment
+    po.save(update_fields=['approval_status', 'approval_rejection_reason', 'updated_at'])
+    ApprovalAuditLog.objects.create(
+        module='purchase_order',
+        reference=po.po_number,
+        approver=request.user,
+        action='reject',
+        comment=comment,
+    )
+    notify_user(
+        po.approval_submitted_by or po.created_by,
+        f'Purchase order {po.po_number} rejected',
+        comment or f'{po.po_number} was rejected. Correct it and submit again.',
+        reverse('purchase:po_detail', kwargs={'pk': po.pk}),
+    )
+    messages.success(request, f'PO {po.po_number} rejected.')
     return redirect('purchase:po_detail', pk=pk)
 
 
@@ -1481,6 +1635,9 @@ def po_send_email(request, pk):
     )
     if po.status == 'cancelled':
         return JsonResponse({'ok': False, 'error': 'Cannot email a cancelled purchase order.'}, status=400)
+    from .po_approval_rules import po_may_send_to_vendor
+    if not po_may_send_to_vendor(po):
+        return JsonResponse({'ok': False, 'error': 'This purchase order must be approved before it can be emailed.'}, status=400)
 
     subject = (request.POST.get('subject') or '').strip()
     body = (request.POST.get('body') or '').strip()

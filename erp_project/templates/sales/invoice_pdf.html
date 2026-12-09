@@ -116,6 +116,8 @@
         </div>
         {% endif %}
 
+        {% include 'includes/document_signatures_pdf.html' %}
+
         {% if invoice.show_stamp_on_pdf %}
         {% if invoice_stamp_url or company.invoice_stamp_image %}
         <div class="invoice-stamp-block pdf-document-end">

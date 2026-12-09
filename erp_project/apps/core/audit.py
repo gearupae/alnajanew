@@ -168,6 +168,51 @@ def get_entity_audit_history(entity_type, entity_id):
     ).select_related('user').order_by('-timestamp')
 
 
+class FallbackAuditEntry:
+    """Display-only audit row when a stored AuditLog is missing."""
+
+    def __init__(self, *, action, user, timestamp, changes=None, ip_address=None):
+        self.action = action
+        self.user = user
+        self.timestamp = timestamp
+        self.changes = changes or {}
+        self.ip_address = ip_address
+
+
+def invoice_audit_history_for_display(invoice):
+    """
+    Audit log rows for an invoice, plus create/post fallbacks from the record
+    so the history card still shows when logs were never written.
+    """
+    logs = list(get_entity_audit_history('Invoice', invoice.pk))
+    have = {log.action for log in logs}
+    extras = []
+    if 'create' not in have and invoice.created_at:
+        extras.append(
+            FallbackAuditEntry(
+                action='create',
+                user=invoice.created_by,
+                timestamp=invoice.created_at,
+            )
+        )
+    journal = getattr(invoice, 'journal_entry', None)
+    if journal and 'post' not in have:
+        extras.append(
+            FallbackAuditEntry(
+                action='post',
+                user=invoice.updated_by or invoice.created_by,
+                timestamp=invoice.updated_at or invoice.created_at,
+                changes={
+                    'amount_after': serialize_value(invoice.total_amount),
+                    'journal_entry': getattr(journal, 'entry_number', None),
+                },
+            )
+        )
+    combined = extras + logs
+    combined.sort(key=lambda row: row.timestamp or invoice.created_at, reverse=True)
+    return combined
+
+
 # ============================================
 # JOURNAL ENTRY AUDIT
 # ============================================

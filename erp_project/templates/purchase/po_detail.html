@@ -42,6 +42,32 @@
             <a href="{% url 'purchase:po_pdf' po.pk %}" class="btn btn-outline-danger" target="_blank" rel="noopener">
                 <i class="fas fa-file-pdf me-2"></i>PDF
             </a>
+            {% if can_submit_approval %}
+            {% if po.prepared_by_signature %}
+            <form method="post" action="{% url 'purchase:po_submit_approval' po.pk %}" class="d-inline" onsubmit="return confirm('Submit this purchase order for approval?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-primary">
+                    <i class="fas fa-paper-plane me-2"></i>Submit for approval
+                </button>
+            </form>
+            {% else %}
+            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#poSubmitSignModal">
+                <i class="fas fa-paper-plane me-2"></i>Submit for approval
+            </button>
+            {% endif %}
+            {% endif %}
+            {% if can_approve_po %}
+            <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#poApproveSignModal">
+                <i class="fas fa-check me-2"></i>Approve
+            </button>
+            <form method="post" action="{% url 'purchase:po_reject' po.pk %}" class="d-inline">
+                {% csrf_token %}
+                <input type="text" name="comment" class="form-control form-control-sm d-inline-block" style="width:14rem; vertical-align:middle;" placeholder="Rejection reason (optional)">
+                <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Reject this purchase order?');">
+                    <i class="fas fa-times me-2"></i>Reject
+                </button>
+            </form>
+            {% endif %}
             {% if can_receive_po %}
             <a href="{% url 'purchase:po_receive' po.pk %}" class="btn btn-success">
                 <i class="fas fa-dolly me-2"></i>Receive items
@@ -79,7 +105,23 @@
 
 <div class="row g-4">
     <div class="col-lg-8">
-        {% if po.status == 'draft' %}
+        {% if po.approval_status == 'rejected' %}
+        <div class="alert alert-danger d-flex align-items-start gap-2 mb-4">
+            <i class="fas fa-times-circle mt-1"></i>
+            <div>
+                <strong>Approval rejected.</strong>
+                {% if po.approval_rejection_reason %}{{ po.approval_rejection_reason }}{% else %}Correct the PO and submit again.{% endif %}
+            </div>
+        </div>
+        {% elif po.approval_status == 'pending' %}
+        <div class="alert alert-warning d-flex align-items-start gap-2 mb-4">
+            <i class="fas fa-clock mt-1"></i>
+            <div>
+                <strong>Waiting for approval.</strong>
+                This purchase order cannot be confirmed or emailed until the configured approver signs off.
+            </div>
+        </div>
+        {% elif po.status == 'draft' %}
         <div class="alert alert-info d-flex align-items-start gap-2 mb-4">
             <i class="fas fa-info-circle mt-1"></i>
             <div>
@@ -108,7 +150,13 @@
                     <div class="col-6 col-md-4 col-xl-3">
                         <div class="overview-label">Status</div>
                         <div class="overview-value">
-                            {% if po.status == 'draft' %}
+                            {% if po.status == 'draft' and po.approval_status == 'pending' %}
+                            <span class="badge bg-warning text-dark">Pending approval</span>
+                            {% elif po.status == 'draft' and po.approval_status == 'rejected' %}
+                            <span class="badge bg-danger">Rejected</span>
+                            {% elif po.status == 'draft' and po.approval_status == 'approved' %}
+                            <span class="badge" style="background:#dcfce7;color:#166534;">Approved</span>
+                            {% elif po.status == 'draft' %}
                             <span class="badge bg-secondary">Draft</span>
                             {% elif po.status == 'sent' %}
                             <span class="badge" style="background:#dbeafe;color:#1e40af;">Sent</span>
@@ -337,7 +385,13 @@
         <div class="card mb-4">
             <div class="card-body">
                 <h6 class="text-muted mb-3">Status</h6>
-                {% if po.status == 'draft' %}
+                {% if po.status == 'draft' and po.approval_status == 'pending' %}
+                <span class="badge bg-warning text-dark fs-6">Pending approval</span>
+                {% elif po.status == 'draft' and po.approval_status == 'rejected' %}
+                <span class="badge bg-danger fs-6">Rejected</span>
+                {% elif po.status == 'draft' and po.approval_status == 'approved' %}
+                <span class="badge fs-6" style="background:#dcfce7;color:#166534;">Approved</span>
+                {% elif po.status == 'draft' %}
                 <span class="badge bg-secondary fs-6">Draft</span>
                 {% elif po.status == 'sent' %}
                 <span class="badge fs-6" style="background:#dbeafe;color:#1e40af;">Sent</span>
@@ -352,6 +406,8 @@
                 {% endif %}
             </div>
         </div>
+
+        {% include 'includes/document_signatures_detail.html' with doc=po signatures_save_url=po_signatures_save_url %}
         
         <div class="card mb-4">
             <div class="card-body">
@@ -482,6 +538,13 @@
         {% endif %}
     </div>
 </div>
+
+{% if can_submit_approval and not po.prepared_by_signature %}
+{% include 'includes/document_sign_action_modal.html' with modal_id='poSubmitSignModal' action_url=po_submit_url title='Sign and submit for approval' hint='The person who prepared this purchase order signs now. The approver will sign separately when they approve.' name_field='prepared_by' name_label='Prepared by' name_value=signature_user_name sign_field='prepared_by_signature' sign_label='Your signature' submit_label='Submit for approval' submit_class='btn-primary' %}
+{% endif %}
+{% if can_approve_po %}
+{% include 'includes/document_sign_action_modal.html' with modal_id='poApproveSignModal' action_url=po_approve_url title='Sign to approve' hint='Sign here to approve this purchase order. This prints as Approved by on the PDF.' name_field='approved_by_name' name_label='Approved by' name_value=signature_user_name sign_field='approved_by_signature' sign_label='Your signature' submit_label='Approve' submit_class='btn-success' %}
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}

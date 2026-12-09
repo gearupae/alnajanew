@@ -16,6 +16,39 @@ def approval_config_active(module: str) -> bool:
     return ApprovalConfiguration.objects.filter(module=module, is_active=True).exists()
 
 
+def get_configured_module_approver(module: str, amount):
+    """Configured approver for module + amount. None if unset (no superuser fallback)."""
+    config = ApprovalConfiguration.objects.filter(module=module, is_active=True).first()
+    if not config:
+        return None
+    try:
+        amt = float(amount or 0)
+    except (TypeError, ValueError):
+        amt = 0
+    if config.approval_type == 'single':
+        return config.default_approver
+    level = (
+        config.levels.filter(is_active=True)
+        .order_by('amount_threshold')
+        .filter(amount_threshold__gte=amt)
+        .first()
+    )
+    if not level:
+        level = config.levels.filter(is_active=True).order_by('-amount_threshold').first()
+    return (level.approver if level else None) or config.default_approver
+
+
+def user_is_any_module_approver(user, module: str) -> bool:
+    if not user or not user.is_authenticated:
+        return False
+    config = ApprovalConfiguration.objects.filter(module=module, is_active=True).first()
+    if not config:
+        return False
+    if config.default_approver_id == user.pk:
+        return True
+    return config.levels.filter(is_active=True, approver_id=user.pk).exists()
+
+
 def _approver_for(module: str, amount):
     try:
         amt = float(amount or 0)

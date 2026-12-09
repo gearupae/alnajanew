@@ -87,7 +87,7 @@
 {% endif %}
 {% endfor %}
 
-<form method="post">
+<form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     
     <div class="card mb-4">
@@ -346,6 +346,8 @@
             {% endif %}
         </div>
     </div>
+
+    {% include 'includes/document_signatures_fields.html' %}
 
     {% if object and object.is_active or not object %}
     <input type="hidden" name="is_active" value="on">
