@@ -441,14 +441,16 @@
         }
 
         .invoice-closing {
-            page-break-inside: avoid;
-            break-inside: avoid;
+            page-break-before: always;
+            break-before: page;
+            page-break-inside: auto;
+            break-inside: auto;
         }
 
         .invoice-terms-plain {
             margin: 12px 0 10px;
-            page-break-inside: avoid;
-            break-inside: avoid;
+            page-break-inside: auto;
+            break-inside: auto;
         }
 
         .invoice-terms-body {
@@ -670,10 +672,21 @@
             .pdf-document-end,
             .notes-section,
             .terms-section,
-            .invoice-closing,
-            .invoice-terms-plain {
+            .invoice-stamp-block {
                 break-inside: avoid;
                 page-break-inside: avoid;
+            }
+
+            .invoice-closing {
+                page-break-before: always;
+                break-before: page;
+                break-inside: auto;
+                page-break-inside: auto;
+            }
+
+            .invoice-terms-plain {
+                break-inside: auto;
+                page-break-inside: auto;
             }
 
             .acceptance-section {

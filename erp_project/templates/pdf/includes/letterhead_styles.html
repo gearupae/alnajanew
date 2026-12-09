@@ -463,8 +463,9 @@
             background-color: transparent !important;
         }
 
-        /* One position:fixed sheet overlay (watermark + footer). Chrome
-           drops a second fixed box, which is why the footer was missing. */
+        /* One position:fixed overlay for watermark + footer. Footer is
+           absolute at the bottom of that overlay so it prints on every
+           page. Clone padding on the flow keeps table/body text above it. */
         .pdf-print-overlay {
             display: block !important;
             position: fixed;
@@ -475,7 +476,7 @@
         }
 
         .pdf-print-flow {
-            padding-bottom: 42mm;
+            padding-bottom: 34mm;
             -webkit-box-decoration-break: clone;
             box-decoration-break: clone;
         }
@@ -506,12 +507,12 @@
 
         .pdf-print-overlay-footer {
             display: block !important;
-            position: fixed;
-            left: 12mm;
-            right: 12mm;
-            bottom: 16mm;
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
             z-index: 20;
-            padding: 0;
+            padding: 3mm 0 0;
             overflow: visible;
             background: #fff;
             -webkit-print-color-adjust: exact;
