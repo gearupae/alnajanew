@@ -16,6 +16,7 @@ from decimal import Decimal
 from apps.core.models import BaseModel
 from apps.core.utils import generate_number
 from apps.crm.models import Customer
+from apps.sales.estimate_numbering import generate_quotation_number
 
 
 class Estimate(BaseModel):
@@ -302,7 +303,9 @@ class Estimate(BaseModel):
     
     def save(self, *args, **kwargs):
         if not self.estimate_number:
-            self.estimate_number = generate_number('ESTIMATE', Estimate, 'estimate_number')
+            self.estimate_number = generate_quotation_number(
+                exclude_pk=self.pk if self.pk else None
+            )
         super().save(*args, **kwargs)
     
     def project_budget(self) -> Decimal:

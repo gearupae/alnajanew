@@ -199,7 +199,8 @@ MESSAGE_TAGS = {
 NUMBER_SERIES = {
     'CUSTOMER': {'prefix': 'CUST', 'padding': 4},
     'VENDOR': {'prefix': 'VEND', 'padding': 4},
-    'ESTIMATE': {'prefix': 'QUO', 'padding': 4},
+    # Quotations use QUOT-1900 in apps.sales.estimate_numbering (not generate_number).
+    'ESTIMATE': {'prefix': 'QUOT', 'padding': 0},
     # Sales tax invoices use SI/{MM}/{YYYY}/{nnn} in apps.sales.invoice_numbering (not generate_number).
     'INVOICE': {'prefix': 'INV', 'padding': 4},
     'PURCHASE_REQUEST': {'prefix': 'PR', 'padding': 4},
