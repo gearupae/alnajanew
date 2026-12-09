@@ -1,0 +1,38 @@
+    {% if company.address %}
+    <div class="pdf-letterhead-address-bar">
+        {% if pdf_letterhead_pin_url %}
+        <img src="{{ pdf_letterhead_pin_url }}" alt="" class="pdf-letterhead-address-pin-img" width="26" height="26">
+        {% else %}
+        <span class="pdf-letterhead-address-pin" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                <path fill="#fff" d="M12 2.2c-3.4 0-6.2 2.7-6.2 6 0 4.5 6.2 13.1 6.2 13.1s6.2-8.6 6.2-13.1c0-3.3-2.8-6-6.2-6zm0 8.2a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4z"/>
+            </svg>
+        </span>
+        {% endif %}
+        <div class="pdf-letterhead-address-text">{{ company.address|linebreaksbr }}</div>
+    </div>
+    {% endif %}
+
+    {% if pdf_letterhead_cyan_bar_url %}
+    <img src="{{ pdf_letterhead_cyan_bar_url }}" alt="" class="pdf-letterhead-cyan-bar-img">
+    {% else %}
+    <div class="pdf-letterhead-sky-band" aria-hidden="true">
+        <span class="pdf-letterhead-sky-flame"></span>
+    </div>
+    {% endif %}
+
+    <div class="pdf-letterhead-services-row">
+        <div class="pdf-letterhead-services">
+            <span class="pdf-letterhead-services-pill">{{ pdf_lpg_badge_label|default:"LPG Services" }}</span>
+            {% for item in pdf_footer_service_items %}
+            {% if not forloop.first %}<span class="pdf-letterhead-services-sep" aria-hidden="true"></span>{% endif %}
+            <span class="pdf-letterhead-services-item">{{ item }}</span>
+            {% endfor %}
+        </div>
+        <div class="pdf-letterhead-social" aria-label="Social media">
+            <span class="pdf-letterhead-social-icon" title="Facebook">f</span>
+            <span class="pdf-letterhead-social-icon" title="Instagram">◎</span>
+            <span class="pdf-letterhead-social-icon" title="YouTube">▶</span>
+            <span class="pdf-letterhead-social-icon" title="LinkedIn">in</span>
+        </div>
+    </div>

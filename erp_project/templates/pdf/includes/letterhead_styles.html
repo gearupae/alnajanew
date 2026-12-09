@@ -433,6 +433,8 @@
 
     @media screen {
         .pdf-letterhead-footer--running { display: none; }
+        .pdf-letterhead-footer--fixed,
+        .pdf-print-fixed-layer { display: none !important; }
         .pdf-print-footer-spacer { display: none; }
     }
 
@@ -465,16 +467,11 @@
             z-index: 0;
         }
 
-        /* Chrome/Edge print: repeating thead/tfoot. position:fixed and
-           position:relative on the table break that on some systems. */
+        /* Header repeats via thead. Footer is a start-of-document
+           position:fixed layer (same mechanism as the watermark). */
         .pdf-print-sheet > thead { display: table-header-group !important; }
-        .pdf-print-sheet > tfoot { display: table-footer-group !important; }
         .pdf-print-sheet > tbody { display: table-row-group !important; }
-
-        .pdf-print-sheet > tfoot > tr > td {
-            padding: 2mm 0 8mm;
-            vertical-align: bottom;
-        }
+        .pdf-print-sheet > tfoot { display: none !important; }
 
         .pdf-letterhead-header {
             position: static;
@@ -485,22 +482,40 @@
         }
 
         .pdf-letterhead-footer--running { display: none !important; }
-
+        .pdf-letterhead-footer--flow { display: none !important; }
         .pdf-print-footer-spacer { display: none !important; }
 
-        .estimate-container .pdf-letterhead-footer {
-            margin-top: 0;
+        .pdf-print-fixed-layer {
+            display: block !important;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            top: auto;
+            width: 100%;
+            margin: 0;
+            padding: 0 28px 6mm;
+            background: #fff;
+            z-index: 10;
+            pointer-events: none;
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
 
-        .pdf-letterhead-footer--flow {
+        .pdf-letterhead-footer--fixed {
             display: block !important;
-            position: static !important;
+            position: static;
             width: 100%;
             margin: 0;
             padding: 0;
             background: #fff;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
+        }
+
+        .estimate-container .pdf-letterhead-footer {
+            margin-top: 0;
         }
     }
 

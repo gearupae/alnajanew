@@ -597,10 +597,11 @@
         }
 
         @media print {
-            /* Zero @page margin so Chrome has no slot for the URL/date print footer. */
+            /* Bottom margin keeps line items off the fixed letterhead footer.
+               Chrome URL/date is suppressed below and covered by the footer. */
             @page {
                 size: A4;
-                margin: 0;
+                margin: 0 0 32mm 0;
             }
             @page {
                 @top-left { content: none; }
@@ -876,7 +877,9 @@
             max-width: 190mm;
         }
 
-        .pdf-letterhead-footer--flow { display: none !important; }
+        .pdf-letterhead-footer--flow,
+        .pdf-letterhead-footer--fixed,
+        .pdf-print-fixed-layer { display: none !important; }
         .pdf-print-sheet-foot,
         .pdf-print-footer-spacer { display: none !important; }
 

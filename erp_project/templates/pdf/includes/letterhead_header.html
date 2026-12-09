@@ -17,6 +17,13 @@
     <img src="{{ pdf_watermark_url }}" alt="">
 </div>
 {% endif %}
+{% if not for_weasyprint %}
+<div class="pdf-print-fixed-layer" aria-hidden="true">
+    <footer class="pdf-letterhead-footer pdf-letterhead-footer--fixed">
+        {% include 'pdf/includes/letterhead_footer_content.html' %}
+    </footer>
+</div>
+{% endif %}
 <table class="pdf-print-sheet" role="presentation">
 <thead class="pdf-print-sheet-head">
 <tr><td>
