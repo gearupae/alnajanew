@@ -49,8 +49,8 @@
 
         @page {
             size: A4;
-            /* Browser print: letterhead repeats via table thead/tfoot. WeasyPrint
-               overrides this with running header/footer in page margins. */
+            /* Browser print: letterhead repeats via table thead/tfoot (footer
+               HTML lives in tfoot). WeasyPrint uses running() margin boxes. */
             margin: 10mm 12mm 10mm 12mm;
         }
 

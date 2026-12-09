@@ -445,8 +445,12 @@
 
         .pdf-print-sheet {
             width: 100%;
-            position: relative;
-            z-index: 1;
+            position: static !important;
+            z-index: auto;
+        }
+
+        .estimate-container.pdf-with-letterhead {
+            position: static;
         }
 
         .pdf-has-watermark {
@@ -461,40 +465,40 @@
             z-index: 0;
         }
 
-        .pdf-print-sheet > thead { display: table-header-group; }
-        .pdf-print-sheet > tfoot { display: table-footer-group; }
-        .pdf-print-sheet > tbody { display: table-row-group; }
+        /* Chrome/Edge print: repeating thead/tfoot. position:fixed and
+           position:relative on the table break that on some systems. */
+        .pdf-print-sheet > thead { display: table-header-group !important; }
+        .pdf-print-sheet > tfoot { display: table-footer-group !important; }
+        .pdf-print-sheet > tbody { display: table-row-group !important; }
+
+        .pdf-print-sheet > tfoot > tr > td {
+            padding: 2mm 0 8mm;
+            vertical-align: bottom;
+        }
 
         .pdf-letterhead-header {
             position: static;
             width: auto;
             max-width: 100%;
             margin: 0 0 4mm;
-            overflow: hidden;
+            overflow: visible;
         }
 
         .pdf-letterhead-footer--running { display: none !important; }
 
-        /* Reserve space on every printed page so line items never sit on the footer. */
-        .pdf-print-footer-spacer {
-            display: block !important;
-            height: 36mm;
+        .pdf-print-footer-spacer { display: none !important; }
+
+        .estimate-container .pdf-letterhead-footer {
+            margin-top: 0;
         }
 
-        /* Outside the table so Chrome pins it to the bottom of each sheet. */
         .pdf-letterhead-footer--flow {
             display: block !important;
-            position: fixed;
-            left: 28px;
-            right: 28px;
-            bottom: 8mm;
-            width: auto;
+            position: static !important;
+            width: 100%;
             margin: 0;
             padding: 0;
             background: #fff;
-            z-index: 3;
-            page-break-inside: avoid;
-            break-inside: avoid;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
