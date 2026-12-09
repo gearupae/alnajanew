@@ -474,7 +474,7 @@
         }
 
         .pdf-print-flow {
-            padding-bottom: 26mm;
+            padding-bottom: 28mm;
             -webkit-box-decoration-break: clone;
             box-decoration-break: clone;
         }
@@ -508,8 +508,10 @@
             position: absolute;
             left: 0;
             right: 0;
-            bottom: 0;
+            bottom: 2mm;
             z-index: 1;
+            padding-top: 2mm;
+            overflow: visible;
             background: #fff;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
@@ -519,12 +521,12 @@
             display: block !important;
             width: 100%;
             height: auto;
-            max-height: 24mm;
+            max-height: none;
             margin: 0;
             padding: 0;
             border: 0;
             object-fit: contain;
-            object-position: left bottom;
+            object-position: left top;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
