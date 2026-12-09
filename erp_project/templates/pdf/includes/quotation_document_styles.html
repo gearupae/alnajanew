@@ -597,11 +597,11 @@
         }
 
         @media print {
-            /* Zero sheet margin so Chrome has no 1/2 URL slot and the
-               letterhead footer can sit on the paper edge of every page. */
+            /* Bottom page margin keeps invoice text out of the footer band.
+               The overlay footer hangs into that margin so it does not cover terms. */
             @page {
                 size: A4;
-                margin: 0;
+                margin: 8mm 10mm 28mm 10mm;
             }
             @page {
                 @top-left { content: none; }
@@ -625,7 +625,7 @@
             }
             .no-print { display: none !important; }
             .estimate-container {
-                padding: 8mm 28px 26mm;
+                padding: 0;
                 max-width: none;
                 overflow: visible;
             }

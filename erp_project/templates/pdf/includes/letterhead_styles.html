@@ -466,10 +466,14 @@
         .pdf-print-overlay {
             display: block !important;
             position: fixed;
-            inset: 0;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: -28mm;
             z-index: 10;
             pointer-events: none;
             background: transparent;
+            overflow: visible;
         }
 
         .pdf-watermark {
@@ -499,9 +503,9 @@
         .pdf-print-overlay-footer {
             display: block !important;
             position: absolute;
-            left: 28px;
-            right: 28px;
-            bottom: 4mm;
+            left: 10mm;
+            right: 10mm;
+            bottom: 3mm;
             z-index: 1;
             background: #fff;
             -webkit-print-color-adjust: exact;
