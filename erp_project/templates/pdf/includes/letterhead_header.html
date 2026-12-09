@@ -20,28 +20,28 @@
         <img src="{{ pdf_watermark_url }}" alt="">
     </div>
     {% endif %}
-    {% if not for_weasyprint %}
-    <div class="pdf-print-overlay-footer">
-        {% if pdf_letterhead_footer_img_url %}
-        <img
-            class="pdf-print-fixed-footer-img"
-            src="{{ pdf_letterhead_footer_img_url }}"
-            alt=""
-            width="794"
-            height="90"
-        >
-        {% else %}
-        <footer class="pdf-letterhead-footer pdf-letterhead-footer--fixed">
-            {% include 'pdf/includes/letterhead_footer_content.html' %}
-        </footer>
-        {% endif %}
-    </div>
-    {% endif %}
 </div>
 <div class="pdf-print-flow">
 <table class="pdf-print-sheet" role="presentation">
 <thead class="pdf-print-sheet-head">
 <tr><td>
+{% if not for_weasyprint %}
+<div class="pdf-print-overlay-footer">
+    {% if pdf_letterhead_footer_img_url %}
+    <img
+        class="pdf-print-fixed-footer-img"
+        src="{{ pdf_letterhead_footer_img_url }}"
+        alt=""
+        width="794"
+        height="90"
+    >
+    {% else %}
+    <footer class="pdf-letterhead-footer pdf-letterhead-footer--fixed">
+        {% include 'pdf/includes/letterhead_footer_content.html' %}
+    </footer>
+    {% endif %}
+</div>
+{% endif %}
 <header class="pdf-letterhead-header" role="banner">
     <div class="pdf-letterhead-top">
         {% if pdf_letterhead_top_url %}

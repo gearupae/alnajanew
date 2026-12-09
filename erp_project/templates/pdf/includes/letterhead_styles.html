@@ -435,7 +435,8 @@
         .pdf-letterhead-footer--running { display: none; }
         .pdf-letterhead-footer--fixed,
         .pdf-print-fixed-layer,
-        .pdf-print-overlay { display: none !important; }
+        .pdf-print-overlay,
+        .pdf-print-overlay-footer { display: none !important; }
         .pdf-print-footer-spacer { display: none; }
         .pdf-print-flow { padding-bottom: 0; }
     }
@@ -474,7 +475,7 @@
         }
 
         .pdf-print-flow {
-            padding-bottom: 28mm;
+            padding-bottom: 36mm;
             -webkit-box-decoration-break: clone;
             box-decoration-break: clone;
         }
@@ -505,12 +506,12 @@
 
         .pdf-print-overlay-footer {
             display: block !important;
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 2mm;
-            z-index: 1;
-            padding-top: 2mm;
+            position: fixed;
+            left: 12mm;
+            right: 12mm;
+            bottom: 16mm;
+            z-index: 20;
+            padding: 0;
             overflow: visible;
             background: #fff;
             -webkit-print-color-adjust: exact;
