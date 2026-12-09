@@ -108,34 +108,29 @@
         </div>
         {% endif %}
 
-        {% if invoice_terms_text or invoice.show_stamp_on_pdf and invoice_stamp_url or invoice.show_stamp_on_pdf and company.invoice_stamp_image %}
-        <table class="invoice-terms-stamp pdf-document-end" role="presentation">
-            <tr>
-                <td class="invoice-terms-col">
-                    {% if invoice_terms_text %}
-                    <div class="notes-title">Terms &amp; conditions</div>
-                    <div class="invoice-terms-body">{{ invoice_terms_text|rich_linebreaks }}</div>
-                    {% endif %}
-                </td>
-                {% if invoice.show_stamp_on_pdf %}
-                {% if invoice_stamp_url or company.invoice_stamp_image %}
-                <td class="invoice-stamp-col">
-                    <div class="invoice-stamp-box">
-                        <img
-                            class="invoice-stamp-img"
-                            src="{% if invoice_stamp_url %}{{ invoice_stamp_url }}{% else %}{{ company.invoice_stamp_image.url }}{% endif %}"
-                            alt="Company stamp"
-                            width="106"
-                            height="106"
-                            style="width:28mm;height:28mm;max-width:28mm;max-height:28mm;object-fit:contain;object-position:center;"
-                        >
-                    </div>
-                    <div class="invoice-stamp-company">{{ company.company_name }}</div>
-                </td>
-                {% endif %}
-                {% endif %}
-            </tr>
-        </table>
+        {% if invoice_terms_text %}
+        <div class="invoice-terms-plain">
+            <div class="notes-title">Terms &amp; conditions</div>
+            <div class="invoice-terms-body">{{ invoice_terms_text|rich_linebreaks }}</div>
+        </div>
+        {% endif %}
+
+        {% if invoice.show_stamp_on_pdf %}
+        {% if invoice_stamp_url or company.invoice_stamp_image %}
+        <div class="invoice-stamp-block pdf-document-end">
+            <div class="invoice-stamp-box">
+                <img
+                    class="invoice-stamp-img"
+                    src="{% if invoice_stamp_url %}{{ invoice_stamp_url }}{% else %}{{ company.invoice_stamp_image.url }}{% endif %}"
+                    alt="Company stamp"
+                    width="106"
+                    height="106"
+                    style="width:28mm;height:28mm;max-width:28mm;max-height:28mm;object-fit:contain;object-position:center;"
+                >
+            </div>
+            <div class="invoice-stamp-company">{{ company.company_name }}</div>
+        </div>
+        {% endif %}
         {% endif %}
 
         <div class="notes-section">
