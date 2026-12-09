@@ -660,6 +660,11 @@ function formatInvoiceInventoryOption(item) {
     }
     const typeLabel = item.item_type_label || (item.item_type === 'service' ? 'Service' : 'Product');
     const bits = [item.item_code, typeLabel, item.brand].filter(Boolean);
+    if (item.item_type !== 'service' && item.available_qty != null && item.available_qty !== '') {
+        const n = Number(item.available_qty);
+        const shown = Number.isFinite(n) && Math.abs(n - Math.round(n)) < 0.0001 ? String(Math.round(n)) : String(item.available_qty);
+        bits.push('Qty ' + shown);
+    }
     const wrap = document.createElement('div');
     const name = document.createElement('div');
     name.className = 'invoice-inv-option-name';

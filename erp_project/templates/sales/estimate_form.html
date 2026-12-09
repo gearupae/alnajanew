@@ -214,6 +214,12 @@
     font-size: 0.75rem;
     margin-top: 0.1rem;
 }
+.estimate-inventory-select2-dropdown .estimate-inv-option-qty {
+    font-weight: 600;
+}
+.estimate-inventory-select2-dropdown .estimate-inv-option-qty.is-zero {
+    color: #b42318;
+}
 .estimate-inventory-select2-dropdown .select2-results__options {
     max-height: min(40vh, 14rem) !important;
     overflow-y: auto !important;
@@ -914,6 +920,16 @@ function formatInventoryItemLabel(it) {
     return code && main !== code ? `${code} — ${main}` : main;
 }
 
+function formatAvailableQty(it) {
+    if (!it || it.item_type === 'service') return '';
+    const n = Number(it.available_qty);
+    if (!Number.isFinite(n)) return 'Qty 0';
+    const shown = Math.abs(n - Math.round(n)) < 0.0001
+        ? String(Math.round(n))
+        : String(n);
+    return `Qty ${shown}`;
+}
+
 function getInventoryOptions(selectedId) {
     const selected = selectedId != null && selectedId !== '' ? String(selectedId) : '';
     let o = '<option value=""></option>';
@@ -937,17 +953,18 @@ function getInventoryMeta(invId) {
 }
 
 function searchInventoryItems(term, limit) {
-    const q = String(term || '').trim().toLowerCase();
+    const tokens = String(term || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+        .map(function (t) { return t.replace(/["'″”]+$/g, ''); });
     const max = limit || 80;
     const results = [];
     if (!Array.isArray(inventoryItems)) return results;
     for (let i = 0; i < inventoryItems.length; i++) {
         const it = inventoryItems[i];
-        if (q) {
+        if (tokens.length) {
             const hay = (
                 (it.item_code || '') + ' ' + (it.name || '') + ' ' + (it.brand || '')
             ).toLowerCase();
-            if (hay.indexOf(q) === -1) continue;
+            if (!tokens.every(function (t) { return hay.indexOf(t) !== -1; })) continue;
         }
         results.push({ id: String(it.id), text: formatInventoryItemLabel(it) });
         if (results.length >= max) break;
@@ -1312,11 +1329,20 @@ function initInventorySelect2(selectEl) {
             }
             const main = formatInventoryItemNameBrand(meta);
             const code = (meta.item_code || '').trim();
+            const qty = formatAvailableQty(meta);
             const full = formatInventoryItemLabel(meta);
             const $wrap = $('<div class="estimate-inv-option"></div>').attr('title', full);
             $wrap.append($('<div class="estimate-inv-option-main"></div>').text(main));
-            if (code) {
-                $wrap.append($('<div class="estimate-inv-option-code text-muted"></div>').text(code));
+            if (code || qty) {
+                const $sub = $('<div class="estimate-inv-option-code text-muted"></div>');
+                if (code) $sub.append(document.createTextNode(code));
+                if (code && qty) $sub.append(document.createTextNode(' · '));
+                if (qty) {
+                    const $qty = $('<span class="estimate-inv-option-qty"></span>').text(qty);
+                    if (Number(meta.available_qty) <= 0) $qty.addClass('is-zero');
+                    $sub.append($qty);
+                }
+                $wrap.append($sub);
             }
             return $wrap;
         },

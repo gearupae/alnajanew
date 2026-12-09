@@ -510,6 +510,9 @@ def _resolve_subgroup_expense_type(raw):
 
 def _item_picker_result(item):
     type_label = 'Service' if item.item_type == 'service' else 'Product'
+    qty = getattr(item, 'total_stock_calc', None)
+    if qty is None:
+        qty = Decimal('0.00')
     return {
         'id': item.pk,
         'text': f'{item.item_code} — {item.name}',
@@ -521,6 +524,7 @@ def _item_picker_result(item):
         'selling_price': str(item.selling_price or Decimal('0.00')),
         'purchase_price': str(item.purchase_price or Decimal('0.00')),
         'tax_code_id': item.tax_code_id,
+        'available_qty': str(qty),
     }
 
 
@@ -548,7 +552,7 @@ def item_picker_search(request):
     selected_ids = [int(x) for x in selected_raw.split(',') if x.isdigit()]
     item_type = (request.GET.get('item_type') or '').strip()
 
-    qs = Item.usable().order_by('item_code', 'name')
+    qs = annotate_item_available_stock(Item.usable()).order_by('item_code', 'name')
     if item_type:
         qs = qs.filter(item_type=item_type)
     if exclude_ids:
@@ -561,7 +565,7 @@ def item_picker_search(request):
     results = []
     seen = set()
     if selected_ids:
-        selected_qs = Item.usable().filter(pk__in=selected_ids)
+        selected_qs = annotate_item_available_stock(Item.usable().filter(pk__in=selected_ids))
         if item_type:
             selected_qs = selected_qs.filter(item_type=item_type)
         for item in selected_qs:

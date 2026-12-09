@@ -155,11 +155,15 @@ def _apply_estimate_edit_approval_if_needed(request, estimate, result=None):
 
 def _inventory_item_estimate_json(item):
     """Serialize inventory item bounds as effective AED amounts for estimate line validation."""
+    qty = getattr(item, 'total_stock_calc', None)
+    if qty is None:
+        qty = Decimal('0.00')
     return {
         'id': item.id,
         'item_code': item.item_code,
         'name': item.name,
         'brand': (item.brand or '').strip(),
+        'item_type': item.item_type,
         'selling_price': item.selling_price,
         'minimum_selling_price_value': item.minimum_selling_price,
         'minimum_selling_price_type': item.minimum_selling_price_type,
@@ -168,21 +172,22 @@ def _inventory_item_estimate_json(item):
         'quote_maximum_rate': item.get_quote_maximum_rate(item.selling_price),
         'quote_minimum_rate': item.get_quote_minimum_rate(item.selling_price),
         'tax_code_id': item.tax_code_id,
+        'available_qty': str(qty),
     }
 
 
 def _inventory_items_for_estimate_json(limit=2000):
     from apps.inventory.models import Item
+    from apps.inventory.serial_stock import annotate_item_available_stock
 
-    return [
-        _inventory_item_estimate_json(item)
-        for item in Item.usable().order_by('item_code', 'pk')[:limit]
-    ]
+    qs = annotate_item_available_stock(Item.usable()).order_by('item_code', 'pk')[:limit]
+    return [_inventory_item_estimate_json(item) for item in qs]
 
 
 def _invoice_inventory_items_data(limit=2000):
     """Active inventory items for invoice line description search/autofill."""
     from apps.inventory.models import Item
+    from apps.inventory.serial_stock import annotate_item_available_stock
 
     return [
         {
@@ -195,8 +200,9 @@ def _invoice_inventory_items_data(limit=2000):
             'item_type': item.item_type,
             'item_type_label': 'Service' if item.item_type == 'service' else 'Product',
             'brand': item.brand or '',
+            'available_qty': str(getattr(item, 'total_stock_calc', None) or Decimal('0.00')),
         }
-        for item in Item.usable().order_by('name')[:limit]
+        for item in annotate_item_available_stock(Item.usable()).order_by('name')[:limit]
     ]
 
 
