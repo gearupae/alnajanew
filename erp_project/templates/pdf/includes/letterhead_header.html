@@ -13,27 +13,31 @@
         .pdf-watermark { display: none; }
     }
 </style>
-<div class="pdf-watermark" aria-hidden="true">
-    <img src="{{ pdf_watermark_url }}" alt="">
-</div>
 {% endif %}
-{% if not for_weasyprint %}
-<div class="pdf-print-fixed-layer" aria-hidden="true">
-    {% if pdf_letterhead_footer_img_url %}
-    <img
-        class="pdf-print-fixed-footer-img"
-        src="{{ pdf_letterhead_footer_img_url }}"
-        alt=""
-        width="794"
-        height="90"
-    >
-    {% else %}
-    <footer class="pdf-letterhead-footer pdf-letterhead-footer--fixed">
-        {% include 'pdf/includes/letterhead_footer_content.html' %}
-    </footer>
+<div class="pdf-print-overlay" aria-hidden="true">
+    {% if pdf_show_watermark and pdf_watermark_url %}
+    <div class="pdf-watermark">
+        <img src="{{ pdf_watermark_url }}" alt="">
+    </div>
+    {% endif %}
+    {% if not for_weasyprint %}
+    <div class="pdf-print-overlay-footer">
+        {% if pdf_letterhead_footer_img_url %}
+        <img
+            class="pdf-print-fixed-footer-img"
+            src="{{ pdf_letterhead_footer_img_url }}"
+            alt=""
+            width="794"
+            height="90"
+        >
+        {% else %}
+        <footer class="pdf-letterhead-footer pdf-letterhead-footer--fixed">
+            {% include 'pdf/includes/letterhead_footer_content.html' %}
+        </footer>
+        {% endif %}
+    </div>
     {% endif %}
 </div>
-{% endif %}
 <table class="pdf-print-sheet" role="presentation">
 <thead class="pdf-print-sheet-head">
 <tr><td>

@@ -434,7 +434,8 @@
     @media screen {
         .pdf-letterhead-footer--running { display: none; }
         .pdf-letterhead-footer--fixed,
-        .pdf-print-fixed-layer { display: none !important; }
+        .pdf-print-fixed-layer,
+        .pdf-print-overlay { display: none !important; }
         .pdf-print-footer-spacer { display: none; }
     }
 
@@ -460,15 +461,24 @@
             background-color: transparent !important;
         }
 
+        /* One position:fixed sheet overlay (watermark + footer). Chrome
+           drops a second fixed box, which is why the footer was missing. */
+        .pdf-print-overlay {
+            display: block !important;
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+            background: transparent;
+        }
+
         .pdf-watermark {
             display: flex !important;
-            position: fixed;
+            position: absolute;
             inset: 0;
             z-index: 0;
         }
 
-        /* Header repeats via thead. Footer is a start-of-document
-           position:fixed layer (same mechanism as the watermark). */
         .pdf-print-sheet > thead { display: table-header-group !important; }
         .pdf-print-sheet > tbody { display: table-row-group !important; }
         .pdf-print-sheet > tfoot { display: none !important; }
@@ -484,21 +494,16 @@
         .pdf-letterhead-footer--running { display: none !important; }
         .pdf-letterhead-footer--flow { display: none !important; }
         .pdf-print-footer-spacer { display: none !important; }
+        .pdf-print-fixed-layer { display: none !important; }
 
-        .pdf-print-fixed-layer {
+        .pdf-print-overlay-footer {
             display: block !important;
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            top: auto;
-            width: 100%;
-            margin: 0;
-            padding: 0 28px 4mm;
+            position: absolute;
+            left: 28px;
+            right: 28px;
+            bottom: 4mm;
+            z-index: 1;
             background: #fff;
-            z-index: 10;
-            pointer-events: none;
-            box-sizing: border-box;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
