@@ -440,6 +440,33 @@
             margin-bottom: 14px;
         }
 
+        .invoice-terms-stamp {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 12px 0 10px;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .invoice-terms-stamp td {
+            border: none;
+            padding: 0;
+            vertical-align: top;
+        }
+
+        .invoice-terms-col {
+            padding-right: 12px;
+        }
+
+        .invoice-terms-body {
+            font-size: 10px;
+            line-height: 1.55;
+            color: var(--ink-soft);
+            background: none;
+            border: none;
+            padding: 0;
+        }
+
         .invoice-stamp-table {
             width: 100%;
             border-collapse: collapse;
@@ -463,6 +490,12 @@
             vertical-align: bottom;
         }
 
+        .invoice-stamp-col {
+            width: 42mm;
+            text-align: center;
+            padding-left: 8px;
+        }
+
         .invoice-stamp-cell {
             text-align: left;
             width: 28mm;
@@ -471,9 +504,20 @@
         .invoice-stamp-box {
             width: 28mm;
             height: 28mm;
-            margin-left: 0;
+            margin-left: auto;
             margin-right: auto;
             overflow: hidden;
+        }
+
+        .invoice-stamp-company {
+            margin-top: 4px;
+            font-size: 8px;
+            font-weight: 700;
+            line-height: 1.25;
+            color: var(--ink);
+            text-align: center;
+            text-transform: uppercase;
+            max-width: 42mm;
         }
 
         .invoice-stamp-img {
