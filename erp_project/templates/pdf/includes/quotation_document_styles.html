@@ -440,8 +440,15 @@
             margin-bottom: 14px;
         }
 
+        .invoice-closing {
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
         .invoice-terms-plain {
             margin: 12px 0 10px;
+            page-break-inside: avoid;
+            break-inside: avoid;
         }
 
         .invoice-terms-body {
@@ -662,7 +669,9 @@
 
             .pdf-document-end,
             .notes-section,
-            .terms-section {
+            .terms-section,
+            .invoice-closing,
+            .invoice-terms-plain {
                 break-inside: avoid;
                 page-break-inside: avoid;
             }

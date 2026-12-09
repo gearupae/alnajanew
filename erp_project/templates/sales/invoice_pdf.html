@@ -108,6 +108,7 @@
         </div>
         {% endif %}
 
+        <div class="invoice-closing">
         {% if invoice_terms_text %}
         <div class="invoice-terms-plain">
             <div class="notes-title">Terms &amp; conditions</div>
@@ -139,6 +140,7 @@
                 {% if invoice.due_date %}<strong>Due:</strong> {{ invoice.due_date|date:"d/m/Y" }} · {% endif %}<strong>Currency:</strong> UAE Dirham (AED)
                 {% if company.email %}<br><strong>Queries:</strong> {{ company.email }}{% endif %}
             </div>
+        </div>
         </div>
 
         <p style="margin-top:12px;font-size:8px;line-height:1.5;color:#737373;">
