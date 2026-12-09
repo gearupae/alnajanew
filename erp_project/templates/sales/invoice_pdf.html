@@ -127,9 +127,6 @@
         {% if invoice_stamp_url or company.invoice_stamp_image %}
         <table class="invoice-stamp-table pdf-document-end" role="presentation">
             <tr>
-                <td class="invoice-stamp-for">
-                    For {{ company.company_name }}
-                </td>
                 <td class="invoice-stamp-cell">
                     <div class="invoice-stamp-box">
                         <img
@@ -141,6 +138,9 @@
                             style="width:28mm;height:28mm;max-width:28mm;max-height:28mm;object-fit:contain;object-position:center;"
                         >
                     </div>
+                </td>
+                <td class="invoice-stamp-for">
+                    For {{ company.company_name }}
                 </td>
             </tr>
         </table>
