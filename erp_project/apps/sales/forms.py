@@ -54,7 +54,7 @@ class EstimateForm(forms.ModelForm):
             'discount_type', 'discount_value', 'prices_include_vat', 'round_off',
             'show_rates_on_pdf', 'show_group_totals_on_pdf',
             'show_brand_name_on_pdf',
-            'notes', 'client_note', 'terms_and_conditions',
+            'notes', 'terms_and_conditions',
             'authorized_signature',
         ]
         widgets = {
@@ -67,7 +67,6 @@ class EstimateForm(forms.ModelForm):
                     'placeholder': 'For your team only — not shown on the estimate PDF or to the client.',
                 }
             ),
-            'client_note': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
             'terms_and_conditions': forms.Textarea(attrs={'rows': 8, 'class': 'form-control'}),
             'prepared_by': forms.TextInput(attrs={'class': 'form-control'}),
             'document_title': forms.TextInput(attrs={
@@ -149,7 +148,6 @@ class EstimateForm(forms.ModelForm):
         self.fields['valid_until'].input_formats = ['%Y-%m-%d']
         self.fields['discount_type'].widget.attrs['class'] = 'form-select'
         self.fields['notes'].required = False
-        self.fields['client_note'].required = False
         self.fields['terms_and_conditions'].required = False
         self.fields['prepared_by'].required = False
         self.fields['document_title'].label = 'Title (PDF header)'

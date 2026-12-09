@@ -791,22 +791,6 @@
     
     <div class="card mb-4">
         <div class="card-header">
-            <h6 class="mb-0 fw-semibold"><i class="fas fa-comment me-2"></i>Client note</h6>
-        </div>
-        <div class="card-body">
-            <div class="mb-3">
-                <label class="form-label" for="clientNoteTemplateSelect">Template</label>
-                <select id="clientNoteTemplateSelect" class="form-select">
-                    <option value="">— Select template —</option>
-                </select>
-                <small class="text-muted">Choose a template from <a href="{% url 'settings:company' %}">Company Settings</a>, or type your own text below.</small>
-            </div>
-            {{ form.client_note }}
-        </div>
-    </div>
-
-    <div class="card mb-4">
-        <div class="card-header">
             <h6 class="mb-0 fw-semibold"><i class="fas fa-file-contract me-2"></i>Terms &amp; conditions</h6>
         </div>
         <div class="card-body">
@@ -887,7 +871,6 @@ const taxCodes = [
 const inventoryItems = {{ inventory_items_json|safe }};
 const inventoryItemEditUrl = (id) => '{% url "inventory:item_edit" 0 %}'.replace('/0/edit/', `/${id}/edit/`);
 const inventoryGroups = {{ inventory_groups_json|safe }};
-const estimateClientNoteTemplates = {{ estimate_client_note_templates_json|safe }};
 const estimateTermsTemplates = {{ estimate_terms_templates_json|safe }};
 const defaultTaxCodeId = {% if default_tax_code %}{{ default_tax_code.id }}{% else %}null{% endif %};
 const profitChoices = [
@@ -2569,7 +2552,6 @@ function setupEstimateTextTemplateSelect(selectId, templates, textareaName, auto
 
 document.addEventListener('DOMContentLoaded', function() {
     if (window.attachSimpleRichEditor) {
-        window.attachSimpleRichEditor(document.getElementById('id_client_note'));
         window.attachSimpleRichEditor(document.getElementById('id_terms_and_conditions'));
     }
     reorderEstimateRowsFromSortOrder();
@@ -2577,14 +2559,6 @@ document.addEventListener('DOMContentLoaded', function() {
     setupLineItemsInventoryScrollFix();
     setupEstimateItemsCsvLabel();
     applyDefaultTaxToRows();
-    if (document.getElementById('clientNoteTemplateSelect')) {
-        setupEstimateTextTemplateSelect(
-            'clientNoteTemplateSelect',
-            estimateClientNoteTemplates,
-            'client_note',
-            false
-        );
-    }
     setupEstimateTextTemplateSelect(
         'termsTemplateSelect',
         estimateTermsTemplates,
@@ -2814,7 +2788,6 @@ function initEstimateHeaderSelect2() {
         '#id_type_of_work',
         '#id_discount_type',
         '#id_prices_include_vat',
-        '#clientNoteTemplateSelect',
         '#termsTemplateSelect',
     ];
     headerSelectors.forEach(function(sel) {

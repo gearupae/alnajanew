@@ -20,6 +20,10 @@
     max-height: min(65vh, 480px);
     overflow-y: auto;
 }
+.item-group-sidebar-search {
+    flex-shrink: 0;
+    background: #fff;
+}
 .item-group-sidebar-create {
     flex-shrink: 0;
 }
@@ -175,10 +179,20 @@
                 </form>
                 {% endif %}
             </div>
-            <div class="list-group list-group-flush item-group-sidebar-list">
+            {% if groups %}
+            <div class="item-group-sidebar-search px-2 py-2 border-bottom">
+                <input type="search" class="form-control form-control-sm item-group-list-search"
+                       placeholder="Search sub-groups…"
+                       aria-label="Search sub-groups"
+                       data-list-target="#subGroupSidebarList"
+                       autocomplete="off">
+            </div>
+            {% endif %}
+            <div id="subGroupSidebarList" class="list-group list-group-flush item-group-sidebar-list">
                 {% for g in groups %}
                 <a href="?tab=sub&group={{ g.pk }}"
-                   class="list-group-item list-group-item-action py-2 {% if selected_group and selected_group.pk == g.pk %}is-selected{% endif %}">
+                   class="list-group-item list-group-item-action py-2 {% if selected_group and selected_group.pk == g.pk %}is-selected{% endif %}"
+                   data-search-text="{{ g.name }}{% if g.expense_type %} {{ g.expense_type.name }}{% endif %}">
                     <div class="d-flex justify-content-between align-items-center gap-2">
                         <span class="text-truncate me-2">{{ g.name }}</span>
                         <span class="badge bg-secondary flex-shrink-0">{{ g.member_count }}</span>
@@ -190,6 +204,9 @@
                 {% empty %}
                 <div class="list-group-item text-muted small">No sub-groups yet — add one above</div>
                 {% endfor %}
+                {% if groups %}
+                <div class="list-group-item text-muted small item-group-search-empty d-none">No matching sub-groups</div>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -388,16 +405,29 @@
                 </a>
                 {% endif %}
             </div>
-            <div class="list-group list-group-flush item-group-sidebar-list">
+            {% if base_groups %}
+            <div class="item-group-sidebar-search px-2 py-2 border-bottom">
+                <input type="search" class="form-control form-control-sm item-group-list-search"
+                       placeholder="Search base groups…"
+                       aria-label="Search base groups"
+                       data-list-target="#baseGroupSidebarList"
+                       autocomplete="off">
+            </div>
+            {% endif %}
+            <div id="baseGroupSidebarList" class="list-group list-group-flush item-group-sidebar-list">
                 {% for bg in base_groups %}
                 <a href="?tab=base&base={{ bg.pk }}"
-                   class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 {% if selected_base_group and selected_base_group.pk == bg.pk and not request.GET.new %}is-selected{% endif %}">
+                   class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 {% if selected_base_group and selected_base_group.pk == bg.pk and not request.GET.new %}is-selected{% endif %}"
+                   data-search-text="{{ bg.name }}">
                     <span class="text-truncate me-2">{{ bg.name }}</span>
                     <span class="badge bg-secondary">{{ bg.sub_group_count }}</span>
                 </a>
                 {% empty %}
                 <div class="list-group-item text-muted small">No base groups yet — use New above</div>
                 {% endfor %}
+                {% if base_groups %}
+                <div class="list-group-item text-muted small item-group-search-empty d-none">No matching base groups</div>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -551,6 +581,23 @@
 
 {% block extra_js %}
 <script>
+document.querySelectorAll('.item-group-list-search').forEach(function (input) {
+    input.addEventListener('input', function () {
+        var q = (input.value || '').trim().toLowerCase();
+        var list = document.querySelector(input.getAttribute('data-list-target'));
+        if (!list) return;
+        var shown = 0;
+        list.querySelectorAll('a.list-group-item').forEach(function (el) {
+            var text = (el.getAttribute('data-search-text') || el.textContent || '').toLowerCase();
+            var match = !q || text.indexOf(q) !== -1;
+            el.classList.toggle('d-none', !match);
+            if (match) shown += 1;
+        });
+        var empty = list.querySelector('.item-group-search-empty');
+        if (empty) empty.classList.toggle('d-none', !q || shown > 0);
+    });
+});
+
 $(function () {
     var dataEl = document.getElementById('sub-group-picker-data');
     var selectEl = document.getElementById('simpleSubGroupSelect');

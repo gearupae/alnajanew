@@ -102,3 +102,6 @@
 </thead>
 <tbody class="pdf-print-sheet-body">
 <tr><td class="pdf-print-sheet-main">
+{% if for_weasyprint %}
+{% include 'pdf/includes/letterhead_footer.html' with pdf_footer_role='running' %}
+{% endif %}

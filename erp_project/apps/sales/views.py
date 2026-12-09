@@ -242,17 +242,9 @@ def _estimate_form_inventory_groups_context():
 
 
 def _estimate_text_templates_context():
-    """Active client note / terms templates for the estimate form dropdowns."""
+    """Active terms templates for the estimate form dropdown."""
     from apps.settings_app.models import EstimateTextTemplate
 
-    client_notes = list(
-        EstimateTextTemplate.objects.filter(
-            template_type=EstimateTextTemplate.CLIENT_NOTE,
-            is_active=True,
-        )
-        .order_by('sort_order', 'name')
-        .values('id', 'name', 'body', 'is_default')
-    )
     terms = list(
         EstimateTextTemplate.objects.filter(
             template_type=EstimateTextTemplate.TERMS,
@@ -262,7 +254,6 @@ def _estimate_text_templates_context():
         .values('id', 'name', 'body', 'is_default')
     )
     return {
-        'estimate_client_note_templates_json': json.dumps(client_notes, cls=DjangoJSONEncoder),
         'estimate_terms_templates_json': json.dumps(terms, cls=DjangoJSONEncoder),
     }
 
@@ -705,9 +696,6 @@ class EstimateCreateView(CreatePermissionMixin, CreateView):
         initial['assigned_to'] = self.request.user.pk
         u = self.request.user
         initial['prepared_by'] = (u.get_full_name() or '').strip() or u.username
-        client_note = EstimateTextTemplate.get_default_body(EstimateTextTemplate.CLIENT_NOTE)
-        if client_note:
-            initial['client_note'] = client_note
         terms = EstimateTextTemplate.get_default_body(EstimateTextTemplate.TERMS)
         if terms:
             initial['terms_and_conditions'] = terms

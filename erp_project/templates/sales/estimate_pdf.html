@@ -249,13 +249,6 @@
         </div>
         {% endif %}
 
-        {% if estimate.client_note %}
-        <div class="notes-section">
-            <div class="notes-title">Client note</div>
-            <div class="notes-content">{{ estimate.client_note|rich_linebreaks }}</div>
-        </div>
-        {% endif %}
-
         {% if not is_public_view %}
         <div class="terms-section">
             <div class="terms-title">Terms &amp; conditions</div>

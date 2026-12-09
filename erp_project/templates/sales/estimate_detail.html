@@ -359,17 +359,6 @@
         </div>
         {% endif %}
         
-        {% if estimate.client_note %}
-        <div class="card mb-4">
-            <div class="card-header bg-transparent py-3">
-                <h6 class="mb-0 fw-semibold"><i class="fas fa-comment-dots me-2 text-dark"></i>Client note</h6>
-            </div>
-            <div class="card-body">
-                <p class="mb-0">{{ estimate.client_note|rich_linebreaks }}</p>
-            </div>
-        </div>
-        {% endif %}
-        
         {% if estimate.terms_and_conditions %}
         <div class="card mb-4">
             <div class="card-header bg-transparent py-3">

@@ -621,8 +621,9 @@
             }
             .no-print { display: none !important; }
             .estimate-container {
-                padding: 12px 28px 16px;
+                padding: 10mm 28px 0;
                 max-width: none;
+                overflow: visible;
             }
 
             .pdf-document-end,
@@ -807,26 +808,89 @@
     </style>
 {% if for_weasyprint %}
 <style>
-    /* Same in-flow letterhead as the HTML page (table thead/tfoot). Do not
-       unwrap the print sheet or park the header in @page margin boxes. */
+    /* Download PDF: one running header/footer in page margins. Chrome print
+       ignores running() and uses table thead/tfoot instead. */
     @page {
         size: A4;
-        margin: 0;
+        margin: 40mm 10mm 32mm 10mm;
         {% if pdf_show_watermark and pdf_watermark_page_url %}
         background-image: url("{{ pdf_watermark_page_url }}");
         background-repeat: no-repeat;
         background-position: center center;
         background-size: 210mm 297mm;
         {% endif %}
+
+        @top-left {
+            content: element(pdf-header);
+            width: 190mm;
+            margin: 0;
+            padding: 0;
+            vertical-align: top;
+        }
+
+        @bottom-left {
+            content: element(pdf-footer);
+            width: 190mm;
+            margin: 0;
+            padding: 0;
+            vertical-align: bottom;
+        }
     }
+
+    .pdf-print-sheet,
+    .pdf-print-sheet > thead,
+    .pdf-print-sheet > tbody,
+    .pdf-print-sheet > tfoot,
+    .pdf-print-sheet > * > tr {
+        display: block;
+        width: 100%;
+        border: 0;
+    }
+
+    .pdf-print-sheet > * > tr > td {
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+    }
+
     .no-print { display: none !important; }
     html, body {
         margin: 0 !important;
         padding: 0 !important;
     }
     .estimate-container {
-        padding: 12px 28px 16px !important;
+        padding: 0 !important;
         max-width: none;
+    }
+
+    @media print {
+        .pdf-letterhead-header {
+            position: running(pdf-header);
+            margin-bottom: 0;
+            overflow: visible;
+            width: 190mm;
+            max-width: 190mm;
+        }
+
+        .pdf-letterhead-footer--flow { display: none !important; }
+        .pdf-print-sheet-foot,
+        .pdf-print-footer-spacer { display: none !important; }
+
+        .pdf-watermark {
+            display: flex !important;
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+        }
+
+        .pdf-letterhead-footer--running {
+            display: block !important;
+            position: running(pdf-footer);
+            margin-top: 0;
+            width: 190mm;
+            max-width: 190mm;
+        }
     }
 </style>
 {% endif %}

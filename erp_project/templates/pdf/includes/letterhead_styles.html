@@ -475,24 +475,28 @@
 
         .pdf-letterhead-footer--running { display: none !important; }
 
-        /* tfoot spacer repeats on every page so content never sits on the footer.
-           The visible footer is pinned to the bottom of each printed sheet. */
+        /* Reserve space on every printed page so line items never sit on the footer. */
         .pdf-print-footer-spacer {
-            display: block;
-            height: 42mm;
+            display: block !important;
+            height: 36mm;
         }
 
+        /* Outside the table so Chrome pins it to the bottom of each sheet. */
         .pdf-letterhead-footer--flow {
             display: block !important;
             position: fixed;
-            bottom: 8mm;
             left: 28px;
             right: 28px;
+            bottom: 8mm;
             width: auto;
             margin: 0;
             padding: 0;
+            background: #fff;
+            z-index: 3;
             page-break-inside: avoid;
             break-inside: avoid;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
     }
 
