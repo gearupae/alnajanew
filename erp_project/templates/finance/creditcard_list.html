@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% load settings_tags %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h4 class="mb-0 fw-bold">{{ title }}</h4>
+        <small class="text-muted">Company credit cards (tracked as a liability owed to the issuer)</small>
+    </div>
+    {% if can_create %}
+    <button type="button" class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#addModal">
+        <i class="fas fa-plus me-2"></i>New Credit Card
+    </button>
+    {% endif %}
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="bg-light">
+                    <tr>
+                        <th>Card</th>
+                        <th>Issuer</th>
+                        <th>Type</th>
+                        <th>GL Account (Liability)</th>
+                        <th class="text-end">Owed (AED)</th>
+                        <th class="text-end">Available</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for card in credit_cards %}
+                    <tr>
+                        <td class="fw-medium">
+                            {{ card.name }}
+                            {% if card.card_number_last4 %}<span class="text-muted">•••• {{ card.card_number_last4 }}</span>{% endif %}
+                        </td>
+                        <td>{{ card.bank_name|default:"—" }}</td>
+                        <td>{{ card.get_card_type_display }}</td>
+                        <td>{{ card.gl_account.code }} - {{ card.gl_account.name }}</td>
+                        <td class="text-end fw-bold {% if card.current_balance > 0 %}text-danger{% else %}text-success{% endif %}">
+                            {{ card.current_balance|floatformat:2 }}
+                        </td>
+                        <td class="text-end">
+                            {% if card.credit_limit %}{{ card.available_credit|floatformat:2 }}{% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if can_edit %}
+                            <a href="{% url 'finance:creditcard_edit' card.pk %}" class="btn btn-sm btn-outline-dark">
+                                <i class="fas fa-edit"></i>
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            <i class="fas fa-credit-card fa-3x mb-3 d-block opacity-25"></i>
+                            No credit cards found.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Modal -->
+<div class="modal fade" id="addModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="post">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title">New Credit Card</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Card Name</label>
+                            {{ form.name }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Issuing Bank</label>
+                            {{ form.bank_name }}
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Last 4 Digits</label>
+                            {{ form.card_number_last4 }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Card Type</label>
+                            {{ form.card_type }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Currency</label>
+                            {{ form.currency }}
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Credit Limit</label>
+                            {{ form.credit_limit }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">GL Account (Liability)</label>
+                            {{ form.gl_account }}
+                            <small class="text-muted">What you owe the card issuer — a liability account.</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-dark">Create</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

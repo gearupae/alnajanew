@@ -1627,6 +1627,14 @@ class ExpenseClaim(BaseModel):
         null=True,
         blank=True
     )
+    # Credit card used for payment (alternative to paid_from_bank)
+    paid_from_card = models.ForeignKey(
+        'finance.CreditCard',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='expense_claim_payments',
+    )
     paid_date = models.DateField(null=True, blank=True)
     payment_reference = models.CharField(max_length=100, blank=True)
 
@@ -1773,33 +1781,50 @@ class ExpenseClaim(BaseModel):
         
         return journal
     
-    def post_payment_journal(self, bank_account, payment_date, reference='', user=None):
+    def post_payment_journal(self, bank_account=None, payment_date=None, reference='', user=None, credit_card=None):
         """
         Post journal entry on payment.
         Uses Account Mapping (SAP/Oracle-style Account Determination) for account selection.
-        
+
         Dr  Employee Payable
-        Cr  Bank / Cash Account
+        Cr  Bank / Cash account   (when paid from a bank/cash account)
+          or
+        Cr  Credit Card liability (when paid on a company credit card)
+
+        Exactly one funds source must be supplied: `bank_account` OR `credit_card`.
+        Paying on a credit card credits the card's LIABILITY account (what the
+        company now owes the card issuer) instead of reducing a cash/bank asset.
         """
         from apps.finance.models import JournalEntry, JournalEntryLine, AccountMapping
-        
+
         if self.status != 'approved':
             raise ValidationError("Only approved claims can be paid.")
-        
+
         if self.payment_journal_entry:
             raise ValidationError("Payment journal already exists for this claim.")
-        
+
+        if bool(bank_account) == bool(credit_card):
+            raise ValidationError("Select exactly one payment source: a bank/cash account or a credit card.")
+
+        # Resolve the funds (credit) account and a human-readable label.
+        if credit_card:
+            if not credit_card.gl_account:
+                raise ValidationError("Credit card has no linked GL account.")
+            funds_account = credit_card.gl_account
+            funds_label = f"Paid on card {credit_card}"
+        else:
+            if not bank_account.gl_account:
+                raise ValidationError("Bank account has no linked GL account.")
+            funds_account = bank_account.gl_account
+            funds_label = f"Payment to {self.employee.get_full_name()}"
+
         # Clear the same payable that was credited on approval.
         employee_payable = AccountMapping.get_account('expense_claim_clear', raise_error=False)
         if not employee_payable:
             employee_payable = AccountMapping.require_account('expense_claim_payable')
-        
-        # Get bank account GL account
-        if not bank_account.gl_account:
-            raise ValidationError("Bank account has no linked GL account.")
-        
+
         payment_amount = self.total_amount
-        
+
         # Create journal entry
         journal = JournalEntry.objects.create(
             date=payment_date,
@@ -1808,7 +1833,7 @@ class ExpenseClaim(BaseModel):
             entry_type='standard',
             source_module='payment',
         )
-        
+
         # Debit Employee Payable (clear liability)
         JournalEntryLine.objects.create(
             journal_entry=journal,
@@ -1817,25 +1842,29 @@ class ExpenseClaim(BaseModel):
             debit=payment_amount,
             credit=Decimal('0.00'),
         )
-        
-        # Credit Bank Account
+
+        # Credit funds account (Bank/Cash asset, or Credit Card liability)
         JournalEntryLine.objects.create(
             journal_entry=journal,
-            account=bank_account.gl_account,
-            description=f"Payment to {self.employee.get_full_name()}",
+            account=funds_account,
+            description=funds_label,
             debit=Decimal('0.00'),
             credit=payment_amount,
         )
-        
+
         journal.calculate_totals()
         journal.post(user)
-        
+
         self.payment_journal_entry = journal
         self.paid_from_bank = bank_account
+        self.paid_from_card = credit_card
         self.paid_date = payment_date
         self.payment_reference = reference
         self.status = 'paid'
-        self.save(update_fields=['payment_journal_entry', 'paid_from_bank', 'paid_date', 'payment_reference', 'status'])
+        self.save(update_fields=[
+            'payment_journal_entry', 'paid_from_bank', 'paid_from_card',
+            'paid_date', 'payment_reference', 'status',
+        ])
 
         return journal
 

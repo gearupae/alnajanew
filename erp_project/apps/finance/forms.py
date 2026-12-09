@@ -10,7 +10,7 @@ from .models import (
     TaxCode, Payment, BankAccount, ExpenseClaim, ExpenseItem, VATReturn,
     CorporateTaxComputation, Budget, BudgetLine, BankTransfer, BankReconciliation,
     BankStatement, BankStatementLine, OpeningBalanceEntry, OpeningBalanceLine,
-    WriteOff, ExchangeRate
+    WriteOff, ExchangeRate, CreditCard
 )
 
 
@@ -384,6 +384,36 @@ class BankAccountForm(forms.ModelForm):
                 )
             else:
                 field.widget.attrs['class'] = 'form-control'
+
+
+class CreditCardForm(forms.ModelForm):
+    class Meta:
+        model = CreditCard
+        fields = ['name', 'card_number_last4', 'bank_name', 'card_type',
+                  'credit_limit', 'currency', 'gl_account']
+        widgets = {
+            'card_number_last4': forms.TextInput(attrs={'placeholder': '1234', 'maxlength': '4'}),
+            'credit_limit': forms.NumberInput(attrs={'step': '0.01', 'placeholder': 'Optional'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        optional_fields = ('card_number_last4', 'bank_name', 'credit_limit')
+        for field_name, field in self.fields.items():
+            if field_name in optional_fields:
+                field.required = False
+            if field_name in ('gl_account', 'card_type'):
+                field.widget.attrs['class'] = 'form-select'
+            else:
+                field.widget.attrs['class'] = 'form-control'
+
+        # A credit card is a LIABILITY — only offer liability accounts.
+        self.fields['gl_account'].queryset = Account.objects.filter(
+            is_active=True, account_type='liability'
+        )
+        self.fields['gl_account'].help_text = (
+            "Liability account for this card (what you owe the issuer)."
+        )
 
 
 class TaxCodeForm(forms.ModelForm):

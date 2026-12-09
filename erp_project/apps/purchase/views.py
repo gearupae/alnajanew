@@ -2244,7 +2244,8 @@ def expenseclaim_pay(request, pk):
         if form.is_valid():
             try:
                 journal = claim.post_payment_journal(
-                    bank_account=form.cleaned_data['bank_account'],
+                    bank_account=form.cleaned_data.get('bank_account'),
+                    credit_card=form.cleaned_data.get('credit_card'),
                     payment_date=form.cleaned_data['payment_date'],
                     reference=form.cleaned_data['payment_reference'],
                     user=request.user
@@ -2612,10 +2613,11 @@ def bill_make_payment(request, pk):
     Dr Accounts Payable
     Cr Bank
     """
-    from apps.finance.models import BankAccount
+    from apps.finance.models import BankAccount, CreditCard
     from .vendor_bill_payment import (
         record_vendor_bill_payment,
         resolve_bank_account,
+        resolve_credit_card,
         parse_payment_date,
     )
 
@@ -2636,6 +2638,7 @@ def bill_make_payment(request, pk):
     if request.method == 'POST':
         payment_method = request.POST.get('payment_method', 'bank')
         bank_account_id = request.POST.get('bank_account')
+        credit_card_id = request.POST.get('credit_card')
         reference = request.POST.get('reference', '')
 
         try:
@@ -2651,6 +2654,7 @@ def bill_make_payment(request, pk):
 
         try:
             bank_account = resolve_bank_account(payment_method, bank_account_id)
+            credit_card = resolve_credit_card(payment_method, credit_card_id)
         except ValueError as exc:
             messages.error(request, str(exc))
             return redirect('purchase:bill_detail', pk=pk)
@@ -2665,6 +2669,7 @@ def bill_make_payment(request, pk):
             payment_date,
             reference,
             request.user,
+            credit_card=credit_card,
         )
         if error:
             messages.error(request, error)
@@ -2681,6 +2686,7 @@ def bill_make_payment(request, pk):
         'title': f'Make Payment - {bill.bill_number}',
         'bill': bill,
         'bank_accounts': bank_accounts,
+        'credit_cards': CreditCard.objects.filter(is_active=True),
         'today': date.today().strftime('%Y-%m-%d'),
     }
     return render(request, 'purchase/bill_make_payment.html', context)

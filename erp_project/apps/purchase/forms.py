@@ -907,13 +907,31 @@ ExpenseClaimItemFormSet = forms.inlineformset_factory(
 
 
 class ExpenseClaimPaymentForm(forms.Form):
-    """Form for paying expense claims."""
-    from apps.finance.models import BankAccount
-    
+    """Form for paying expense claims (from a bank/cash account or a credit card)."""
+
+    FUNDS_SOURCE_CHOICES = [
+        ('bank', 'Bank / Cash'),
+        ('card', 'Credit Card'),
+    ]
+
+    funds_source = forms.ChoiceField(
+        choices=FUNDS_SOURCE_CHOICES,
+        initial='bank',
+        label='Pay using',
+        widget=forms.Select(attrs={'class': 'form-select', 'data-funds-source': 'true'})
+    )
     bank_account = forms.ModelChoiceField(
         queryset=None,
+        required=False,
         label='Paid from (Bank / Cash)',
         empty_label='Select bank or cash…',
+        widget=forms.Select(attrs={'class': 'form-select'})
+    )
+    credit_card = forms.ModelChoiceField(
+        queryset=None,
+        required=False,
+        label='Credit Card',
+        empty_label='Select credit card…',
         widget=forms.Select(attrs={'class': 'form-select'})
     )
     payment_date = forms.DateField(
@@ -924,14 +942,29 @@ class ExpenseClaimPaymentForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., Check #, Transfer Ref'})
     )
-    
+
     def __init__(self, *args, **kwargs):
         from apps.finance.cash_payment_accounts import payment_bank_account_queryset
+        from apps.finance.models import CreditCard
         super().__init__(*args, **kwargs)
         self.fields['bank_account'].queryset = payment_bank_account_queryset()
         self.fields['bank_account'].label_from_instance = lambda obj: (
             obj.name if (obj.bank_name or '') in ('Cash', 'Petty Cash') else str(obj)
         )
+        self.fields['credit_card'].queryset = CreditCard.objects.filter(is_active=True)
+
+    def clean(self):
+        cleaned = super().clean()
+        source = cleaned.get('funds_source')
+        if source == 'card':
+            if not cleaned.get('credit_card'):
+                self.add_error('credit_card', 'Select the credit card used for this payment.')
+            cleaned['bank_account'] = None
+        else:
+            if not cleaned.get('bank_account'):
+                self.add_error('bank_account', 'Select the bank or cash account to pay from.')
+            cleaned['credit_card'] = None
+        return cleaned
 
 
 # ============ RECURRING EXPENSE FORMS ============

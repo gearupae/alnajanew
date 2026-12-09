@@ -119,26 +119,54 @@
                 <form method="post" action="{% url 'purchase:expenseclaim_pay' claim.pk %}">
                     {% csrf_token %}
                     <div class="row">
-                        <div class="col-md-4 mb-3">
+                        <div class="col-md-2 mb-3">
+                            <label class="form-label">Pay using <span class="text-danger">*</span></label>
+                            {{ payment_form.funds_source }}
+                        </div>
+                        <div class="col-md-3 mb-3" id="bankSourceWrap">
                             <label class="form-label">Paid from (Bank / Cash) <span class="text-danger">*</span></label>
                             {{ payment_form.bank_account }}
                         </div>
-                        <div class="col-md-3 mb-3">
+                        <div class="col-md-3 mb-3 d-none" id="cardSourceWrap">
+                            <label class="form-label">Credit Card <span class="text-danger">*</span></label>
+                            {{ payment_form.credit_card }}
+                        </div>
+                        <div class="col-md-2 mb-3">
                             <label class="form-label">Payment Date <span class="text-danger">*</span></label>
                             {{ payment_form.payment_date }}
                         </div>
-                        <div class="col-md-3 mb-3">
+                        <div class="col-md-2 mb-3">
                             <label class="form-label">Reference</label>
                             {{ payment_form.payment_reference }}
                         </div>
-                        <div class="col-md-2 mb-3 d-flex align-items-end">
-                            <button type="submit" class="btn btn-success w-100"
+                        <div class="col-md-12 mb-1 d-flex justify-content-end">
+                            <button type="submit" class="btn btn-success px-4"
                                     onclick="return confirm('Process payment of AED {{ claim.total_amount|floatformat:2 }}?')">
                                 <i class="fas fa-check me-1"></i> Pay
                             </button>
                         </div>
                     </div>
+                    <p class="small text-muted mb-0" id="cardSourceHint" style="display:none;">
+                        <i class="fas fa-info-circle me-1"></i>Paying on a credit card records the amount as owed to the card issuer (a liability), not as cash leaving the bank.
+                    </p>
                 </form>
+                <script>
+                (function () {
+                    var sel = document.querySelector('[data-funds-source="true"]');
+                    if (!sel) return;
+                    var bankWrap = document.getElementById('bankSourceWrap');
+                    var cardWrap = document.getElementById('cardSourceWrap');
+                    var hint = document.getElementById('cardSourceHint');
+                    function toggle() {
+                        var isCard = sel.value === 'card';
+                        bankWrap.classList.toggle('d-none', isCard);
+                        cardWrap.classList.toggle('d-none', !isCard);
+                        if (hint) hint.style.display = isCard ? '' : 'none';
+                    }
+                    sel.addEventListener('change', toggle);
+                    toggle();
+                })();
+                </script>
             </div>
         </div>
         {% endif %}

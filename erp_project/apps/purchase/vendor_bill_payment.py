@@ -7,6 +7,7 @@ from django.db.models import Q
 from apps.finance.models import (
     Payment,
     BankAccount,
+    CreditCard,
     JournalEntry,
     JournalEntryLine,
     Account,
@@ -75,10 +76,15 @@ def record_vendor_bill_payment(
     payment_date,
     reference,
     user,
+    credit_card=None,
 ):
     """
     Record payment for a vendor bill and post clearing journal entry.
     Returns (payment, None) on success or (None, error_message) on failure.
+
+    When ``payment_method`` is ``'card'`` and ``credit_card`` is supplied, the
+    funds leg CREDITS the card's LIABILITY GL account (the company now owes the
+    card issuer) instead of reducing a bank/cash asset.
     """
     if bill.status == 'draft':
         return None, 'Bill must be posted to accounting before making payment.'
@@ -95,6 +101,9 @@ def record_vendor_bill_payment(
 
     if payment_method in ('bank', 'cheque') and not bank_account:
         return None, 'Bank account is required for bank transfer and cheque payments.'
+
+    if payment_method == 'card' and not credit_card:
+        return None, 'Select the credit card used for this payment.'
 
     cash_gl_account = None
     stored_payment_method = payment_method
@@ -115,8 +124,9 @@ def record_vendor_bill_payment(
         amount=amount,
         reference=reference or bill.bill_number,
         bill=bill,
-        bank_account=bank_account,
+        bank_account=bank_account if payment_method != 'card' else None,
         cash_account=cash_gl_account,
+        credit_card=credit_card if payment_method == 'card' else None,
         status='draft',
     )
 
@@ -130,7 +140,9 @@ def record_vendor_bill_payment(
         payment.delete()
         return None, 'Accounts Payable account not configured.'
 
-    if payment_method in ('bank', 'cheque', 'card') and bank_account and bank_account.gl_account:
+    if payment_method == 'card':
+        bank_gl_account = credit_card.gl_account if credit_card else None
+    elif payment_method in ('bank', 'cheque') and bank_account and bank_account.gl_account:
         bank_gl_account = bank_account.gl_account
     elif is_cash_payment_method(payment_method):
         bank_gl_account = cash_gl_account
@@ -140,7 +152,12 @@ def record_vendor_bill_payment(
 
     if not bank_gl_account:
         payment.delete()
-        return None, 'Bank/Cash account not configured.'
+        return None, 'Bank/Cash/Credit-card account not configured.'
+
+    funds_description = (
+        f"Paid on card {credit_card}" if payment_method == 'card'
+        else f"Payment to {bill.vendor.name}"
+    )
 
     journal = JournalEntry.objects.create(
         date=payment_date,
@@ -161,7 +178,7 @@ def record_vendor_bill_payment(
     JournalEntryLine.objects.create(
         journal_entry=journal,
         account=bank_gl_account,
-        description=f"Payment to {bill.vendor.name}",
+        description=funds_description,
         debit=Decimal('0.00'),
         credit=amount,
     )
@@ -190,11 +207,15 @@ def record_vendor_bill_payment(
 
 
 def resolve_bank_account(payment_method, bank_account_id):
-    """Return active BankAccount for bank/cheque/card payments, or None for cash."""
+    """Return active BankAccount for bank/cheque payments, or None for cash/card."""
     if is_cash_payment_method(payment_method):
         return None
 
-    if payment_method not in ('bank', 'cheque', 'card'):
+    # Card payments resolve a CreditCard (see resolve_credit_card), not a bank.
+    if payment_method == 'card':
+        return None
+
+    if payment_method not in ('bank', 'cheque'):
         return None
 
     if bank_account_id:
@@ -210,6 +231,18 @@ def resolve_bank_account(payment_method, bank_account_id):
         return bank_account
 
     raise ValueError('Bank account is required for cheque payments.')
+
+
+def resolve_credit_card(payment_method, credit_card_id):
+    """Return the active CreditCard for a card payment, else None."""
+    if payment_method != 'card':
+        return None
+    if not credit_card_id:
+        raise ValueError('Select the credit card used for this payment.')
+    card = CreditCard.objects.filter(pk=credit_card_id, is_active=True).first()
+    if not card:
+        raise ValueError('Invalid credit card selected.')
+    return card
 
 
 def parse_payment_date(payment_date_str):

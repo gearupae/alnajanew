@@ -48,7 +48,7 @@
                                 <option value="petty_cash">Petty Cash</option>
                                 <option value="cash_in_office">Cash in Office</option>
                                 <option value="cheque">Cheque</option>
-                                <option value="card">Credit/Debit Card</option>
+                                <option value="card">Credit Card</option>
                             </select>
                         </div>
                         <div class="col-md-6" id="bankAccountDiv">
@@ -60,6 +60,18 @@
                                 <option value="">No bank accounts configured</option>
                                 {% endfor %}
                             </select>
+                        </div>
+                        <div class="col-md-6 d-none" id="creditCardDiv">
+                            <label class="form-label">Credit Card</label>
+                            <select name="credit_card" class="form-select">
+                                <option value="">Select credit card…</option>
+                                {% for card in credit_cards %}
+                                <option value="{{ card.pk }}">{{ card }}</option>
+                                {% empty %}
+                                <option value="" disabled>No credit cards configured</option>
+                                {% endfor %}
+                            </select>
+                            <small class="text-muted">Recorded as a liability owed to the card issuer.</small>
                         </div>
                     </div>
                     
@@ -162,12 +174,21 @@ function isCashPaymentMethod(method) {
 function syncBankRequired() {
     var bankDiv = document.getElementById('bankAccountDiv');
     var bankSelect = bankDiv.querySelector('select[name="bank_account"]');
+    var cardDiv = document.getElementById('creditCardDiv');
+    var cardSelect = cardDiv.querySelector('select[name="credit_card"]');
     var method = document.getElementById('paymentMethod').value;
-    if (isCashPaymentMethod(method)) {
-        bankDiv.style.display = 'none';
+
+    var isCard = (method === 'card');
+    var isCash = isCashPaymentMethod(method);
+
+    cardDiv.classList.toggle('d-none', !isCard);
+    cardSelect.required = isCard;
+
+    if (isCash || isCard) {
+        bankDiv.classList.add('d-none');
         bankSelect.required = false;
     } else {
-        bankDiv.style.display = 'block';
+        bankDiv.classList.remove('d-none');
         bankSelect.required = (method === 'bank' || method === 'cheque');
     }
 }

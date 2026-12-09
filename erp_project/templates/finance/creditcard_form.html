@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-2">
+            <li class="breadcrumb-item"><a href="{% url 'finance:creditcard_list' %}">Credit Cards</a></li>
+            <li class="breadcrumb-item active">Edit</li>
+        </ol>
+    </nav>
+    <h4 class="mb-0 fw-bold">{{ title }}</h4>
+</div>
+
+<form method="post">
+    {% csrf_token %}
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Card Name</label>
+                    {{ form.name }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Issuing Bank</label>
+                    {{ form.bank_name }}
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Last 4 Digits</label>
+                    {{ form.card_number_last4 }}
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Card Type</label>
+                    {{ form.card_type }}
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">Currency</label>
+                    {{ form.currency }}
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Credit Limit</label>
+                    {{ form.credit_limit }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">GL Account (Liability)</label>
+                    {{ form.gl_account }}
+                    <small class="text-muted">What you owe the card issuer — a liability account.</small>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer bg-white">
+            <button type="submit" class="btn btn-dark">
+                <i class="fas fa-save me-2"></i>Save Changes
+            </button>
+            <a href="{% url 'finance:creditcard_list' %}" class="btn btn-light">Cancel</a>
+        </div>
+    </div>
+</form>
+{% endblock %}

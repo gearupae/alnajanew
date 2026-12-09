@@ -26,11 +26,11 @@ from .models import (
     TaxCode, Payment, BankAccount, ExpenseClaim, ExpenseItem, VATReturn, CorporateTaxComputation,
     Budget, BudgetLine, BankTransfer, BankReconciliation, BankStatement, BankStatementLine,
     ReconciliationItem, OpeningBalanceEntry, OpeningBalanceLine, WriteOff, ExchangeRate,
-    AccountMapping, AccountingSettings, GL_REPORT_STATUSES
+    AccountMapping, AccountingSettings, GL_REPORT_STATUSES, CreditCard
 )
 from .forms import (
-    AccountForm, FiscalYearForm, AccountingPeriodForm, JournalEntryForm, JournalEntryLineFormSet, 
-    PaymentForm, TaxCodeForm, BankAccountForm, ExpenseClaimForm, ExpenseItemFormSet,
+    AccountForm, FiscalYearForm, AccountingPeriodForm, JournalEntryForm, JournalEntryLineFormSet,
+    PaymentForm, TaxCodeForm, BankAccountForm, CreditCardForm, ExpenseClaimForm, ExpenseItemFormSet,
     VATReturnForm, CorporateTaxForm, BudgetForm, BudgetLineFormSet, BankTransferForm,
     BankReconciliationForm, BankStatementForm, BankStatementLineFormSet,
     OpeningBalanceEntryForm, OpeningBalanceLineFormSet, WriteOffForm, ExchangeRateForm
@@ -3169,6 +3169,64 @@ class BankAccountUpdateView(UpdatePermissionMixin, UpdateView):
     
     def form_valid(self, form):
         messages.success(self.request, f'Bank Account {form.instance.name} updated.')
+        return super().form_valid(form)
+
+
+# ============ CREDIT CARD VIEWS ============
+
+class CreditCardListView(PermissionRequiredMixin, ListView):
+    model = CreditCard
+    template_name = 'finance/creditcard_list.html'
+    context_object_name = 'credit_cards'
+    module_name = 'finance'
+    permission_type = 'view'
+
+    def get_queryset(self):
+        return CreditCard.objects.filter(is_active=True).select_related('gl_account')
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['title'] = 'Credit Cards'
+        context['form'] = CreditCardForm()
+        context['can_create'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'finance', 'create')
+        context['can_edit'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'finance', 'edit')
+
+        # Refresh amount-owed balances from GL
+        for card in context['credit_cards']:
+            card.update_balance()
+
+        return context
+
+    def post(self, request, *args, **kwargs):
+        if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'finance', 'create')):
+            messages.error(request, 'Permission denied.')
+            return redirect('finance:creditcard_list')
+
+        form = CreditCardForm(request.POST)
+        if form.is_valid():
+            card = form.save()
+            messages.success(request, f'Credit Card {card.name} created.')
+        else:
+            for field, errors in form.errors.items():
+                for error in errors:
+                    messages.error(request, f'{field}: {error}')
+        return redirect('finance:creditcard_list')
+
+
+class CreditCardUpdateView(UpdatePermissionMixin, UpdateView):
+    model = CreditCard
+    form_class = CreditCardForm
+    template_name = 'finance/creditcard_form.html'
+    success_url = reverse_lazy('finance:creditcard_list')
+    module_name = 'finance'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['title'] = f'Edit Credit Card: {self.object.name}'
+        return context
+
+    def form_valid(self, form):
+        messages.success(self.request, f'Credit Card {form.instance.name} updated.')
         return super().form_valid(form)
 
 

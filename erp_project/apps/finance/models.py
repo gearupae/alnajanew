@@ -1165,6 +1165,73 @@ class BankAccount(BaseModel):
         self.save(update_fields=['current_balance'])
 
 
+class CreditCard(BaseModel):
+    """
+    Company credit card.
+
+    A credit card is a LIABILITY (what the company owes the card issuer), so it
+    links to a liability GL account — NOT a bank/cash asset account. When a bill
+    or expense is paid by card, the funds leg CREDITS this liability account
+    (increasing what is owed to the issuer). Settling the card statement later
+    (Dr Credit Card liability / Cr Bank) clears it.
+    """
+    name = models.CharField(max_length=200, help_text="Card label, e.g. 'ADCB Business Visa'")
+    card_number_last4 = models.CharField(
+        max_length=4, blank=True, default='',
+        help_text="Last 4 digits of the card number"
+    )
+    bank_name = models.CharField(max_length=200, blank=True, help_text="Issuing bank")
+    card_type = models.CharField(
+        max_length=20,
+        choices=[('visa', 'Visa'), ('mastercard', 'Mastercard'), ('amex', 'Amex'), ('other', 'Other')],
+        default='visa',
+    )
+    credit_limit = models.DecimalField(
+        max_digits=15, decimal_places=2, null=True, blank=True,
+        help_text="Approved credit limit (optional)"
+    )
+    currency = models.CharField(max_length=10, default='AED')
+
+    # Link to GL Account (must be a LIABILITY account)
+    gl_account = models.ForeignKey(
+        Account,
+        on_delete=models.PROTECT,
+        related_name='credit_cards',
+        limit_choices_to={'account_type': AccountType.LIABILITY},
+    )
+
+    # Balance owed (calculated from GL)
+    current_balance = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        if self.card_number_last4:
+            return f"{self.name} •••• {self.card_number_last4}"
+        return self.name
+
+    def clean(self):
+        super().clean()
+        if self.gl_account_id and self.gl_account.account_type != AccountType.LIABILITY:
+            raise ValidationError(
+                "A credit card must be linked to a Liability GL account "
+                "(it represents money owed to the card issuer)."
+            )
+
+    @property
+    def available_credit(self):
+        """Remaining credit = limit - amount owed (None if no limit set)."""
+        if self.credit_limit is None:
+            return None
+        return self.credit_limit - self.current_balance
+
+    def update_balance(self):
+        """Update current balance (amount owed) from GL account."""
+        self.current_balance = self.gl_account.balance
+        self.save(update_fields=['current_balance'])
+
+
 class PettyCash(BaseModel):
     """
     Petty Cash fund management.
@@ -1509,6 +1576,15 @@ class Payment(BaseModel):
         limit_choices_to={'is_cash_account': True},
     )
 
+    # Credit card (card payment method, when paid on a company card)
+    credit_card = models.ForeignKey(
+        'CreditCard',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='payments',
+    )
+
     # Post to GL account for direct/on-account payments
     account = models.ForeignKey(
         Account,
@@ -1573,9 +1649,12 @@ class Payment(BaseModel):
         return self.party_id == 0
 
     def get_funds_gl_account(self):
-        """Bank or cash GL account for the funds side of the journal entry."""
+        """Bank / cash / credit-card GL account for the funds side of the journal entry."""
         if self.payment_method == 'cash':
             return self.cash_account
+        if self.payment_method == 'card' and self.credit_card_id:
+            # Credit card paid-with → credit the card's LIABILITY account.
+            return self.credit_card.gl_account
         if self.bank_account_id:
             return self.bank_account.gl_account
         return None
