@@ -1,0 +1,23 @@
+{% if not for_weasyprint %}
+<script>
+(function () {
+    var originalTitle = document.title;
+    var originalHref = location.href;
+    var nativePrint = window.print.bind(window);
+    function hideBrowserPrintChrome() {
+        document.title = '\u00a0';
+        try { history.replaceState(null, '', '/'); } catch (e) {}
+    }
+    function restoreBrowserPrintChrome() {
+        document.title = originalTitle;
+        try { history.replaceState(null, '', originalHref); } catch (e) {}
+    }
+    window.addEventListener('beforeprint', hideBrowserPrintChrome);
+    window.addEventListener('afterprint', restoreBrowserPrintChrome);
+    window.print = function () {
+        hideBrowserPrintChrome();
+        nativePrint();
+    };
+})();
+</script>
+{% endif %}
