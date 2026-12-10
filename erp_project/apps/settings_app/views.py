@@ -243,6 +243,8 @@ class RolePermissionView(PermissionRequiredMixin, TemplateView):
     
     def post(self, request, *args, **kwargs):
         role = get_object_or_404(Role, pk=self.kwargs['pk'])
+        role.can_view_all_data = request.POST.get('can_view_all_data') == 'on'
+        role.save(update_fields=['can_view_all_data'])
         
         # Clear existing module permissions
         ModulePermission.objects.filter(role=role).delete()

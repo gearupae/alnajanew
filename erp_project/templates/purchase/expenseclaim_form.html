@@ -9,6 +9,17 @@
 .expense-claim-project-select2-dropdown .select2-search__field {
     width: 100% !important;
 }
+.expense-claim-account-select2-dropdown {
+    min-width: 16rem !important;
+    z-index: 1060;
+}
+.expense-claim-account-select2-dropdown .select2-search__field {
+    width: 100% !important;
+}
+#items-table .select2-container {
+    width: 100% !important;
+    max-width: 100%;
+}
 </style>
 {% endblock %}
 
@@ -248,6 +259,32 @@ function mountExpenseClaimProjectSelect2(el) {
     }
 }
 
+function destroyExpenseClaimAccountSelect2(el) {
+    if (typeof jQuery === 'undefined' || !el) return;
+    const $el = jQuery(el);
+    if ($el.data('select2')) {
+        $el.select2('destroy');
+    }
+}
+
+function initExpenseClaimAccountSelect2(root) {
+    if (typeof jQuery === 'undefined' || !jQuery.fn.select2) return;
+    const container = root || document;
+    jQuery(container).find('select.select2-expense-claim-account').each(function () {
+        const $el = jQuery(this);
+        if ($el.data('select2')) return;
+        $el.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            dropdownParent: jQuery(document.body),
+            allowClear: true,
+            minimumResultsForSearch: 0,
+            dropdownCssClass: 'expense-claim-account-select2-dropdown',
+            placeholder: $el.data('placeholder') || 'Search account by code or name…',
+        });
+    });
+}
+
 function initExpenseClaimProjectSelect2() {
     const el = document.getElementById('id_project');
     if (!el || typeof jQuery === 'undefined' || !jQuery.fn.select2 || el.disabled) return;
@@ -270,6 +307,7 @@ function initExpenseClaimProjectSelect2() {
 
 jQuery(function () {
     initExpenseClaimProjectSelect2();
+    initExpenseClaimAccountSelect2(document);
 
     function recalcClaimTotals() {
         let total = 0;
@@ -316,7 +354,11 @@ jQuery(function () {
             } else if (el.type === 'file') {
                 el.value = '';
             } else if (el.tagName === 'SELECT') {
-                el.selectedIndex = 0;
+                if (el.classList.contains('select2-expense-claim-account') && jQuery(el).data('select2')) {
+                    jQuery(el).val(null).trigger('change');
+                } else {
+                    el.selectedIndex = 0;
+                }
             } else {
                 el.value = '';
             }
@@ -330,6 +372,7 @@ jQuery(function () {
             // Existing saved line: flag it for deletion and hide it, so it is
             // removed on save (DELETE is submitted back to the formset).
             if (delInput) delInput.checked = true;
+            row.querySelectorAll('select.select2-expense-claim-account').forEach(destroyExpenseClaimAccountSelect2);
             row.style.display = 'none';
         } else if (visibleRows().length > 1) {
             // New unsaved line: just drop it from the DOM.
@@ -356,6 +399,10 @@ jQuery(function () {
             const html = document.getElementById('emptyItemRowTemplate').innerHTML
                 .replace(new RegExp('__prefix__', 'g'), idx);
             tbody.insertAdjacentHTML('beforeend', html);
+            const newRow = tbody.lastElementChild;
+            if (newRow) {
+                initExpenseClaimAccountSelect2(newRow);
+            }
             totalFormsInput.value = idx + 1;
             recalcClaimTotals();
         });

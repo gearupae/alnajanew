@@ -93,6 +93,7 @@ USER_GUIDE_SECTIONS = [
                 'screenshot': 'settings-role-permissions.png',
                 'steps': [
                     'From Settings → Roles, click Permissions on any role.',
+                    'Optional: tick View all data in the system so users see every CRM, Sales, Projects, and Purchase record (not only their own).',
                     'The matrix lists every module: CRM, Sales, Purchase, Inventory, Finance, Projects, HR, Documents, Contracts, Fleet, Reports, Property, Service Request, Settings.',
                     'Tick View, Create, Edit, Delete, and Approve per module as needed.',
                     'Click Save Permissions. Users with that role gain access immediately on next page load.',

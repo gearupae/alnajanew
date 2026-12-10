@@ -882,7 +882,10 @@ class ExpenseClaimItemForm(forms.ModelForm):
         from apps.finance.models import Account
         super().__init__(*args, **kwargs)
         for field_name, field in self.fields.items():
-            if field_name in ['category', 'expense_account', 'tax_code']:
+            if field_name == 'expense_account':
+                field.widget.attrs['class'] = 'form-select select2-expense-claim-account'
+                field.widget.attrs['data-placeholder'] = 'Search account by code or name…'
+            elif field_name in ['category', 'tax_code']:
                 field.widget.attrs['class'] = 'form-select'
             elif field_name in ['has_receipt', 'is_non_deductible']:
                 field.widget.attrs['class'] = 'form-check-input'
@@ -891,8 +894,9 @@ class ExpenseClaimItemForm(forms.ModelForm):
         
         self.fields['expense_account'].queryset = Account.objects.filter(
             is_active=True, account_type='expense'
-        )
+        ).order_by('code')
         self.fields['expense_account'].required = False
+        self.fields['expense_account'].empty_label = '— Default —'
         
         # Set Tax Code queryset
         self.fields['tax_code'].queryset = TaxCode.objects.filter(is_active=True)

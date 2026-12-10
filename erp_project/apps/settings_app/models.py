@@ -15,6 +15,10 @@ class Role(BaseModel):
     code = models.CharField(max_length=50, unique=True)
     description = models.TextField(blank=True)
     is_system_role = models.BooleanField(default=False)
+    can_view_all_data = models.BooleanField(
+        default=False,
+        help_text='Users with this role see all records in CRM, Sales, Projects, and Purchase (not only own/assigned).',
+    )
     
     class Meta:
         ordering = ['name']

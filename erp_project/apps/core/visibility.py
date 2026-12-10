@@ -32,6 +32,12 @@ def user_has_elevated_data_access(user):
         return True
     from apps.settings_app.models import Role
 
+    if Role.objects.filter(
+        code__in=codes,
+        is_active=True,
+        can_view_all_data=True,
+    ).exists():
+        return True
     return Role.objects.filter(
         code__in=codes,
         is_active=True,

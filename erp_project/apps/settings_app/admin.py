@@ -20,7 +20,7 @@ from .models import (
 
 @admin.register(Role)
 class RoleAdmin(admin.ModelAdmin):
-    list_display = ['name', 'code', 'is_system_role', 'is_active']
+    list_display = ['name', 'code', 'can_view_all_data', 'is_system_role', 'is_active']
     list_filter = ['is_system_role', 'is_active']
     search_fields = ['name', 'code']
 

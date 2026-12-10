@@ -14,6 +14,28 @@
 
 <form method="post">
     {% csrf_token %}
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h6 class="mb-0 fw-bold">
+                <i class="fas fa-globe me-2 text-primary"></i>Data visibility
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="form-check">
+                <input type="checkbox" class="form-check-input" name="can_view_all_data" id="can_view_all_data"
+                       {% if role.can_view_all_data %}checked{% endif %}>
+                <label class="form-check-label" for="can_view_all_data">
+                    <strong>View all data in the system</strong>
+                </label>
+            </div>
+            <p class="text-muted small mb-0 mt-2">
+                When enabled, users with this role see every record in CRM, Sales, Projects, and Purchase
+                (not only their own or assigned records). Super Admin, Admin, and Manager roles already have
+                this behavior by default; use this option for custom roles such as Finance or HR leads.
+            </p>
+        </div>
+    </div>
     
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
@@ -154,6 +176,7 @@
         </div>
     </div>
 </form>
+{% endblock %}
 
 {% block extra_js %}
 <script>
@@ -243,5 +266,4 @@ function presetProjectManager() {
     document.getElementById('crm_view').checked = true;
 }
 </script>
-{% endblock %}
 {% endblock %}
