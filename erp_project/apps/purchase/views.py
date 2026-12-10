@@ -2817,6 +2817,7 @@ def bill_make_payment(request, pk):
             return redirect('purchase:bill_detail', pk=pk)
 
         payment_date = parse_payment_date(request.POST.get('payment_date'))
+        cheque_date = parse_payment_date(request.POST.get('cheque_date')) if request.POST.get('cheque_date') else None
 
         payment, error = record_vendor_bill_payment(
             bill,
@@ -2827,6 +2828,9 @@ def bill_make_payment(request, pk):
             reference,
             request.user,
             credit_card=credit_card,
+            cheque_number=request.POST.get('cheque_number', '').strip(),
+            cheque_bank=request.POST.get('cheque_bank', '').strip(),
+            cheque_date=cheque_date,
         )
         if error:
             messages.error(request, error)

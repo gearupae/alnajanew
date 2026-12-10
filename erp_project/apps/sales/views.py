@@ -3469,6 +3469,9 @@ def invoice_receive_payment(request, pk):
         bank_account_id = request.POST.get('bank_account')
         payment_date = request.POST.get('payment_date')
         reference = request.POST.get('reference', '')
+        cheque_number = request.POST.get('cheque_number', '').strip()
+        cheque_bank = request.POST.get('cheque_bank', '').strip()
+        cheque_date_raw = request.POST.get('cheque_date', '')
         
         try:
             amount = Decimal(amount)
@@ -3504,7 +3507,15 @@ def invoice_receive_payment(request, pk):
                 payment_date = date.today()
         except ValueError:
             payment_date = date.today()
-        
+
+        # Parse optional cheque date (cheque method only)
+        cheque_date = None
+        if payment_method == 'cheque' and cheque_date_raw:
+            try:
+                cheque_date = datetime.strptime(cheque_date_raw, '%Y-%m-%d').date()
+            except ValueError:
+                cheque_date = None
+
         # Create Payment record
         payment = Payment.objects.create(
             payment_type='received',
@@ -3517,6 +3528,9 @@ def invoice_receive_payment(request, pk):
             reference=reference or invoice.invoice_number,
             invoice=invoice,
             bank_account=bank_account,
+            cheque_number=cheque_number if payment_method == 'cheque' else '',
+            cheque_bank=cheque_bank if payment_method == 'cheque' else '',
+            cheque_date=cheque_date,
             status='draft',
         )
         

@@ -77,6 +77,9 @@ def record_vendor_bill_payment(
     reference,
     user,
     credit_card=None,
+    cheque_number='',
+    cheque_bank='',
+    cheque_date=None,
 ):
     """
     Record payment for a vendor bill and post clearing journal entry.
@@ -127,6 +130,9 @@ def record_vendor_bill_payment(
         bank_account=bank_account if payment_method != 'card' else None,
         cash_account=cash_gl_account,
         credit_card=credit_card if payment_method == 'card' else None,
+        cheque_number=cheque_number if payment_method == 'cheque' else '',
+        cheque_bank=cheque_bank if payment_method == 'cheque' else '',
+        cheque_date=cheque_date if payment_method == 'cheque' else None,
         status='draft',
     )
 

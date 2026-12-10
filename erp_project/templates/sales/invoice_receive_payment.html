@@ -62,9 +62,24 @@
                         </div>
                     </div>
                     
+                    <div class="row mb-3 d-none" id="chequeFields">
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Number</label>
+                            <input type="text" name="cheque_number" class="form-control" placeholder="Cheque no.">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Bank</label>
+                            <input type="text" name="cheque_bank" class="form-control" placeholder="Drawee bank">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Date</label>
+                            <input type="date" name="cheque_date" class="form-control">
+                        </div>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label">Reference / Receipt Number</label>
-                        <input type="text" name="reference" class="form-control" 
+                        <input type="text" name="reference" class="form-control"
                                placeholder="e.g., Check number, transfer reference">
                     </div>
                     
@@ -165,6 +180,14 @@ function syncBankRequired() {
         bankDiv.style.display = 'block';
         bankSelect.required = (method === 'bank' || method === 'cheque');
     }
+    var chequeFields = document.getElementById('chequeFields');
+    var isCheque = method === 'cheque';
+    chequeFields.classList.toggle('d-none', !isCheque);
+    chequeFields.querySelectorAll('input').forEach(function(inp) {
+        if (inp.name === 'cheque_number' || inp.name === 'cheque_bank' || inp.name === 'cheque_date') {
+            inp.required = isCheque;
+        }
+    });
 }
 syncBankRequired();
 </script>
