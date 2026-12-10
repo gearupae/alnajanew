@@ -299,6 +299,11 @@
                                 <i class="fas fa-arrow-up me-2 text-danger"></i>Outgoing Cheques
                             </a>
                         </li>
+                        <li>
+                            <a class="dropdown-item" href="{% url 'reports:cheque_register' %}">
+                                <i class="fas fa-money-check me-2"></i>Cheque Register
+                            </a>
+                        </li>
                         <li><hr class="dropdown-divider"></li>
                         <li>
                             <a class="dropdown-item" href="{% url 'finance:budget_list' %}">
@@ -810,6 +815,12 @@
     </a>
     <a class="dropdown-item" href="{% url 'finance:tax_reconciliation' %}">
         <i class="fas fa-link me-2"></i>Tax Reconciliation
+    </a>
+
+    <hr class="dropdown-divider">
+    <h6 class="dropdown-header">Cheques</h6>
+    <a class="dropdown-item" href="{% url 'reports:cheque_register' %}">
+        <i class="fas fa-money-check me-2"></i>Cheque Register
     </a>
 </div>
 
