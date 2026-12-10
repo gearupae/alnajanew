@@ -13,6 +13,22 @@ from .models import (
 )
 
 
+def _validate_cheque_fields(form, cleaned):
+    """Require cheque number/bank/date when the cheque method is chosen;
+    clear them otherwise. Shared by the advance forms."""
+    if cleaned.get('payment_method') == 'cheque':
+        if not cleaned.get('cheque_number'):
+            form.add_error('cheque_number', 'Cheque number is required for cheque payments.')
+        if not cleaned.get('cheque_bank'):
+            form.add_error('cheque_bank', 'Cheque bank is required for cheque payments.')
+        if not cleaned.get('cheque_date'):
+            form.add_error('cheque_date', 'Cheque date is required for cheque payments.')
+    else:
+        cleaned['cheque_number'] = ''
+        cleaned['cheque_bank'] = ''
+        cleaned['cheque_date'] = None
+
+
 class _BootstrapMixin:
     """Apply Bootstrap classes to all form fields."""
     def __init__(self, *args, **kwargs):
@@ -33,9 +49,11 @@ class _BootstrapMixin:
 class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
     class Meta:
         model = CustomerAdvance
-        fields = ['date', 'project', 'reference', 'bank_account', 'amount', 'vat_amount', 'notes']
+        fields = ['date', 'project', 'reference', 'payment_method', 'bank_account',
+                  'cheque_number', 'cheque_bank', 'cheque_date', 'amount', 'vat_amount', 'notes']
         widgets = {
             'date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'cheque_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
         }
 
     def __init__(self, *args, customer=None, user=None, **kwargs):
@@ -45,6 +63,8 @@ class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
         from apps.core.visibility import filter_projects_for_user
 
         self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        for f in ('cheque_number', 'cheque_bank', 'cheque_date'):
+            self.fields[f].required = False
         self.fields['vat_amount'].help_text = 'Auto-calculated at 5% — you may override.'
         self.fields['amount'].widget.attrs['id'] = 'id_ca_amount'
         self.fields['vat_amount'].widget.attrs['id'] = 'id_ca_vat_amount'
@@ -74,6 +94,7 @@ class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
             self.add_error('amount', 'Amount must be greater than zero.')
         if vat < 0:
             self.add_error('vat_amount', 'VAT amount cannot be negative.')
+        _validate_cheque_fields(self, cleaned)
         project = cleaned.get('project')
         customer = getattr(self, 'customer', None)
         if project and customer and project.customer_id != customer.pk:
@@ -168,21 +189,30 @@ class CustomerAdvanceApplicationForm(_BootstrapMixin, forms.ModelForm):
 class VendorAdvanceForm(_BootstrapMixin, forms.ModelForm):
     class Meta:
         model = VendorAdvance
-        fields = ['date', 'reference', 'bank_account', 'amount', 'notes']
+        fields = ['date', 'reference', 'payment_method', 'bank_account',
+                  'cheque_number', 'cheque_bank', 'cheque_date', 'amount', 'notes']
         widgets = {
             'date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'cheque_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         from apps.finance.models import BankAccount
         self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        for f in ('cheque_number', 'cheque_bank', 'cheque_date'):
+            self.fields[f].required = False
 
     def clean_amount(self):
         amount = self.cleaned_data.get('amount')
         if not amount or amount <= 0:
             raise forms.ValidationError('Amount must be greater than zero.')
         return amount
+
+    def clean(self):
+        cleaned = super().clean()
+        _validate_cheque_fields(self, cleaned)
+        return cleaned
 
 
 class VendorAdvanceApplicationForm(_BootstrapMixin, forms.ModelForm):

@@ -42,9 +42,32 @@
                     {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors|join:", " }}</div>{% endif %}
                 </div>
                 <div class="col-md-3">
+                    <label class="form-label">Payment Method <span class="text-danger">*</span></label>
+                    {{ form.payment_method }}
+                </div>
+                <div class="col-md-3">
                     <label class="form-label">Bank Account <span class="text-danger">*</span></label>
                     {{ form.bank_account }}
                     {% if form.bank_account.errors %}<div class="text-danger small">{{ form.bank_account.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12 d-none" id="ca-cheque-fields">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Number <span class="text-danger">*</span></label>
+                            {{ form.cheque_number }}
+                            {% if form.cheque_number.errors %}<div class="text-danger small">{{ form.cheque_number.errors|join:", " }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Bank <span class="text-danger">*</span></label>
+                            {{ form.cheque_bank }}
+                            {% if form.cheque_bank.errors %}<div class="text-danger small">{{ form.cheque_bank.errors|join:", " }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Date <span class="text-danger">*</span></label>
+                            {{ form.cheque_date }}
+                            {% if form.cheque_date.errors %}<div class="text-danger small">{{ form.cheque_date.errors|join:", " }}</div>{% endif %}
+                        </div>
+                    </div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Project</label>
@@ -92,6 +115,20 @@
                     <label class="form-label text-muted small">Bank</label>
                     <p class="mb-0">{{ advance.bank_account.name }}</p>
                 </div>
+                {% if advance.cheque_number %}
+                <div class="col-md-3">
+                    <label class="form-label text-muted small">Cheque No.</label>
+                    <p class="mb-0">{{ advance.cheque_number }}</p>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label text-muted small">Cheque Bank</label>
+                    <p class="mb-0">{{ advance.cheque_bank|default:"—" }}</p>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label text-muted small">Cheque Date</label>
+                    <p class="mb-0">{{ advance.cheque_date|date:"d/m/Y"|default:"—" }}</p>
+                </div>
+                {% endif %}
             </div>
             <div class="row g-3">
                 <div class="col-md-4">
@@ -148,6 +185,17 @@ document.addEventListener('DOMContentLoaded', function () {
         vatInput.addEventListener('input', calcVatTotal);
     }
     calcVatTotal();
+
+    var methodSel = document.getElementById('id_payment_method');
+    var chequeFields = document.getElementById('ca-cheque-fields');
+    function toggleCheque() {
+        var isCheque = methodSel && methodSel.value === 'cheque';
+        if (chequeFields) chequeFields.classList.toggle('d-none', !isCheque);
+    }
+    if (methodSel) {
+        methodSel.addEventListener('change', toggleCheque);
+        toggleCheque();
+    }
 });
 </script>
 {% endif %}

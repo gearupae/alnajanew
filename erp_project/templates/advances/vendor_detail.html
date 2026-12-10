@@ -160,12 +160,35 @@
                                 {{ form.date }}
                             </div>
                             <div class="col-md-3">
+                                <label class="form-label">Payment Method <span class="text-danger">*</span></label>
+                                {{ form.payment_method }}
+                            </div>
+                            <div class="col-md-3">
                                 <label class="form-label">Bank Account <span class="text-danger">*</span></label>
                                 {{ form.bank_account }}
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">Amount <span class="text-danger">*</span></label>
                                 {{ form.amount }}
+                            </div>
+                            <div class="col-12 d-none" id="va-cheque-fields">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label">Cheque Number <span class="text-danger">*</span></label>
+                                        {{ form.cheque_number }}
+                                        {% if form.cheque_number.errors %}<div class="text-danger small">{{ form.cheque_number.errors }}</div>{% endif %}
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">Cheque Bank <span class="text-danger">*</span></label>
+                                        {{ form.cheque_bank }}
+                                        {% if form.cheque_bank.errors %}<div class="text-danger small">{{ form.cheque_bank.errors }}</div>{% endif %}
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">Cheque Date <span class="text-danger">*</span></label>
+                                        {{ form.cheque_date }}
+                                        {% if form.cheque_date.errors %}<div class="text-danger small">{{ form.cheque_date.errors }}</div>{% endif %}
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Reference / Note</label>
@@ -347,4 +370,18 @@
         </div>
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var methodSel = document.getElementById('id_payment_method');
+    var chequeFields = document.getElementById('va-cheque-fields');
+    function toggleCheque() {
+        var isCheque = methodSel && methodSel.value === 'cheque';
+        if (chequeFields) chequeFields.classList.toggle('d-none', !isCheque);
+    }
+    if (methodSel) {
+        methodSel.addEventListener('change', toggleCheque);
+        toggleCheque();
+    }
+});
+</script>
 {% endblock %}

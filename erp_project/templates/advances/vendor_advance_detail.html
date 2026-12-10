@@ -64,6 +64,20 @@
     <div class="overview-label">Bank Account</div>
     <div class="overview-value">{{ advance.bank_account.name }}</div>
 </div>
+                    {% if advance.cheque_number %}
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque No.</div>
+    <div class="overview-value">{{ advance.cheque_number }}</div>
+</div>
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque Bank</div>
+    <div class="overview-value">{{ advance.cheque_bank|default:"—" }}</div>
+</div>
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque Date</div>
+    <div class="overview-value">{{ advance.cheque_date|date:"d/m/Y"|default:"—" }}</div>
+</div>
+                    {% endif %}
                     <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Reference / Note</div>
     <div class="overview-value">{{ advance.reference|default:"—" }}</div>

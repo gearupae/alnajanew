@@ -59,6 +59,19 @@ class CustomerAdvance(BaseModel):
         related_name='customer_advances',
     )
 
+    # How the advance was received (the cheque fields are instrument details
+    # only — a cheque is still deposited into the selected bank account).
+    PAYMENT_METHOD_CHOICES = [('bank', 'Bank Transfer'), ('cheque', 'Cheque')]
+    payment_method = models.CharField(
+        max_length=20, choices=PAYMENT_METHOD_CHOICES, default='bank',
+    )
+    cheque_number = models.CharField(max_length=100, blank=True, default='')
+    cheque_bank = models.CharField(
+        max_length=200, blank=True, default='',
+        help_text='Bank the cheque is drawn on',
+    )
+    cheque_date = models.DateField(null=True, blank=True)
+
     # Amounts
     amount = models.DecimalField(max_digits=15, decimal_places=2, help_text='Amount excluding VAT')
     vat_amount = models.DecimalField(
@@ -375,6 +388,20 @@ class VendorAdvance(BaseModel):
         on_delete=models.PROTECT,
         related_name='vendor_advances',
     )
+
+    # How the advance was paid (cheque fields are instrument details only —
+    # a cheque is still drawn on the selected bank account).
+    PAYMENT_METHOD_CHOICES = [('bank', 'Bank Transfer'), ('cheque', 'Cheque')]
+    payment_method = models.CharField(
+        max_length=20, choices=PAYMENT_METHOD_CHOICES, default='bank',
+    )
+    cheque_number = models.CharField(max_length=100, blank=True, default='')
+    cheque_bank = models.CharField(
+        max_length=200, blank=True, default='',
+        help_text='Bank the cheque is drawn on',
+    )
+    cheque_date = models.DateField(null=True, blank=True)
+
     amount = models.DecimalField(max_digits=15, decimal_places=2)
     applied_amount = models.DecimalField(
         max_digits=15, decimal_places=2,
