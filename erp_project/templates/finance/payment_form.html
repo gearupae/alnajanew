@@ -113,6 +113,25 @@
                     {{ form.cash_account }}
                     {% if form.cash_account.errors %}<div class="text-danger small">{{ form.cash_account.errors }}</div>{% endif %}
                 </div>
+                <div class="col-12 d-none" id="cheque-fields">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Number <span class="text-danger">*</span></label>
+                            {{ form.cheque_number }}
+                            {% if form.cheque_number.errors %}<div class="text-danger small">{{ form.cheque_number.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Bank <span class="text-danger">*</span></label>
+                            {{ form.cheque_bank }}
+                            {% if form.cheque_bank.errors %}<div class="text-danger small">{{ form.cheque_bank.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Cheque Date <span class="text-danger">*</span></label>
+                            {{ form.cheque_date }}
+                            {% if form.cheque_date.errors %}<div class="text-danger small">{{ form.cheque_date.errors }}</div>{% endif %}
+                        </div>
+                    </div>
+                </div>
                 <div class="col-md-6">
                     <label class="form-label">Post to Account <span class="text-danger">*</span></label>
                     {{ form.account }}
@@ -189,6 +208,7 @@ $(function () {
     const typeField = document.getElementById('id_payment_type');
     const bankField = document.getElementById('bank-account-field');
     const cashField = document.getElementById('cash-account-field');
+    const chequeFields = document.getElementById('cheque-fields');
     const partyCustomerField = document.getElementById('party-customer-field');
     const partyVendorField = document.getElementById('party-vendor-field');
     const dateField = document.getElementById('id_payment_date');
@@ -204,6 +224,7 @@ $(function () {
         const isCash = method === 'cash';
         if (bankField) bankField.classList.toggle('d-none', isCash);
         if (cashField) cashField.classList.toggle('d-none', !isCash);
+        if (chequeFields) chequeFields.classList.toggle('d-none', method !== 'cheque');
     }
 
     function togglePartyField() {

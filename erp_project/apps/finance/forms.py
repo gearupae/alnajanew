@@ -223,9 +223,14 @@ class PaymentForm(forms.ModelForm):
         fields = [
             'payment_type', 'payment_method', 'payment_date', 'amount',
             'reference', 'notes', 'bank_account', 'cash_account', 'account',
+            'cheque_number', 'cheque_bank', 'cheque_date',
         ]
         widgets = {
             'payment_date': forms.DateInput(
+                attrs={'type': 'date', 'class': 'form-control'},
+                format='%Y-%m-%d',
+            ),
+            'cheque_date': forms.DateInput(
                 attrs={'type': 'date', 'class': 'form-control'},
                 format='%Y-%m-%d',
             ),
@@ -257,6 +262,11 @@ class PaymentForm(forms.ModelForm):
                 field.widget.attrs['class'] = 'form-control'
 
         self.fields['payment_date'].input_formats = ['%Y-%m-%d']
+        self.fields['cheque_date'].input_formats = ['%Y-%m-%d']
+        # Cheque fields are optional at field level; required only for the
+        # cheque method, enforced in clean().
+        for f in ('cheque_number', 'cheque_bank', 'cheque_date'):
+            self.fields[f].required = False
         if not self.instance.pk and not self.is_bound:
             self.fields['payment_date'].initial = date.today()
             self.fields['payment_type'].initial = 'received'
@@ -315,6 +325,19 @@ class PaymentForm(forms.ModelForm):
             cleaned_data['bank_account'] = None
         if payment_method != 'cash' and cash_account:
             cleaned_data['cash_account'] = None
+
+        # Cheque instrument details: required for cheque, cleared otherwise.
+        if payment_method == 'cheque':
+            if not cleaned_data.get('cheque_number'):
+                self.add_error('cheque_number', 'Cheque number is required for cheque payments.')
+            if not cleaned_data.get('cheque_bank'):
+                self.add_error('cheque_bank', 'Cheque bank is required for cheque payments.')
+            if not cleaned_data.get('cheque_date'):
+                self.add_error('cheque_date', 'Cheque date is required for cheque payments.')
+        else:
+            cleaned_data['cheque_number'] = ''
+            cleaned_data['cheque_bank'] = ''
+            cleaned_data['cheque_date'] = None
 
         payment_type = cleaned_data.get('payment_type')
         party_customer = cleaned_data.get('party_customer')

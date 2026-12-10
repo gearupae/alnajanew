@@ -93,6 +93,45 @@ def sales_report(request):
 
 
 @login_required
+def cheque_register(request):
+    """Tracking register of all cheque payments (received and made)."""
+    if not _reports_permission(request):
+        messages.error(request, 'Permission denied.')
+        return redirect('dashboard')
+
+    from django.db.models import Q, Sum
+    from apps.finance.models import Payment
+
+    qs = (
+        Payment.objects.filter(is_active=True, payment_method='cheque')
+        .select_related('bank_account')
+        .order_by('-cheque_date', '-payment_date', '-id')
+    )
+
+    ptype = (request.GET.get('type') or '').strip()
+    if ptype in ('received', 'made'):
+        qs = qs.filter(payment_type=ptype)
+
+    search = (request.GET.get('search') or '').strip()
+    if search:
+        qs = qs.filter(
+            Q(cheque_number__icontains=search)
+            | Q(cheque_bank__icontains=search)
+            | Q(party_name__icontains=search)
+        )
+
+    context = {
+        'title': 'Cheque Register',
+        'payments': qs,
+        'total_received': qs.filter(payment_type='received').aggregate(s=Sum('amount'))['s'] or 0,
+        'total_made': qs.filter(payment_type='made').aggregate(s=Sum('amount'))['s'] or 0,
+        'type_filter': ptype,
+        'search': search,
+    }
+    return render(request, 'reports/cheque_register.html', context)
+
+
+@login_required
 def project_report_internal(request):
     if not _reports_permission(request):
         messages.error(request, 'Permission denied.')

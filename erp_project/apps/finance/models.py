@@ -1585,6 +1585,14 @@ class Payment(BaseModel):
         related_name='payments',
     )
 
+    # Cheque instrument details (cheque payment method only)
+    cheque_number = models.CharField(max_length=100, blank=True, default='')
+    cheque_bank = models.CharField(
+        max_length=200, blank=True, default='',
+        help_text='Bank the cheque is drawn on',
+    )
+    cheque_date = models.DateField(null=True, blank=True)
+
     # Post to GL account for direct/on-account payments
     account = models.ForeignKey(
         Account,

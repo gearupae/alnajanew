@@ -91,6 +91,24 @@
     <div class="overview-value">{{ payment.account.code }} — {{ payment.account.name }}</div>
 </div>
                     {% endif %}
+                    {% if payment.cheque_number %}
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque number</div>
+    <div class="overview-value">{{ payment.cheque_number }}</div>
+</div>
+                    {% endif %}
+                    {% if payment.cheque_bank %}
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque bank</div>
+    <div class="overview-value">{{ payment.cheque_bank }}</div>
+</div>
+                    {% endif %}
+                    {% if payment.cheque_date %}
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque date</div>
+    <div class="overview-value">{{ payment.cheque_date|date:"d/m/Y" }}</div>
+</div>
+                    {% endif %}
                     {% if payment.reference %}
                     <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Reference</div>

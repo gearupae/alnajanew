@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1">
+                <li class="breadcrumb-item"><a href="{% url 'reports:index' %}">Reports</a></li>
+                <li class="breadcrumb-item active">Cheque Register</li>
+            </ol>
+        </nav>
+        <h4 class="mb-0 fw-bold">{{ title }}</h4>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <div class="text-muted small">Cheques Received</div>
+                <div class="h5 fw-bold text-success mb-0">AED {{ total_received|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <div class="text-muted small">Cheques Paid</div>
+                <div class="h5 fw-bold text-danger mb-0">AED {{ total_made|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body">
+        <form method="get" class="row g-2 mb-3">
+            <div class="col-md-5">
+                <input type="text" name="search" class="form-control" placeholder="Search cheque no., bank, or party…" value="{{ search }}">
+            </div>
+            <div class="col-md-3">
+                <select name="type" class="form-select">
+                    <option value="">All types</option>
+                    <option value="received" {% if type_filter == 'received' %}selected{% endif %}>Received</option>
+                    <option value="made" {% if type_filter == 'made' %}selected{% endif %}>Made</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search me-1"></i>Filter</button>
+            </div>
+            <div class="col-md-2">
+                <a href="{% url 'reports:cheque_register' %}" class="btn btn-light w-100">Reset</a>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Cheque #</th>
+                        <th>Cheque Bank</th>
+                        <th>Cheque Date</th>
+                        <th>Type</th>
+                        <th>Party</th>
+                        <th>Payment #</th>
+                        <th>Status</th>
+                        <th class="text-end">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                    <tr>
+                        <td class="fw-medium">{{ p.cheque_number|default:"—" }}</td>
+                        <td>{{ p.cheque_bank|default:"—" }}</td>
+                        <td>{{ p.cheque_date|date:"d/m/Y"|default:"—" }}</td>
+                        <td>
+                            {% if p.payment_type == 'received' %}
+                            <span class="badge bg-success-subtle text-success">Received</span>
+                            {% else %}
+                            <span class="badge bg-danger-subtle text-danger">Made</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ p.party_display_name|default:"—" }}</td>
+                        <td><a href="{% url 'finance:payment_detail' p.pk %}">{{ p.payment_number }}</a></td>
+                        <td class="text-capitalize">{{ p.get_status_display }}</td>
+                        <td class="text-end fw-medium">AED {{ p.amount|floatformat:2|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="8" class="text-center text-muted py-4">No cheque payments found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
