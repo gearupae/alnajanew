@@ -104,6 +104,7 @@ def cheque_register(request):
     from django.urls import reverse
     from apps.finance.models import Payment
     from apps.advances.models import CustomerAdvance, VendorAdvance
+    from apps.purchase.models import ExpenseClaim
 
     ptype = (request.GET.get('type') or '').strip()
     search = (request.GET.get('search') or '').strip().lower()
@@ -173,6 +174,26 @@ def cheque_register(request):
             'url': reverse('advances:vendor_advance_detail', args=[a.pk]),
             'status': a.get_status_display(),
             'amount': a.amount or Decimal('0'),
+        })
+
+    # 4) Expense claims paid by cheque
+    for c in (ExpenseClaim.objects.filter(is_active=True, status='paid')
+              .exclude(cheque_number='')
+              .select_related('employee', 'paid_from_bank')):
+        party = c.employee.get_full_name() or c.employee.get_username()
+        if not _matches(c.cheque_number, c.cheque_bank, party):
+            continue
+        rows.append({
+            'source': 'Expense Claim',
+            'cheque_number': c.cheque_number,
+            'cheque_bank': c.cheque_bank,
+            'cheque_date': c.cheque_date,
+            'type': 'made',
+            'party': party,
+            'ref': c.claim_number,
+            'url': reverse('purchase:expenseclaim_detail', args=[c.pk]),
+            'status': c.get_status_display(),
+            'amount': c.total_amount or Decimal('0'),
         })
 
     if ptype in ('received', 'made'):

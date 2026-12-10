@@ -2405,7 +2405,10 @@ def expenseclaim_pay(request, pk):
                     credit_card=form.cleaned_data.get('credit_card'),
                     payment_date=form.cleaned_data['payment_date'],
                     reference=form.cleaned_data['payment_reference'],
-                    user=request.user
+                    user=request.user,
+                    cheque_number=form.cleaned_data.get('cheque_number', ''),
+                    cheque_bank=form.cleaned_data.get('cheque_bank', ''),
+                    cheque_date=form.cleaned_data.get('cheque_date'),
                 )
                 from apps.core.audit import audit_expense_pay
                 audit_expense_pay(claim, request.user, request=request)

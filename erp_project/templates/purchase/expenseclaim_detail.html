@@ -139,6 +139,28 @@
                             <label class="form-label">Reference</label>
                             {{ payment_form.payment_reference }}
                         </div>
+                        <div class="col-md-12 mb-2" id="chequeToggleWrap">
+                            <div class="form-check">
+                                {{ payment_form.is_cheque }}
+                                <label class="form-check-label" for="{{ payment_form.is_cheque.id_for_label }}">Paid by cheque</label>
+                            </div>
+                        </div>
+                        <div class="col-12 mb-2 d-none" id="chequeFieldsWrap">
+                            <div class="row">
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label">Cheque Number</label>
+                                    {{ payment_form.cheque_number }}
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label">Cheque Bank</label>
+                                    {{ payment_form.cheque_bank }}
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label">Cheque Date</label>
+                                    {{ payment_form.cheque_date }}
+                                </div>
+                            </div>
+                        </div>
                         <div class="col-md-12 mb-1 d-flex justify-content-end">
                             <button type="submit" class="btn btn-success px-4"
                                     onclick="return confirm('Process payment of AED {{ claim.total_amount|floatformat:2 }}?')">
@@ -157,13 +179,25 @@
                     var bankWrap = document.getElementById('bankSourceWrap');
                     var cardWrap = document.getElementById('cardSourceWrap');
                     var hint = document.getElementById('cardSourceHint');
+                    var chequeToggleWrap = document.getElementById('chequeToggleWrap');
+                    var chequeFieldsWrap = document.getElementById('chequeFieldsWrap');
+                    var chequeChk = document.querySelector('[data-is-cheque="true"]');
+                    function toggleCheque() {
+                        var isCard = sel.value === 'card';
+                        var showCheque = !isCard && chequeChk && chequeChk.checked;
+                        if (chequeFieldsWrap) chequeFieldsWrap.classList.toggle('d-none', !showCheque);
+                    }
                     function toggle() {
                         var isCard = sel.value === 'card';
                         bankWrap.classList.toggle('d-none', isCard);
                         cardWrap.classList.toggle('d-none', !isCard);
                         if (hint) hint.style.display = isCard ? '' : 'none';
+                        if (chequeToggleWrap) chequeToggleWrap.classList.toggle('d-none', isCard);
+                        if (isCard && chequeChk) chequeChk.checked = false;
+                        toggleCheque();
                     }
                     sel.addEventListener('change', toggle);
+                    if (chequeChk) chequeChk.addEventListener('change', toggleCheque);
                     toggle();
                 })();
                 </script>
@@ -315,6 +349,20 @@
     <div class="overview-label">Paid date</div>
     <div class="overview-value">{% if claim.paid_date %}{{ claim.paid_date|date:"d/m/Y" }}{% else %}—{% endif %}</div>
 </div>
+                    {% if claim.cheque_number %}
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque number</div>
+    <div class="overview-value">{{ claim.cheque_number }}</div>
+</div>
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque bank</div>
+    <div class="overview-value">{{ claim.cheque_bank|default:"—" }}</div>
+</div>
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque date</div>
+    <div class="overview-value">{{ claim.cheque_date|date:"d/m/Y"|default:"—" }}</div>
+</div>
+                    {% endif %}
                     <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Payment reference</div>
     <div class="overview-value">{{ claim.payment_reference|default:"—" }}</div>

@@ -1681,6 +1681,11 @@ class ExpenseClaim(BaseModel):
     paid_date = models.DateField(null=True, blank=True)
     payment_reference = models.CharField(max_length=100, blank=True)
 
+    # Cheque instrument details (when paid by cheque from a bank account)
+    cheque_number = models.CharField(max_length=100, blank=True, default='')
+    cheque_bank = models.CharField(max_length=200, blank=True, default='')
+    cheque_date = models.DateField(null=True, blank=True)
+
     # Reversal tracking (set when a paid claim is reversed/voided)
     reversed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1824,7 +1829,8 @@ class ExpenseClaim(BaseModel):
         
         return journal
     
-    def post_payment_journal(self, bank_account=None, payment_date=None, reference='', user=None, credit_card=None):
+    def post_payment_journal(self, bank_account=None, payment_date=None, reference='', user=None, credit_card=None,
+                             cheque_number='', cheque_bank='', cheque_date=None):
         """
         Post journal entry on payment.
         Uses Account Mapping (SAP/Oracle-style Account Determination) for account selection.
@@ -1903,10 +1909,20 @@ class ExpenseClaim(BaseModel):
         self.paid_from_card = credit_card
         self.paid_date = payment_date
         self.payment_reference = reference
+        # Cheque instrument details (only meaningful for a bank cheque payment)
+        if bank_account and cheque_number:
+            self.cheque_number = cheque_number
+            self.cheque_bank = cheque_bank
+            self.cheque_date = cheque_date
+        else:
+            self.cheque_number = ''
+            self.cheque_bank = ''
+            self.cheque_date = None
         self.status = 'paid'
         self.save(update_fields=[
             'payment_journal_entry', 'paid_from_bank', 'paid_from_card',
             'paid_date', 'payment_reference', 'status',
+            'cheque_number', 'cheque_bank', 'cheque_date',
         ])
 
         return journal

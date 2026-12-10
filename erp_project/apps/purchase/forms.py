@@ -953,7 +953,24 @@ class ExpenseClaimPaymentForm(forms.Form):
     payment_reference = forms.CharField(
         max_length=100,
         required=False,
-        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., Check #, Transfer Ref'})
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., Transfer Ref'})
+    )
+    is_cheque = forms.BooleanField(
+        required=False,
+        label='Paid by cheque',
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input', 'data-is-cheque': 'true'})
+    )
+    cheque_number = forms.CharField(
+        max_length=100, required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Cheque no.'})
+    )
+    cheque_bank = forms.CharField(
+        max_length=200, required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Drawee bank'})
+    )
+    cheque_date = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'})
     )
 
     def __init__(self, *args, **kwargs):
@@ -973,10 +990,24 @@ class ExpenseClaimPaymentForm(forms.Form):
             if not cleaned.get('credit_card'):
                 self.add_error('credit_card', 'Select the credit card used for this payment.')
             cleaned['bank_account'] = None
+            # A card payment is never a cheque.
+            cleaned['is_cheque'] = False
         else:
             if not cleaned.get('bank_account'):
                 self.add_error('bank_account', 'Select the bank or cash account to pay from.')
             cleaned['credit_card'] = None
+
+        if cleaned.get('is_cheque') and source != 'card':
+            if not cleaned.get('cheque_number'):
+                self.add_error('cheque_number', 'Cheque number is required for cheque payments.')
+            if not cleaned.get('cheque_bank'):
+                self.add_error('cheque_bank', 'Cheque bank is required for cheque payments.')
+            if not cleaned.get('cheque_date'):
+                self.add_error('cheque_date', 'Cheque date is required for cheque payments.')
+        else:
+            cleaned['cheque_number'] = ''
+            cleaned['cheque_bank'] = ''
+            cleaned['cheque_date'] = None
         return cleaned
 
 
