@@ -2143,6 +2143,7 @@ class ExpenseClaimListView(PermissionRequiredMixin, ListView):
         if search:
             queryset = queryset.filter(
                 Q(claim_number__icontains=search) |
+                Q(description__icontains=search) |
                 Q(employee__first_name__icontains=search) |
                 Q(employee__last_name__icontains=search)
             )

@@ -370,6 +370,9 @@ function mountConsumableItemSelect2(selectEl) {
         },
     });
     $el.off('select2:open.consumableAjax').on('select2:open.consumableAjax', triggerConsumableSelect2AjaxSearch);
+    $el.off('select2:select.consumableAutoRow').on('select2:select.consumableAutoRow', function() {
+        ensureTrailingEmptyConsumableRow();
+    });
     const current = selectEl.value || '';
     if (current) {
         $el.val(current).trigger('change.select2');
@@ -398,6 +401,32 @@ function initConsumableItemRow(row) {
     const selectEl = row.querySelector('select.consumable-item-select, select[name*="-item"]');
     if (selectEl) {
         initConsumableItemSelect2(selectEl);
+        if (!$(selectEl).data('select2')) {
+            selectEl.addEventListener('change', ensureTrailingEmptyConsumableRow);
+        }
+    }
+}
+
+function getVisibleConsumableRows() {
+    return Array.prototype.filter.call(
+        document.querySelectorAll('#itemsBody .item-row'),
+        function(row) { return row.style.display !== 'none'; }
+    );
+}
+
+function isConsumableRowFilled(row) {
+    const sel = row.querySelector('select.consumable-item-select, select[name*="-item"]');
+    return !!(sel && String(sel.value || '').trim());
+}
+
+function ensureTrailingEmptyConsumableRow() {
+    const rows = getVisibleConsumableRows();
+    if (!rows.length) {
+        addItemRow();
+        return;
+    }
+    if (isConsumableRowFilled(rows[rows.length - 1])) {
+        addItemRow();
     }
 }
 
@@ -435,6 +464,7 @@ $(function() {
             initConsumableItemRow(row);
         }
     });
+    ensureTrailingEmptyConsumableRow();
 });
 </script>
 {% endblock %}

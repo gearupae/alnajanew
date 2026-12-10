@@ -42,6 +42,7 @@
                     <tr>
                         <th>Claim #</th>
                         <th>Employee</th>
+                        <th>Description</th>
                         <th>Date</th>
                         <th class="text-end">Amount (AED)</th>
                         <th class="text-end">VAT</th>
@@ -58,6 +59,7 @@
                             </a>
                         </td>
                         <td>{{ claim.employee.get_full_name|default:claim.employee.username }}</td>
+                        <td class="small" style="max-width: 22rem;">{{ claim.description|default:"—"|truncatechars:80 }}</td>
                         <td>{{ claim.claim_date|date:"d/m/Y" }}</td>
                         <td class="text-end fw-bold">{{ claim.total_amount|floatformat:2 }}</td>
                         <td class="text-end">{{ claim.total_vat|floatformat:2 }}</td>
@@ -90,7 +92,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">
+                        <td colspan="8" class="text-center py-5 text-muted">
                             <i class="fas fa-receipt fa-3x mb-3 d-block opacity-25"></i>
                             No expense claims found.
                         </td>
