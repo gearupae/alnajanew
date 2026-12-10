@@ -106,11 +106,13 @@ def user_is_any_estimate_approver(user) -> bool:
 def user_is_estimate_approver_portal(user) -> bool:
     """
     Simplified estimates list for configured estimate approvers.
-    Superusers keep the full estimates workspace.
+    Superusers and org-wide viewers keep the full estimates workspace.
     """
+    from apps.core.visibility import user_has_elevated_data_access
+
     if not user_is_any_estimate_approver(user):
         return False
-    if user.is_superuser:
+    if user.is_superuser or user_has_elevated_data_access(user):
         return False
     return PermissionChecker.has_permission(user, 'sales', 'view')
 

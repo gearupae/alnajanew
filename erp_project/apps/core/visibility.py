@@ -11,38 +11,48 @@ SCOPED_MODULES = frozenset({'crm', 'sales', 'projects', 'purchase'})
 ELEVATED_ROLE_CODES = frozenset({'super_admin', 'admin', 'manager'})
 
 
+def _active_user_roles(user):
+    """Active UserRole rows with active ERP roles."""
+    if not user or not user.is_authenticated:
+        return UserRole.objects.none()
+    return UserRole.objects.filter(
+        user=user,
+        is_active=True,
+        role__is_active=True,
+    ).select_related('role')
+
+
 def get_user_role_codes(user):
     if not user or not user.is_authenticated:
         return frozenset()
     if user.is_superuser:
         return frozenset({'superuser'})
-    return frozenset(
-        UserRole.objects.filter(user=user, is_active=True).values_list('role__code', flat=True)
-    )
+    return frozenset(_active_user_roles(user).values_list('role__code', flat=True))
 
 
 def user_has_elevated_data_access(user):
-    """Superusers and admin roles see all records in scoped modules."""
+    """Users who see all records in scoped modules (not only own/assigned)."""
     if not user or not user.is_authenticated:
         return False
     if user.is_superuser:
         return True
-    codes = get_user_role_codes(user)
-    if ELEVATED_ROLE_CODES & codes:
+    roles = _active_user_roles(user)
+    if roles.filter(role__code__in=ELEVATED_ROLE_CODES).exists():
         return True
-    from apps.settings_app.models import Role
+    if roles.filter(role__can_view_all_data=True).exists():
+        return True
+    return roles.filter(role__is_system_role=True).exists()
 
-    if Role.objects.filter(
-        code__in=codes,
-        is_active=True,
-        can_view_all_data=True,
-    ).exists():
+
+def user_inventory_sees_all_requests(user):
+    """Consumable / inventory request lists: org-wide vs own requests only."""
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_superuser or user_has_elevated_data_access(user):
         return True
-    return Role.objects.filter(
-        code__in=codes,
-        is_active=True,
-        is_system_role=True,
-    ).exists()
+    from apps.core.utils import PermissionChecker
+
+    return PermissionChecker.has_permission(user, 'inventory', 'edit')
 
 
 def crm_show_my_leads_label(user):

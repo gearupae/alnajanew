@@ -1787,8 +1787,9 @@ class ConsumableRequestListView(PermissionRequiredMixin, ListView):
             'project',
         ).prefetch_related('items')
         
-        # Non-admins only see their own requests
-        if not user.is_superuser and not PermissionChecker.has_permission(user, 'inventory', 'edit'):
+        from apps.core.visibility import user_inventory_sees_all_requests
+
+        if not user_inventory_sees_all_requests(user):
             queryset = queryset.filter(requested_by=user)
         
         # Filters
@@ -1816,9 +1817,11 @@ class ConsumableRequestListView(PermissionRequiredMixin, ListView):
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        from apps.core.visibility import user_inventory_sees_all_requests
+
         user = self.request.user
-        is_admin = user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'edit')
-        
+        is_admin = user_inventory_sees_all_requests(user)
+
         context['title'] = 'Consumable Requests'
         context['status_choices'] = ConsumableRequest.STATUS_CHOICES
         context['is_admin'] = is_admin
@@ -1982,10 +1985,11 @@ def consumable_request_detail(request, pk):
         pk=pk
     )
     
+    from apps.core.visibility import user_inventory_sees_all_requests
+
     user = request.user
-    is_admin = user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'edit')
-    
-    # Non-admins can only view their own requests
+    is_admin = user_inventory_sees_all_requests(user)
+
     if not is_admin and consumable_request.requested_by != user:
         messages.error(request, 'Permission denied.')
         return redirect('inventory:consumable_request_list')
