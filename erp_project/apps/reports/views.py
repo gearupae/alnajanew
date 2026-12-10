@@ -94,39 +94,104 @@ def sales_report(request):
 
 @login_required
 def cheque_register(request):
-    """Tracking register of all cheque payments (received and made)."""
+    """Tracking register of every cheque — finance payments plus customer and
+    vendor advances received/paid by cheque."""
     if not _reports_permission(request):
         messages.error(request, 'Permission denied.')
         return redirect('dashboard')
 
-    from django.db.models import Q, Sum
+    from decimal import Decimal
+    from django.urls import reverse
     from apps.finance.models import Payment
-
-    qs = (
-        Payment.objects.filter(is_active=True, payment_method='cheque')
-        .select_related('bank_account')
-        .order_by('-cheque_date', '-payment_date', '-id')
-    )
+    from apps.advances.models import CustomerAdvance, VendorAdvance
 
     ptype = (request.GET.get('type') or '').strip()
-    if ptype in ('received', 'made'):
-        qs = qs.filter(payment_type=ptype)
+    search = (request.GET.get('search') or '').strip().lower()
 
-    search = (request.GET.get('search') or '').strip()
-    if search:
-        qs = qs.filter(
-            Q(cheque_number__icontains=search)
-            | Q(cheque_bank__icontains=search)
-            | Q(party_name__icontains=search)
+    rows = []
+
+    def _matches(number, bank, party):
+        if not search:
+            return True
+        return any(
+            search in (v or '').lower() for v in (number, bank, party)
         )
+
+    # 1) Finance payments made/received by cheque
+    for p in (Payment.objects.filter(is_active=True, payment_method='cheque')
+              .select_related('bank_account')):
+        party = p.party_display_name
+        if not _matches(p.cheque_number, p.cheque_bank, party):
+            continue
+        rows.append({
+            'source': 'Payment',
+            'cheque_number': p.cheque_number,
+            'cheque_bank': p.cheque_bank,
+            'cheque_date': p.cheque_date,
+            'type': p.payment_type,  # received / made
+            'party': party,
+            'ref': p.payment_number,
+            'url': reverse('finance:payment_detail', args=[p.pk]),
+            'status': p.get_status_display(),
+            'amount': p.amount or Decimal('0'),
+        })
+
+    # 2) Customer advances received by cheque
+    for a in (CustomerAdvance.objects.filter(is_active=True, payment_method='cheque')
+              .select_related('customer')):
+        party = (a.customer.display_name or a.customer.name
+                 or a.customer.customer_number)
+        if not _matches(a.cheque_number, a.cheque_bank, party):
+            continue
+        rows.append({
+            'source': 'Customer Advance',
+            'cheque_number': a.cheque_number,
+            'cheque_bank': a.cheque_bank,
+            'cheque_date': a.cheque_date,
+            'type': 'received',
+            'party': party,
+            'ref': a.advance_number,
+            'url': reverse('advances:customer_advance_detail', args=[a.pk]),
+            'status': a.get_status_display(),
+            'amount': a.total_amount or Decimal('0'),
+        })
+
+    # 3) Vendor advances paid by cheque
+    for a in (VendorAdvance.objects.filter(is_active=True, payment_method='cheque')
+              .select_related('vendor')):
+        party = a.vendor.name or a.vendor.vendor_number
+        if not _matches(a.cheque_number, a.cheque_bank, party):
+            continue
+        rows.append({
+            'source': 'Vendor Advance',
+            'cheque_number': a.cheque_number,
+            'cheque_bank': a.cheque_bank,
+            'cheque_date': a.cheque_date,
+            'type': 'made',
+            'party': party,
+            'ref': a.advance_number,
+            'url': reverse('advances:vendor_advance_detail', args=[a.pk]),
+            'status': a.get_status_display(),
+            'amount': a.amount or Decimal('0'),
+        })
+
+    if ptype in ('received', 'made'):
+        rows = [r for r in rows if r['type'] == ptype]
+
+    # Newest cheque first; rows without a cheque date sort last.
+    from datetime import date as _date
+    rows.sort(key=lambda r: r['cheque_date'] or _date.min, reverse=True)
+
+    total_received = sum((r['amount'] for r in rows if r['type'] == 'received'), Decimal('0'))
+    total_made = sum((r['amount'] for r in rows if r['type'] == 'made'), Decimal('0'))
 
     context = {
         'title': 'Cheque Register',
-        'payments': qs,
-        'total_received': qs.filter(payment_type='received').aggregate(s=Sum('amount'))['s'] or 0,
-        'total_made': qs.filter(payment_type='made').aggregate(s=Sum('amount'))['s'] or 0,
+        'rows': rows,
+        'total_received': total_received,
+        'total_made': total_made,
         'type_filter': ptype,
-        'search': search,
+        'search': request.GET.get('search', ''),
     }
     return render(request, 'reports/cheque_register.html', context)
 

@@ -62,32 +62,34 @@
                         <th>Cheque Bank</th>
                         <th>Cheque Date</th>
                         <th>Type</th>
+                        <th>Source</th>
                         <th>Party</th>
-                        <th>Payment #</th>
+                        <th>Ref #</th>
                         <th>Status</th>
                         <th class="text-end">Amount</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for p in payments %}
+                    {% for r in rows %}
                     <tr>
-                        <td class="fw-medium">{{ p.cheque_number|default:"—" }}</td>
-                        <td>{{ p.cheque_bank|default:"—" }}</td>
-                        <td>{{ p.cheque_date|date:"d/m/Y"|default:"—" }}</td>
+                        <td class="fw-medium">{{ r.cheque_number|default:"—" }}</td>
+                        <td>{{ r.cheque_bank|default:"—" }}</td>
+                        <td>{{ r.cheque_date|date:"d/m/Y"|default:"—" }}</td>
                         <td>
-                            {% if p.payment_type == 'received' %}
+                            {% if r.type == 'received' %}
                             <span class="badge bg-success-subtle text-success">Received</span>
                             {% else %}
                             <span class="badge bg-danger-subtle text-danger">Made</span>
                             {% endif %}
                         </td>
-                        <td>{{ p.party_display_name|default:"—" }}</td>
-                        <td><a href="{% url 'finance:payment_detail' p.pk %}">{{ p.payment_number }}</a></td>
-                        <td class="text-capitalize">{{ p.get_status_display }}</td>
-                        <td class="text-end fw-medium">AED {{ p.amount|floatformat:2|intcomma }}</td>
+                        <td><span class="text-muted small">{{ r.source }}</span></td>
+                        <td>{{ r.party|default:"—" }}</td>
+                        <td><a href="{{ r.url }}">{{ r.ref }}</a></td>
+                        <td class="text-capitalize">{{ r.status }}</td>
+                        <td class="text-end fw-medium">AED {{ r.amount|floatformat:2|intcomma }}</td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="8" class="text-center text-muted py-4">No cheque payments found.</td></tr>
+                    <tr><td colspan="9" class="text-center text-muted py-4">No cheques found.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
