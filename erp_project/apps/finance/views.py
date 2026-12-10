@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import ListView, CreateView, UpdateView, DetailView, TemplateView
 from django.urls import reverse, reverse_lazy
-from django.db.models import Q, Sum, F
+from django.db.models import Q, Sum, F, Count
 from django.db.models.functions import Coalesce
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -187,6 +187,16 @@ class JournalEntryListView(PermissionRequiredMixin, ListView):
         return context
 
 
+def journal_entry_leaf_accounts():
+    """Active GL accounts that can receive postings (no active child accounts)."""
+    return (
+        Account.objects.filter(is_active=True)
+        .annotate(active_child_count=Count('children', filter=Q(children__is_active=True)))
+        .filter(active_child_count=0)
+        .order_by('code')
+    )
+
+
 class JournalEntryCreateView(CreatePermissionMixin, CreateView):
     model = JournalEntry
     form_class = JournalEntryForm
@@ -202,7 +212,12 @@ class JournalEntryCreateView(CreatePermissionMixin, CreateView):
             context['lines_formset'] = JournalEntryLineFormSet(self.request.POST)
         else:
             context['lines_formset'] = JournalEntryLineFormSet()
-        context['accounts'] = Account.objects.filter(is_active=True).order_by('code')
+        accounts = journal_entry_leaf_accounts()
+        context['accounts'] = accounts
+        context['accounts_json'] = [
+            {'id': acc.id, 'label': f'{acc.code} - {acc.name}'}
+            for acc in accounts
+        ]
         return context
     
     def form_valid(self, form):
@@ -254,7 +269,12 @@ class JournalEntryUpdateView(UpdatePermissionMixin, UpdateView):
             context['lines_formset'] = JournalEntryLineFormSet(self.request.POST, instance=self.object)
         else:
             context['lines_formset'] = JournalEntryLineFormSet(instance=self.object)
-        context['accounts'] = Account.objects.filter(is_active=True).order_by('code')
+        accounts = journal_entry_leaf_accounts()
+        context['accounts'] = accounts
+        context['accounts_json'] = [
+            {'id': acc.id, 'label': f'{acc.code} - {acc.name}'}
+            for acc in accounts
+        ]
         return context
     
     def form_valid(self, form):

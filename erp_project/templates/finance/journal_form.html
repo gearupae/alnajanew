@@ -1,5 +1,18 @@
 {% extends 'base.html' %}
 
+{% block extra_css %}
+<style>
+    .journal-account-select2-dropdown { z-index: 1060; }
+    #journalLinesTable td .select2-container {
+        display: block;
+        width: 100%;
+    }
+    #journalLinesTable td .select2-container .select2-selection {
+        min-height: calc(1.5em + 0.75rem + 2px);
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
     <nav aria-label="breadcrumb">
@@ -44,7 +57,7 @@
         <div class="card-body p-0">
             {{ lines_formset.management_form }}
             <div class="table-responsive">
-                <table class="table mb-0">
+                <table class="table mb-0" id="journalLinesTable">
                     <thead>
                         <tr>
                             <th style="width:35%">Account</th>
@@ -59,8 +72,8 @@
                         <tr class="line-row">
                             <td>
                                 {{ line_form.id }}
-                                <select name="{{ line_form.prefix }}-account" class="form-select account-select">
-                                    <option value="">Select Account</option>
+                                <select name="{{ line_form.prefix }}-account" class="form-select journal-account-select">
+                                    <option value=""></option>
                                     {% for acc in accounts %}
                                     <option value="{{ acc.id }}" {% if line_form.instance.account_id == acc.id %}selected{% endif %}>
                                         {{ acc.code }} - {{ acc.name }}
@@ -110,43 +123,145 @@
     <a href="{% url 'finance:journal_list' %}" class="btn btn-light">Cancel</a>
 </form>
 
+{{ accounts_json|json_script:"journal-accounts-data" }}
+{% endblock %}
+
 {% block extra_js %}
 <script>
-let formCount = {{ lines_formset.total_form_count }};
-const accountsOptions = `<option value="">Select Account</option>{% for acc in accounts %}<option value="{{ acc.id }}">{{ acc.code }} - {{ acc.name }}</option>{% endfor %}`;
+let accountsData = [];
+try {
+    accountsData = JSON.parse(document.getElementById('journal-accounts-data').textContent);
+} catch (e) {
+    accountsData = [];
+}
 
-// Turn a plain account <select> into a searchable Select2 dropdown
-function initAccountSelect2(el) {
-    if (typeof $ === 'undefined' || !$.fn.select2) return;
+let formCount = {{ lines_formset.total_form_count }};
+const linesFormPrefix = '{{ lines_formset.prefix }}';
+const totalFormsInputId = 'id_{{ lines_formset.prefix }}-TOTAL_FORMS';
+
+function escapeHtml(text) {
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/"/g, '&quot;');
+}
+
+function buildAccountsOptions(selectedId) {
+    let html = '<option value=""></option>';
+    for (const acc of accountsData) {
+        const sel = String(selectedId) === String(acc.id) ? ' selected' : '';
+        html += `<option value="${acc.id}"${sel}>${escapeHtml(acc.label)}</option>`;
+    }
+    return html;
+}
+
+function destroyAccountSelect2(el) {
     const $el = $(el);
-    if ($el.hasClass('select2-hidden-accessible')) return; // already initialized
-    $el.select2({
-        theme: 'bootstrap-5',
-        width: '100%',
-        placeholder: 'Search account…',
-        allowClear: true,
+    if (!$el.length) return;
+    const $td = $el.closest('td');
+    if ($el.data('select2')) {
+        try {
+            $el.select2('destroy');
+        } catch (e) {
+            /* partial init — clean up below */
+        }
+    }
+    $el.removeClass('select2-hidden-accessible');
+    $el.removeAttr('data-select2-id aria-hidden tabindex');
+    if ($td.length) {
+        $td.find('.select2-container').remove();
+    } else {
+        $el.nextAll('.select2-container').remove();
+    }
+}
+
+function pruneOrphanJournalSelect2Containers(el) {
+    const $el = $(el);
+    const inst = $el.data('select2');
+    const $td = $el.closest('td');
+    if (!inst || !$td.length) return;
+    const linked = inst.$container && inst.$container[0];
+    $td.find('.select2-container').each(function () {
+        if (this !== linked) {
+            $(this).remove();
+        }
+    });
+    if (inst.$container) {
+        inst.$container.removeClass('select2-hidden-accessible').show();
+    }
+}
+
+function populateAccountSelect(el, selectedId) {
+    const selected = selectedId != null && selectedId !== ''
+        ? String(selectedId)
+        : (el.value ? String(el.value) : '');
+    el.innerHTML = '';
+    el.appendChild(new Option('', '', false, false));
+    for (const acc of accountsData) {
+        const id = String(acc.id);
+        el.appendChild(new Option(acc.label, id, false, id === selected));
+    }
+}
+
+function journalAccountSelect2Data() {
+    return accountsData.map(function (acc) {
+        return { id: String(acc.id), text: acc.label };
     });
 }
 
-function initAllAccountSelects() {
-    document.querySelectorAll('select.account-select').forEach(initAccountSelect2);
+function initAccountSelect2(el) {
+    if (typeof $ === 'undefined' || !$.fn.select2 || !el) return;
+    const $el = $(el);
+    const selected = $el.val() || null;
+    destroyAccountSelect2(el);
+    $el.empty();
+    $el.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        data: journalAccountSelect2Data(),
+        placeholder: 'Search account…',
+        allowClear: true,
+        minimumResultsForSearch: 0,
+        dropdownParent: $(document.body),
+        dropdownCssClass: 'journal-account-select2-dropdown',
+    });
+    if (selected) {
+        $el.val(String(selected)).trigger('change');
+    } else {
+        $el.val(null).trigger('change');
+    }
+    pruneOrphanJournalSelect2Containers(el);
 }
+
+function pruneAllJournalAccountSelect2() {
+    document.querySelectorAll('select.journal-account-select').forEach(pruneOrphanJournalSelect2Containers);
+}
+
+function initAllAccountSelects() {
+    document.querySelectorAll('select.journal-account-select').forEach(initAccountSelect2);
+    pruneAllJournalAccountSelect2();
+    window.setTimeout(pruneAllJournalAccountSelect2, 0);
+    window.setTimeout(pruneAllJournalAccountSelect2, 100);
+}
+
+window.addEventListener('load', pruneAllJournalAccountSelect2);
 
 function addLineRow() {
     const tbody = document.getElementById('linesBody');
     const newRow = document.createElement('tr');
     newRow.className = 'line-row';
     newRow.innerHTML = `
-        <td><select name="lines-${formCount}-account" class="form-select account-select">${accountsOptions}</select></td>
-        <td><input type="text" name="lines-${formCount}-description" class="form-control"></td>
-        <td><input type="number" name="lines-${formCount}-debit" class="form-control line-debit" value="0" step="0.01" min="0" onchange="calculateTotals()"></td>
-        <td><input type="number" name="lines-${formCount}-credit" class="form-control line-credit" value="0" step="0.01" min="0" onchange="calculateTotals()"></td>
+        <td><select name="${linesFormPrefix}-${formCount}-account" class="form-select journal-account-select"></select></td>
+        <td><input type="text" name="${linesFormPrefix}-${formCount}-description" class="form-control"></td>
+        <td><input type="number" name="${linesFormPrefix}-${formCount}-debit" class="form-control line-debit" value="0" step="0.01" min="0" onchange="calculateTotals()"></td>
+        <td><input type="number" name="${linesFormPrefix}-${formCount}-credit" class="form-control line-credit" value="0" step="0.01" min="0" onchange="calculateTotals()"></td>
         <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeLineRow(this)"><i class="fas fa-times"></i></button></td>
     `;
     tbody.appendChild(newRow);
-    initAccountSelect2(newRow.querySelector('select.account-select'));
+    initAccountSelect2(newRow.querySelector('select.journal-account-select'));
     formCount++;
-    document.getElementById('id_lines-TOTAL_FORMS').value = formCount;
+    const totalEl = document.getElementById(totalFormsInputId);
+    if (totalEl) totalEl.value = formCount;
 }
 
 function removeLineRow(btn) {
@@ -166,22 +281,16 @@ function calculateTotals() {
     });
     document.getElementById('totalDebit').textContent = totalDebit.toFixed(2);
     document.getElementById('totalCredit').textContent = totalCredit.toFixed(2);
-    
+
     const diff = Math.abs(totalDebit - totalCredit);
     const diffEl = document.getElementById('difference');
     diffEl.textContent = diff.toFixed(2);
     diffEl.className = diff === 0 ? 'fw-bold text-success' : 'fw-bold text-danger';
 }
 
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     calculateTotals();
     initAllAccountSelects();
 });
 </script>
 {% endblock %}
-{% endblock %}
-
-
-
-
-
