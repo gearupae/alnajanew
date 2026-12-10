@@ -1,4 +1,4 @@
-"""Pad existing tax invoice numbers to SI/MM/YYYY/NNN (e.g. SI/12/2026/1 → SI/12/2026/001)."""
+"""Normalize tax invoice numbers to SI/MM/YY/NNN (e.g. SI/12/2026/001 → SI/12/26/001)."""
 
 from django.core.management.base import BaseCommand
 
@@ -6,7 +6,7 @@ from apps.sales.invoice_numbering import reformat_existing_sales_invoice_numbers
 
 
 class Command(BaseCommand):
-    help = 'Reformat SI invoice numbers to SI/MM/YYYY/NNN (3-digit sequence, 2-digit month).'
+    help = 'Reformat SI invoice numbers to SI/MM/YY/NNN (2-digit year, 3-digit sequence).'
 
     def add_arguments(self, parser):
         parser.add_argument('--dry-run', action='store_true')

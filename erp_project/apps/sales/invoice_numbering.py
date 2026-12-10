@@ -1,4 +1,4 @@
-"""Sales tax invoice number: SI/{month}/{year}/{n} (sequence resets each calendar month)."""
+"""Sales tax invoice number: SI/{month}/{yy}/{n} (sequence resets each calendar month)."""
 
 from __future__ import annotations
 
@@ -6,16 +6,27 @@ import re
 
 from django.utils import timezone
 
-_SI_PATTERN = re.compile(r'^SI/(\d{1,2})/(\d{4})/(\d+)$', re.IGNORECASE)
+# Prefer 4-digit year first so SI/12/2026/001 is not parsed as month=12, year=20.
+_SI_PATTERN = re.compile(r'^SI/(\d{1,2})/(\d{4}|\d{2})/(\d+)$', re.IGNORECASE)
+
+
+def _full_year(year: int) -> int:
+    if year < 100:
+        return 2000 + year
+    return year
+
+
+def _year_token(year: int) -> str:
+    return f'{_full_year(year) % 100:02d}'
 
 
 def format_sales_invoice_number(month: int, year: int, seq: int) -> str:
-    """SI/12/2026/001 — 2-digit month, 3-digit monthly sequence."""
-    return f'SI/{month:02d}/{year}/{seq:03d}'
+    """SI/12/26/001 — 2-digit month, 2-digit year, 3-digit monthly sequence."""
+    return f'SI/{month:02d}/{_year_token(year)}/{seq:03d}'
 
 
 def normalize_sales_invoice_number(number: str) -> str | None:
-    """Pad an existing SI/{m}/{yyyy}/{n} value to SI/MM/YYYY/NNN, or None if not SI format."""
+    """Normalize SI/{m}/{yy|yyyy}/{n} to SI/MM/YY/NNN, or None if not SI format."""
     if not number:
         return None
     match = _SI_PATTERN.match(str(number).strip())
@@ -29,7 +40,7 @@ def normalize_sales_invoice_number(number: str) -> str | None:
 
 
 def reformat_existing_sales_invoice_numbers(*, dry_run: bool = False) -> list[tuple[str, str]]:
-    """Rename SI/12/2026/1 → SI/12/2026/001. Sequence and month in the number are kept."""
+    """Rename SI/12/2026/001 → SI/12/26/001. Sequence and month in the number are kept."""
     from django.db import transaction
 
     from apps.finance.models import JournalEntry, JournalEntryLine, Payment
@@ -106,7 +117,7 @@ def generate_sales_invoice_number(invoice_date=None, *, exclude_pk=None) -> str:
     max_seq = 0
     for number in qs.values_list('invoice_number', flat=True):
         match = _SI_PATTERN.match(number.strip())
-        if match and int(match.group(1)) == month and int(match.group(2)) == year:
+        if match and int(match.group(1)) == month and _full_year(int(match.group(2))) == year:
             max_seq = max(max_seq, int(match.group(3)))
 
     return format_sales_invoice_number(month, year, max_seq + 1)

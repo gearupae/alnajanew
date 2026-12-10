@@ -201,7 +201,7 @@ NUMBER_SERIES = {
     'VENDOR': {'prefix': 'VEND', 'padding': 4},
     # Quotations use QUOT-1900 in apps.sales.estimate_numbering (not generate_number).
     'ESTIMATE': {'prefix': 'QUOT', 'padding': 0},
-    # Sales tax invoices use SI/{MM}/{YYYY}/{nnn} in apps.sales.invoice_numbering (not generate_number).
+    # Sales tax invoices use SI/{MM}/{YY}/{nnn} in apps.sales.invoice_numbering (not generate_number).
     'INVOICE': {'prefix': 'INV', 'padding': 4},
     'PURCHASE_REQUEST': {'prefix': 'PR', 'padding': 4},
     'SERVICE_REQUEST': {'prefix': 'SR', 'padding': 4},
