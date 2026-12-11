@@ -830,6 +830,9 @@ class JournalEntry(BaseModel):
         _VAT_ALLOWED_SOURCES = frozenset({
             'sales', 'purchase', 'vat', 'vat_return', 'opening_balance', 'system',
             'sales_credit_note', 'purchase_debit_note',
+            # Expense claims legitimately recover Input VAT (employee pays a
+            # VAT-inclusive expense; the company reclaims it), same as a purchase.
+            'expense_claim',
         })
         if not is_reversal and self.source_module not in _VAT_ALLOWED_SOURCES:
             _vat_cats = frozenset({'tax_receivables', 'tax_payables'})
@@ -1079,9 +1082,49 @@ class JournalEntryLine(models.Model):
         """Validate journal line."""
         if self.debit > 0 and self.credit > 0:
             raise ValidationError("A line cannot have both debit and credit amounts.")
-        
+
         if self.debit == 0 and self.credit == 0:
             raise ValidationError("Either debit or credit must be greater than zero.")
+
+    # Once the parent journal entry is posted (or reversed) it is immutable:
+    # the only correction path is a reversal (SAP/Oracle compliant). We enforce
+    # that at the model level so the financial fields of a posted line cannot be
+    # changed or the line deleted through any code path, while still allowing the
+    # non-financial bank-reconciliation flags to be updated post-posting.
+    _FROZEN_JE_STATUSES = ('posted', 'reversed')
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding:
+            original = (
+                JournalEntryLine.objects
+                .select_related('journal_entry')
+                .filter(pk=self.pk)
+                .first()
+            )
+            if original and original.journal_entry.status in self._FROZEN_JE_STATUSES:
+                if (original.account_id != self.account_id
+                        or original.debit != self.debit
+                        or original.credit != self.credit):
+                    raise ValidationError(
+                        "This journal entry is posted and immutable. Correct it with "
+                        "a reversal — a line's account or amount cannot be edited."
+                    )
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.journal_entry_id:
+            status = (
+                JournalEntry.objects
+                .filter(pk=self.journal_entry_id)
+                .values_list('status', flat=True)
+                .first()
+            )
+            if status in self._FROZEN_JE_STATUSES:
+                raise ValidationError(
+                    "This journal entry is posted and immutable. Reverse the entry "
+                    "instead of deleting its lines."
+                )
+        super().delete(*args, **kwargs)
 
 
 class TaxCode(BaseModel):
