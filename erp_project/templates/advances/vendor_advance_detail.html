@@ -61,8 +61,13 @@
                             </a></div>
 </div>
                     <div class="col-6 col-md-4 col-xl-3">
+    {% if advance.payment_method == 'card' %}
+    <div class="overview-label">Credit Card</div>
+    <div class="overview-value">{{ advance.credit_card }}</div>
+    {% else %}
     <div class="overview-label">Bank Account</div>
-    <div class="overview-value">{{ advance.bank_account.name }}</div>
+    <div class="overview-value">{{ advance.bank_account.name|default:"—" }}</div>
+    {% endif %}
 </div>
                     {% if advance.cheque_number %}
                     <div class="col-6 col-md-4 col-xl-3">

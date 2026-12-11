@@ -399,7 +399,7 @@ def vendor_detail(request, pk):
 
     advances = VendorAdvance.objects.filter(
         vendor=vendor, is_active=True
-    ).select_related('bank_account', 'journal_entry').order_by('-date')
+    ).select_related('bank_account', 'credit_card', 'journal_entry').order_by('-date')
 
     recent_orders = PurchaseOrder.objects.filter(
         vendor=vendor, is_active=True

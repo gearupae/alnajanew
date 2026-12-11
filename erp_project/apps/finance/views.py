@@ -4812,6 +4812,127 @@ def cash_flow(request):
 
 
 @login_required
+def advances_report(request):
+    """
+    Advances report (Finance → Reports → Advances).
+
+    Two tabs — customer and vendor — listing every recorded advance with the
+    amount, date, who recorded it, the project it relates to, and whether it has
+    been converted (applied) to an invoice/bill, including links to those
+    documents. Unapplied customer advances are the ones that risk double VAT if
+    a separate invoice is later raised without applying the advance, so they are
+    flagged here.
+    """
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'finance', 'view')):
+        messages.error(request, 'Permission denied.')
+        return redirect('dashboard')
+
+    from apps.advances.models import CustomerAdvance, VendorAdvance
+
+    tab = request.GET.get('tab', 'customer')
+    if tab not in ('customer', 'vendor'):
+        tab = 'customer'
+
+    rows = []
+    totals = {
+        'amount': Decimal('0.00'), 'vat': Decimal('0.00'), 'total': Decimal('0.00'),
+        'applied': Decimal('0.00'), 'balance': Decimal('0.00'),
+    }
+
+    if tab == 'customer':
+        qs = (
+            CustomerAdvance.objects.filter(is_active=True)
+            .select_related('customer', 'project', 'created_by')
+            .prefetch_related('applications__invoice')
+            .order_by('-date', '-id')
+        )
+        for adv in qs:
+            links = [
+                {
+                    'number': app.invoice.invoice_number if app.invoice else '(deleted)',
+                    'pk': app.invoice_id,
+                    'amount': app.amount_applied,
+                    'url_name': 'sales:invoice_detail',
+                }
+                for app in adv.applications.all() if app.is_active
+            ]
+            party = getattr(adv.customer, 'display_name', None) or adv.customer.name
+            rows.append({
+                'number': adv.advance_number,
+                'detail_url': reverse('advances:customer_advance_detail', args=[adv.pk]),
+                'date': adv.date,
+                'party': party,
+                'party_url': reverse('advances:customer_advance_tab', args=[adv.customer_id]),
+                'project': adv.project,
+                'amount': adv.amount,
+                'vat': adv.vat_amount,
+                'total': adv.total_amount,
+                'applied': adv.applied_amount,
+                'balance': adv.balance,
+                'status': adv.get_status_display(),
+                'posted': adv.status == 'posted',
+                'created_by': adv.created_by,
+                'links': links,
+                'converted': adv.applied_amount > 0,
+                'fully_applied': adv.balance <= 0 and adv.applied_amount > 0,
+            })
+            totals['amount'] += adv.amount
+            totals['vat'] += adv.vat_amount
+            totals['total'] += adv.total_amount
+            totals['applied'] += adv.applied_amount
+            totals['balance'] += adv.balance
+    else:
+        qs = (
+            VendorAdvance.objects.filter(is_active=True)
+            .select_related('vendor', 'created_by')
+            .prefetch_related('applications__bill')
+            .order_by('-date', '-id')
+        )
+        for adv in qs:
+            links = [
+                {
+                    'number': app.bill.bill_number if app.bill else '(deleted)',
+                    'pk': app.bill_id,
+                    'amount': app.amount_applied,
+                    'url_name': 'purchase:bill_detail',
+                }
+                for app in adv.applications.all() if app.is_active
+            ]
+            rows.append({
+                'number': adv.advance_number,
+                'detail_url': reverse('advances:vendor_advance_detail', args=[adv.pk]),
+                'date': adv.date,
+                'party': adv.vendor.name,
+                'party_url': reverse('advances:vendor_detail', args=[adv.vendor_id]),
+                'project': None,
+                'amount': adv.amount,
+                'vat': Decimal('0.00'),
+                'total': adv.amount,
+                'applied': adv.applied_amount,
+                'balance': adv.balance,
+                'status': adv.get_status_display(),
+                'posted': adv.status == 'posted',
+                'created_by': adv.created_by,
+                'links': links,
+                'converted': adv.applied_amount > 0,
+                'fully_applied': adv.balance <= 0 and adv.applied_amount > 0,
+            })
+            totals['amount'] += adv.amount
+            totals['total'] += adv.amount
+            totals['applied'] += adv.applied_amount
+            totals['balance'] += adv.balance
+
+    context = {
+        'title': 'Advances Report',
+        'tab': tab,
+        'rows': rows,
+        'totals': totals,
+        'is_customer': tab == 'customer',
+    }
+    return render(request, 'finance/advances_report.html', context)
+
+
+@login_required
 def ar_aging(request):
     """
     Accounts Receivable Aging Report.

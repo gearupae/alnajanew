@@ -235,6 +235,9 @@
                         <div class="col-md-6" id="bulkBankAccountDiv">
                             <select name="bank_account" class="form-select" id="bulkBankAccount"></select>
                         </div>
+                        <div class="col-md-6 d-none" id="bulkCreditCardDiv">
+                            <select name="credit_card" class="form-select" id="bulkCreditCard"></select>
+                        </div>
                         <div class="col-12">
                             <input type="text" name="reference" class="form-control" placeholder="e.g., Check number, transfer reference">
                         </div>
@@ -319,12 +322,17 @@
 
     var paymentMethod = document.getElementById('bulkPaymentMethod');
     var bankDiv = document.getElementById('bulkBankAccountDiv');
-    if (paymentMethod && bankDiv) {
-        paymentMethod.addEventListener('change', function() {
-            var method = this.value;
-            var isCash = method === 'petty_cash' || method === 'cash_in_office' || method === 'cash';
-            bankDiv.style.display = isCash ? 'none' : 'block';
-        });
+    var cardDiv = document.getElementById('bulkCreditCardDiv');
+    function updatePaymentSourceVisibility() {
+        if (!paymentMethod) return;
+        var method = paymentMethod.value;
+        var isCash = method === 'petty_cash' || method === 'cash_in_office' || method === 'cash';
+        var isCard = method === 'card';
+        if (bankDiv) bankDiv.classList.toggle('d-none', isCash || isCard);
+        if (cardDiv) cardDiv.classList.toggle('d-none', !isCard);
+    }
+    if (paymentMethod) {
+        paymentMethod.addEventListener('change', updatePaymentSourceVisibility);
     }
 
     if (makePaymentBtn) {
@@ -406,6 +414,28 @@
                     emptyOpt.textContent = 'No bank accounts configured';
                     bankSelect.appendChild(emptyOpt);
                 }
+
+                var cardSelect = document.getElementById('bulkCreditCard');
+                if (cardSelect) {
+                    cardSelect.innerHTML = '';
+                    var creditCards = data.credit_cards || [];
+                    if (creditCards.length) {
+                        creditCards.forEach(function(card) {
+                            var opt = document.createElement('option');
+                            opt.value = card.id;
+                            opt.textContent = card.name;
+                            cardSelect.appendChild(opt);
+                        });
+                    } else {
+                        var emptyCardOpt = document.createElement('option');
+                        emptyCardOpt.value = '';
+                        emptyCardOpt.textContent = 'No credit cards configured';
+                        cardSelect.appendChild(emptyCardOpt);
+                    }
+                }
+
+                if (paymentMethod) paymentMethod.value = 'bank';
+                updatePaymentSourceVisibility();
 
                 showBulkPaymentModal();
             })

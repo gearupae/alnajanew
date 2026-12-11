@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <div>
+        <h4 class="mb-0 fw-bold">{{ title }}</h4>
+        <small class="text-muted">Customer and vendor advances, and whether each has been applied to an invoice/bill.</small>
+    </div>
+    <div class="btn-group">
+        <button class="btn btn-outline-dark" onclick="window.print()">
+            <i class="fas fa-print me-2"></i>Print
+        </button>
+    </div>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+        <a class="nav-link {% if is_customer %}active{% endif %}" href="?tab=customer">
+            <i class="fas fa-user me-1"></i>Customer Advances
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if not is_customer %}active{% endif %}" href="?tab=vendor">
+            <i class="fas fa-truck me-1"></i>Vendor Advances
+        </a>
+    </li>
+</ul>
+
+{% if is_customer %}
+<div class="alert alert-info small">
+    <i class="fas fa-info-circle me-1"></i>
+    A customer advance posts VAT when received; that VAT is reversed when the advance is applied to the invoice.
+    Advances marked <span class="badge bg-warning text-dark">Not applied</span> below still carry their VAT —
+    apply them to the invoice (don't raise a separate un-linked invoice) to avoid counting VAT twice.
+</div>
+{% endif %}
+
+<div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Advance #</th>
+                    <th>Date</th>
+                    <th>{% if is_customer %}Customer{% else %}Vendor{% endif %}</th>
+                    {% if is_customer %}<th>Project</th>{% endif %}
+                    <th class="text-end">Amount</th>
+                    {% if is_customer %}<th class="text-end">VAT</th><th class="text-end">Total</th>{% endif %}
+                    <th class="text-end">Applied</th>
+                    <th class="text-end">Unapplied</th>
+                    <th>Recorded by</th>
+                    <th>Applied to {% if is_customer %}invoice{% else %}bill{% endif %}</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr>
+                    <td><a href="{{ r.detail_url }}" class="text-decoration-none fw-medium">{{ r.number }}</a></td>
+                    <td>{{ r.date|date:"d/m/Y" }}</td>
+                    <td><a href="{{ r.party_url }}" class="text-decoration-none">{{ r.party }}</a></td>
+                    {% if is_customer %}<td>{% if r.project %}{{ r.project.project_code }}{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endif %}
+                    <td class="text-end">AED {{ r.amount|floatformat:2|intcomma }}</td>
+                    {% if is_customer %}
+                    <td class="text-end">{{ r.vat|floatformat:2|intcomma }}</td>
+                    <td class="text-end fw-semibold">AED {{ r.total|floatformat:2|intcomma }}</td>
+                    {% endif %}
+                    <td class="text-end">{{ r.applied|floatformat:2|intcomma }}</td>
+                    <td class="text-end fw-semibold">{{ r.balance|floatformat:2|intcomma }}</td>
+                    <td class="small text-muted">{% if r.created_by %}{{ r.created_by.get_full_name|default:r.created_by.username }}{% else %}—{% endif %}</td>
+                    <td class="small">
+                        {% if r.links %}
+                            {% for l in r.links %}
+                                <a href="{% url l.url_name l.pk %}" class="d-block text-decoration-none">
+                                    {{ l.number }} <span class="text-muted">(AED {{ l.amount|floatformat:2|intcomma }})</span>
+                                </a>
+                            {% endfor %}
+                        {% elif r.converted %}
+                            <span class="text-muted">applied</span>
+                        {% else %}
+                            <span class="badge bg-warning text-dark">Not applied</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not r.posted %}
+                            <span class="badge bg-secondary">{{ r.status }}</span>
+                        {% elif r.fully_applied %}
+                            <span class="badge bg-success">Fully applied</span>
+                        {% elif r.converted %}
+                            <span class="badge bg-info text-dark">Partly applied</span>
+                        {% else %}
+                            <span class="badge bg-warning text-dark">Open</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="{% if is_customer %}11{% else %}8{% endif %}" class="text-center text-muted py-4">No advances recorded.</td></tr>
+                {% endfor %}
+            </tbody>
+            {% if rows %}
+            <tfoot class="table-light fw-semibold">
+                <tr>
+                    <td colspan="{% if is_customer %}4{% else %}3{% endif %}" class="text-end">Totals</td>
+                    <td class="text-end">AED {{ totals.amount|floatformat:2|intcomma }}</td>
+                    {% if is_customer %}
+                    <td class="text-end">{{ totals.vat|floatformat:2|intcomma }}</td>
+                    <td class="text-end">AED {{ totals.total|floatformat:2|intcomma }}</td>
+                    {% endif %}
+                    <td class="text-end">{{ totals.applied|floatformat:2|intcomma }}</td>
+                    <td class="text-end">{{ totals.balance|floatformat:2|intcomma }}</td>
+                    <td colspan="3"></td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</div>
+{% endblock %}

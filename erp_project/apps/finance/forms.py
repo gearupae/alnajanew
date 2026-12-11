@@ -205,17 +205,19 @@ JournalEntryLineFormSet = forms.inlineformset_factory(
 
 
 class PaymentForm(forms.ModelForm):
-    party_customer = forms.ModelChoiceField(
-        queryset=None,
-        required=False,
+    # Free-text party name only. Customer/vendor advances and invoice/bill
+    # settlements must be recorded from the customer/vendor pages (which handle
+    # VAT and sub-ledger application correctly); this page is for direct cash
+    # in/out against a chosen GL account, so the party is just a typed label.
+    party_name = forms.CharField(
+        max_length=200,
+        required=True,
         label='Party name',
-        widget=forms.Select(attrs={'class': 'form-select payment-party-select', 'id': 'id_party_customer'}),
-    )
-    party_vendor = forms.ModelChoiceField(
-        queryset=None,
-        required=False,
-        label='Party name',
-        widget=forms.Select(attrs={'class': 'form-select payment-party-select', 'id': 'id_party_vendor'}),
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g. FEWA, landlord, staff name…',
+            'autocomplete': 'off',
+        }),
     )
 
     class Meta:
@@ -238,26 +240,13 @@ class PaymentForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
-        from apps.crm.models import Customer
-        from apps.purchase.models import Vendor
-
         super().__init__(*args, **kwargs)
-        self.fields['party_customer'].queryset = Customer.objects.filter(is_active=True).order_by('name')
-        self.fields['party_customer'].empty_label = ''
-        self.fields['party_vendor'].queryset = Vendor.objects.filter(
-            is_active=True, status='active'
-        ).order_by('name')
-        self.fields['party_vendor'].empty_label = ''
-        self.fields['party_customer'].label_from_instance = lambda c: c.picker_option_label
-        self.fields['party_vendor'].label_from_instance = (
-            lambda v: f'{v.vendor_number} — {v.name}'
-        )
 
         for field_name, field in self.fields.items():
             if field_name in ['payment_type', 'payment_method', 'bank_account', 'cash_account', 'account']:
                 field.widget.attrs['class'] = 'form-select'
             elif field_name not in [
-                'notes', 'payment_date', 'party_customer', 'party_vendor',
+                'notes', 'payment_date', 'party_name',
             ]:
                 field.widget.attrs['class'] = 'form-control'
 
@@ -271,11 +260,8 @@ class PaymentForm(forms.ModelForm):
             self.fields['payment_date'].initial = date.today()
             self.fields['payment_type'].initial = 'received'
 
-        if self.instance.pk and self.instance.party_id:
-            if self.instance.party_type == 'customer':
-                self.fields['party_customer'].initial = self.instance.party_id
-            elif self.instance.party_type == 'vendor':
-                self.fields['party_vendor'].initial = self.instance.party_id
+        if self.instance.pk and self.instance.party_name:
+            self.fields['party_name'].initial = self.instance.party_name
 
         self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
         self.fields['bank_account'].required = False
@@ -339,41 +325,20 @@ class PaymentForm(forms.ModelForm):
             cleaned_data['cheque_bank'] = ''
             cleaned_data['cheque_date'] = None
 
-        payment_type = cleaned_data.get('payment_type')
-        party_customer = cleaned_data.get('party_customer')
-        party_vendor = cleaned_data.get('party_vendor')
-        if payment_type == 'received':
-            if not party_customer:
-                self.add_error('party_customer', 'Select a customer.')
-            else:
-                cleaned_data['party_type'] = 'customer'
-                cleaned_data['party_id'] = party_customer.pk
-                cleaned_data['party_name'] = party_customer.display_name or party_customer.name
-        elif payment_type == 'made':
-            if not party_vendor:
-                self.add_error('party_vendor', 'Select a vendor.')
-            else:
-                cleaned_data['party_type'] = 'vendor'
-                cleaned_data['party_id'] = party_vendor.pk
-                cleaned_data['party_name'] = party_vendor.name
+        # Free-text party name only — this is a direct payment, not linked to a
+        # customer/vendor sub-ledger (party_id = 0 → is_direct_payment).
+        party_name = (cleaned_data.get('party_name') or '').strip()
+        if not party_name:
+            self.add_error('party_name', 'Enter the party name.')
+        cleaned_data['party_name'] = party_name
 
         return cleaned_data
 
     def save(self, commit=True):
         instance = super().save(commit=False)
-        payment_type = self.cleaned_data.get('payment_type')
-        if payment_type == 'received':
-            customer = self.cleaned_data.get('party_customer')
-            if customer:
-                instance.party_type = 'customer'
-                instance.party_id = customer.pk
-                instance.party_name = customer.display_name or customer.name
-        elif payment_type == 'made':
-            vendor = self.cleaned_data.get('party_vendor')
-            if vendor:
-                instance.party_type = 'vendor'
-                instance.party_id = vendor.pk
-                instance.party_name = vendor.name
+        instance.party_type = ''
+        instance.party_id = 0
+        instance.party_name = (self.cleaned_data.get('party_name') or '').strip()
         if commit:
             instance.save()
         return instance

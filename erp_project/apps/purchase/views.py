@@ -2862,7 +2862,7 @@ def bill_make_payment(request, pk):
 def bill_bulk_pay_prepare(request):
     """Post draft bills and return payment summary for the bulk payment modal."""
     from apps.core.audit import audit_bill_post
-    from apps.finance.models import BankAccount
+    from apps.finance.models import BankAccount, CreditCard
 
     if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'purchase', 'edit')):
         return JsonResponse({'error': 'Permission denied.'}, status=403)
@@ -2922,10 +2922,19 @@ def bill_bulk_pay_prepare(request):
         for bank in BankAccount.objects.filter(is_active=True)
     ]
 
+    credit_cards = [
+        {
+            'id': card.pk,
+            'name': str(card),
+        }
+        for card in CreditCard.objects.filter(is_active=True)
+    ]
+
     return JsonResponse({
         'bills': payable_bills,
         'total_balance': str(total_balance),
         'bank_accounts': bank_accounts,
+        'credit_cards': credit_cards,
         'today': date.today().strftime('%Y-%m-%d'),
         'posting_errors': posting_errors,
     })
@@ -2938,6 +2947,7 @@ def bill_bulk_pay(request):
     from .vendor_bill_payment import (
         record_vendor_bill_payment,
         resolve_bank_account,
+        resolve_credit_card,
         parse_payment_date,
     )
 
@@ -2955,6 +2965,7 @@ def bill_bulk_pay(request):
 
     try:
         bank_account = resolve_bank_account(payment_method, request.POST.get('bank_account'))
+        credit_card = resolve_credit_card(payment_method, request.POST.get('credit_card'))
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect('purchase:bill_list')
@@ -3012,6 +3023,7 @@ def bill_bulk_pay(request):
             payment_date,
             reference,
             request.user,
+            credit_card=credit_card,
         )
         if error:
             errors.append(f'{bill.bill_number}: {error}')

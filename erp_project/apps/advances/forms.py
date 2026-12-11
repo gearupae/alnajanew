@@ -189,7 +189,7 @@ class CustomerAdvanceApplicationForm(_BootstrapMixin, forms.ModelForm):
 class VendorAdvanceForm(_BootstrapMixin, forms.ModelForm):
     class Meta:
         model = VendorAdvance
-        fields = ['date', 'reference', 'payment_method', 'bank_account',
+        fields = ['date', 'reference', 'payment_method', 'bank_account', 'credit_card',
                   'cheque_number', 'cheque_bank', 'cheque_date', 'amount', 'notes']
         widgets = {
             'date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
@@ -198,8 +198,12 @@ class VendorAdvanceForm(_BootstrapMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        from apps.finance.models import BankAccount
+        from apps.finance.models import BankAccount, CreditCard
         self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        self.fields['bank_account'].required = False
+        self.fields['credit_card'].queryset = CreditCard.objects.filter(is_active=True)
+        self.fields['credit_card'].required = False
+        self.fields['credit_card'].empty_label = 'Select credit card…'
         for f in ('cheque_number', 'cheque_bank', 'cheque_date'):
             self.fields[f].required = False
 
@@ -211,7 +215,20 @@ class VendorAdvanceForm(_BootstrapMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        _validate_cheque_fields(self, cleaned)
+        method = cleaned.get('payment_method')
+        if method == 'card':
+            if not cleaned.get('credit_card'):
+                self.add_error('credit_card', 'Select the credit card used for this advance.')
+            cleaned['bank_account'] = None
+            # A card payment is never a cheque.
+            cleaned['cheque_number'] = ''
+            cleaned['cheque_bank'] = ''
+            cleaned['cheque_date'] = None
+        else:
+            if not cleaned.get('bank_account'):
+                self.add_error('bank_account', 'Select the bank account the advance was paid from.')
+            cleaned['credit_card'] = None
+            _validate_cheque_fields(self, cleaned)
         return cleaned
 
 

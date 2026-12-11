@@ -387,11 +387,25 @@ class VendorAdvance(BaseModel):
         'finance.BankAccount',
         on_delete=models.PROTECT,
         related_name='vendor_advances',
+        null=True, blank=True,
+        help_text='Bank/cash account the advance was paid from (not used for credit-card payments).',
+    )
+    # Credit card the advance was paid on (for the 'card' method). Crediting its
+    # LIABILITY GL account records that the company now owes the card issuer.
+    credit_card = models.ForeignKey(
+        'finance.CreditCard',
+        on_delete=models.PROTECT,
+        related_name='vendor_advances',
+        null=True, blank=True,
     )
 
     # How the advance was paid (cheque fields are instrument details only —
     # a cheque is still drawn on the selected bank account).
-    PAYMENT_METHOD_CHOICES = [('bank', 'Bank Transfer'), ('cheque', 'Cheque')]
+    PAYMENT_METHOD_CHOICES = [
+        ('bank', 'Bank Transfer'),
+        ('cheque', 'Cheque'),
+        ('card', 'Credit Card'),
+    ]
     payment_method = models.CharField(
         max_length=20, choices=PAYMENT_METHOD_CHOICES, default='bank',
     )
@@ -438,7 +452,10 @@ class VendorAdvance(BaseModel):
     def post_to_accounting(self, user=None):
         """
         Dr Advance to Vendor 1300  → amount
-        Cr Bank                    → amount
+        Cr Bank / Credit Card      → amount
+
+        For a credit-card advance the funds leg CREDITS the card's LIABILITY GL
+        account (the company now owes the card issuer) instead of a bank/cash asset.
         """
         from apps.finance.models import (
             Account, JournalEntry, JournalEntryLine, AccountMapping, FiscalYear,
@@ -448,8 +465,21 @@ class VendorAdvance(BaseModel):
             raise ValidationError('Only draft advances can be posted.')
         if self.amount <= 0:
             raise ValidationError('Amount must be greater than zero.')
-        if not self.bank_account.gl_account:
-            raise ValidationError('Bank account has no linked GL account.')
+
+        if self.payment_method == 'card':
+            if not self.credit_card:
+                raise ValidationError('Select the credit card used for this advance.')
+            if not self.credit_card.gl_account:
+                raise ValidationError('Credit card has no linked GL account.')
+            funds_gl = self.credit_card.gl_account
+            funds_desc = f'Paid on card {self.credit_card}'
+        else:
+            if not self.bank_account:
+                raise ValidationError('Select the bank account the advance was paid from.')
+            if not self.bank_account.gl_account:
+                raise ValidationError('Bank account has no linked GL account.')
+            funds_gl = self.bank_account.gl_account
+            funds_desc = f'Payment for advance {self.advance_number}'
 
         FiscalYear.validate_posting_allowed(self.date)
 
@@ -462,10 +492,9 @@ class VendorAdvance(BaseModel):
         )
 
         Account.ensure_accounts_leaf_for_posting([
-            ('bank payment', self.bank_account.gl_account),
+            ('funds account', funds_gl),
             ('vendor advance asset', adv_account),
         ])
-        bank_gl = self.bank_account.gl_account
 
         journal = JournalEntry.objects.create(
             date=self.date,
@@ -485,8 +514,8 @@ class VendorAdvance(BaseModel):
         )
         JournalEntryLine.objects.create(
             journal_entry=journal,
-            account=bank_gl,
-            description=f'Payment for advance {self.advance_number}',
+            account=funds_gl,
+            description=funds_desc,
             debit=Decimal('0.00'),
             credit=self.amount,
         )

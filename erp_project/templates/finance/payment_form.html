@@ -48,8 +48,7 @@
     height: auto;
     z-index: 1;
 }
-#party-customer-field,
-#party-vendor-field {
+#party-name-field {
     min-height: 5.5rem;
 }
 </style>
@@ -87,17 +86,11 @@
                     {{ form.payment_date }}
                     {% if form.payment_date.errors %}<div class="text-danger small">{{ form.payment_date.errors }}</div>{% endif %}
                 </div>
-                <div class="col-md-6" id="party-customer-field">
+                <div class="col-md-6" id="party-name-field">
                     <label class="form-label">Party name <span class="text-danger">*</span></label>
-                    {{ form.party_customer }}
-                    <small class="text-muted d-block">Customer receiving or paying you.</small>
-                    {% if form.party_customer.errors %}<div class="text-danger small">{{ form.party_customer.errors }}</div>{% endif %}
-                </div>
-                <div class="col-md-6 d-none" id="party-vendor-field">
-                    <label class="form-label">Party name <span class="text-danger">*</span></label>
-                    {{ form.party_vendor }}
-                    <small class="text-muted d-block">Vendor you are paying.</small>
-                    {% if form.party_vendor.errors %}<div class="text-danger small">{{ form.party_vendor.errors }}</div>{% endif %}
+                    {{ form.party_name }}
+                    <small class="text-muted d-block">Type the name this payment is to/from. For customer or vendor advances and invoice/bill settlement, use the customer or vendor page instead.</small>
+                    {% if form.party_name.errors %}<div class="text-danger small">{{ form.party_name.errors }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Amount <span class="text-danger">*</span></label>
@@ -209,8 +202,6 @@ $(function () {
     const bankField = document.getElementById('bank-account-field');
     const cashField = document.getElementById('cash-account-field');
     const chequeFields = document.getElementById('cheque-fields');
-    const partyCustomerField = document.getElementById('party-customer-field');
-    const partyVendorField = document.getElementById('party-vendor-field');
     const dateField = document.getElementById('id_payment_date');
 
     function ensureTodayDate() {
@@ -225,13 +216,6 @@ $(function () {
         if (bankField) bankField.classList.toggle('d-none', isCash);
         if (cashField) cashField.classList.toggle('d-none', !isCash);
         if (chequeFields) chequeFields.classList.toggle('d-none', method !== 'cheque');
-    }
-
-    function togglePartyField() {
-        const paymentType = typeField ? typeField.value : 'received';
-        const isReceived = paymentType === 'received';
-        if (partyCustomerField) partyCustomerField.classList.toggle('d-none', !isReceived);
-        if (partyVendorField) partyVendorField.classList.toggle('d-none', isReceived);
     }
 
     function destroyPaymentSelect2(selector) {
@@ -273,30 +257,12 @@ $(function () {
         });
     }
 
-    function initVisiblePartySelect2() {
-        destroyPaymentSelect2('.payment-party-select');
-        const paymentType = typeField ? typeField.value : 'received';
-        if (paymentType === 'received') {
-            initPaymentSelect2('#id_party_customer', 'Search customer…', true);
-        } else {
-            initPaymentSelect2('#id_party_vendor', 'Search vendor…', true);
-        }
-    }
-
     ensureTodayDate();
     toggleFundsAccount();
-    togglePartyField();
 
     if (methodField) methodField.addEventListener('change', toggleFundsAccount);
-    if (typeField) {
-        typeField.addEventListener('change', function () {
-            togglePartyField();
-            window.setTimeout(initVisiblePartySelect2, 50);
-        });
-    }
 
     window.setTimeout(function () {
-        initVisiblePartySelect2();
         initPaymentSelect2('#id_account', 'Search account by code or name…', false);
     }, 0);
 

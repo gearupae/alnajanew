@@ -111,6 +111,7 @@ urlpatterns = [
     # AR/AP Reports
     path('reports/ar-aging/', views.ar_aging, name='ar_aging'),
     path('reports/ap-aging/', views.ap_aging, name='ap_aging'),
+    path('reports/advances/', views.advances_report, name='advances_report'),
     
     # Budget Reports
     path('reports/budget-vs-actual/', views.budget_vs_actual, name='budget_vs_actual'),

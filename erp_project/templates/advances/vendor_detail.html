@@ -163,9 +163,15 @@
                                 <label class="form-label">Payment Method <span class="text-danger">*</span></label>
                                 {{ form.payment_method }}
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3" id="va-bank-field">
                                 <label class="form-label">Bank Account <span class="text-danger">*</span></label>
                                 {{ form.bank_account }}
+                                {% if form.bank_account.errors %}<div class="text-danger small">{{ form.bank_account.errors }}</div>{% endif %}
+                            </div>
+                            <div class="col-md-3 d-none" id="va-card-field">
+                                <label class="form-label">Credit Card <span class="text-danger">*</span></label>
+                                {{ form.credit_card }}
+                                {% if form.credit_card.errors %}<div class="text-danger small">{{ form.credit_card.errors }}</div>{% endif %}
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">Amount <span class="text-danger">*</span></label>
@@ -374,13 +380,19 @@
 document.addEventListener('DOMContentLoaded', function () {
     var methodSel = document.getElementById('id_payment_method');
     var chequeFields = document.getElementById('va-cheque-fields');
-    function toggleCheque() {
-        var isCheque = methodSel && methodSel.value === 'cheque';
+    var bankField = document.getElementById('va-bank-field');
+    var cardField = document.getElementById('va-card-field');
+    function toggleMethod() {
+        var method = methodSel ? methodSel.value : 'bank';
+        var isCheque = method === 'cheque';
+        var isCard = method === 'card';
         if (chequeFields) chequeFields.classList.toggle('d-none', !isCheque);
+        if (bankField) bankField.classList.toggle('d-none', isCard);
+        if (cardField) cardField.classList.toggle('d-none', !isCard);
     }
     if (methodSel) {
-        methodSel.addEventListener('change', toggleCheque);
-        toggleCheque();
+        methodSel.addEventListener('change', toggleMethod);
+        toggleMethod();
     }
 });
 </script>
