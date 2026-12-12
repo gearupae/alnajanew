@@ -1284,6 +1284,24 @@ function initBillHeaderSelect2() {
             matcher: billHeaderMatcher,
         });
     }
+
+    const projectSel = document.getElementById('id_project');
+    if (projectSel) {
+        const $project = $(projectSel);
+        if ($project.data('select2')) {
+            $project.select2('destroy');
+        }
+        $project.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Search project…',
+            allowClear: true,
+            minimumResultsForSearch: 0,
+            dropdownAutoWidth: true,
+            dropdownParent: $(document.body),
+            dropdownCssClass: 'bill-header-select2-dropdown',
+        });
+    }
 }
 
 function applyPOHeaderFields(data) {
