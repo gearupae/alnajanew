@@ -1822,6 +1822,7 @@ class VendorBillListView(PermissionRequiredMixin, ListView):
         return context
 
 
+@method_decorator(never_cache, name='dispatch')
 class VendorBillCreateView(CreatePermissionMixin, CreateView):
     model = VendorBill
     form_class = VendorBillForm
@@ -1899,6 +1900,7 @@ class VendorBillCreateView(CreatePermissionMixin, CreateView):
         )
 
 
+@method_decorator(never_cache, name='dispatch')
 class VendorBillUpdateView(UpdatePermissionMixin, UpdateView):
     """Edit a vendor bill - only draft bills can be edited."""
     model = VendorBill
