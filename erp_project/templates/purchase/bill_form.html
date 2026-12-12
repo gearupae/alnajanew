@@ -1254,13 +1254,57 @@ function clearPoIfVendorMismatch() {
 }
 
 function initBillHeaderSelect2() {
-    // Header pickers (vendor / purchase order / project) are plain native
-    // <select> dropdowns — no Select2. The browser renders the full option
-    // list directly, which is reliable everywhere. We only keep the vendor
-    // change handler so a purchase order from a different vendor is cleared.
     const vendorSel = document.getElementById('id_vendor');
+
+    if (typeof $ === 'undefined' || !$.fn.select2) {
+        // Select2 unavailable — fall back to plain native selects.
+        if (vendorSel) {
+            vendorSel.addEventListener('change', clearPoIfVendorMismatch);
+        }
+        return;
+    }
+
     if (vendorSel) {
-        vendorSel.addEventListener('change', clearPoIfVendorMismatch);
+        const $vendor = $(vendorSel);
+        if ($vendor.data('select2')) { $vendor.select2('destroy'); }
+        $vendor.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Search vendor by code or name…',
+            allowClear: true,
+            dropdownParent: $(document.body),
+            dropdownCssClass: 'bill-header-select2-dropdown',
+        });
+        $vendor.off('change.billVendorFilter').on('change.billVendorFilter', clearPoIfVendorMismatch);
+    }
+
+    const poSel = document.getElementById('id_purchase_order');
+    if (poSel) {
+        const $po = $(poSel);
+        if ($po.data('select2')) { $po.select2('destroy'); }
+        $po.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Search purchase order…',
+            allowClear: true,
+            dropdownParent: $(document.body),
+            dropdownCssClass: 'bill-header-select2-dropdown',
+            matcher: billHeaderMatcher,
+        });
+    }
+
+    const projectSel = document.getElementById('id_project');
+    if (projectSel) {
+        const $project = $(projectSel);
+        if ($project.data('select2')) { $project.select2('destroy'); }
+        $project.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Search project…',
+            allowClear: true,
+            dropdownParent: $(document.body),
+            dropdownCssClass: 'bill-header-select2-dropdown',
+        });
     }
 }
 
