@@ -360,9 +360,6 @@ const billExcludeBillId = {% if object.pk %}{{ object.pk }}{% else %}null{% endi
 const billReceivedMode = {% if bill_received_mode != '0' %}true{% else %}false{% endif %};
 const formWasPosted = {% if form_was_posted %}true{% else %}false{% endif %};
 const BILL_ITEM_SEARCH_URL = '{% url "purchase:bill_item_picker_search" %}';
-const BILL_VENDOR_SEARCH_URL = '{% url "purchase:vendor_picker_search" %}';
-const BILL_PO_SEARCH_URL = '{% url "purchase:po_picker_search" %}';
-const BILL_PROJECT_SEARCH_URL = '{% url "purchase:project_picker_search" %}';
 const BILL_CUSTOM_PREFIX = 'custom:';
 
 let formCount = {{ items_formset.total_form_count }};
@@ -1256,72 +1253,14 @@ function clearPoIfVendorMismatch() {
     }
 }
 
-function mountBillHeaderAjaxSelect2($el, url, placeholder, extraData) {
-    if ($el.data('select2')) {
-        $el.select2('destroy');
-    }
-    $el.select2({
-        theme: 'bootstrap-5',
-        width: '100%',
-        placeholder: placeholder,
-        allowClear: true,
-        minimumInputLength: 0,
-        dropdownAutoWidth: true,
-        dropdownParent: $(document.body),
-        dropdownCssClass: 'bill-header-select2-dropdown',
-        ajax: {
-            url: url,
-            dataType: 'json',
-            delay: 200,
-            cache: true,
-            data: function (params) {
-                const d = { q: params.term || '' };
-                if (typeof extraData === 'function') {
-                    const extra = extraData();
-                    if (extra) { Object.assign(d, extra); }
-                }
-                return d;
-            },
-            processResults: function (data) {
-                return { results: (data && data.results) ? data.results : [] };
-            },
-        },
-        language: {
-            inputTooShort: function () { return 'Type to search…'; },
-            noResults: function () { return 'No results found'; },
-            searching: function () { return 'Searching…'; },
-        },
-    });
-    // Trigger an initial (empty-term) search as soon as the dropdown opens so
-    // the list is populated without the user having to type — same behaviour
-    // as the line-item picker.
-    $el.off('select2:open.billHeaderAjax').on('select2:open.billHeaderAjax', function () {
-        triggerBillSelect2AjaxSearch();
-    });
-}
-
 function initBillHeaderSelect2() {
-    if (typeof $ === 'undefined' || !$.fn.select2) return;
-
+    // Header pickers (vendor / purchase order / project) are plain native
+    // <select> dropdowns — no Select2. The browser renders the full option
+    // list directly, which is reliable everywhere. We only keep the vendor
+    // change handler so a purchase order from a different vendor is cleared.
     const vendorSel = document.getElementById('id_vendor');
     if (vendorSel) {
-        const $vendor = $(vendorSel);
-        mountBillHeaderAjaxSelect2($vendor, BILL_VENDOR_SEARCH_URL, 'Search vendor by code or name…');
-        $vendor.off('change.billVendorFilter').on('change.billVendorFilter', clearPoIfVendorMismatch);
-    }
-
-    const poSel = document.getElementById('id_purchase_order');
-    if (poSel) {
-        mountBillHeaderAjaxSelect2($(poSel), BILL_PO_SEARCH_URL, 'Search purchase order…', function () {
-            const vsel = document.getElementById('id_vendor');
-            const vid = vsel ? (vsel.value || '') : '';
-            return vid ? { vendor: vid } : null;
-        });
-    }
-
-    const projectSel = document.getElementById('id_project');
-    if (projectSel) {
-        mountBillHeaderAjaxSelect2($(projectSel), BILL_PROJECT_SEARCH_URL, 'Search project…');
+        vendorSel.addEventListener('change', clearPoIfVendorMismatch);
     }
 }
 
