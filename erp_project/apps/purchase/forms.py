@@ -601,18 +601,22 @@ class VendorBillForm(forms.ModelForm):
             status='cancelled'
         ).order_by('name')
         self.fields['project'].required = False
-        self.fields['project'].widget.attrs['class'] = 'form-select'
+        self.fields['project'].widget.attrs.update({
+            'class': 'form-select select2-bill-project',
+            'id': 'id_project',
+        })
         self.fields['project'].empty_label = '— None (not charged to a project) —'
         self.fields['purchase_order'].queryset = (
             PurchaseOrder.objects.filter(is_active=True)
             .select_related('vendor')
             .order_by('-pk')
         )
-        self.fields['purchase_order'].widget.__class__ = BillPurchaseOrderSelect
-        self.fields['purchase_order'].widget.attrs.update({
+        po_attrs = dict(self.fields['purchase_order'].widget.attrs)
+        po_attrs.update({
             'class': 'form-select select2-bill-po',
             'id': 'id_purchase_order',
         })
+        self.fields['purchase_order'].widget = BillPurchaseOrderSelect(attrs=po_attrs)
         self.fields['purchase_order'].required = False
         self.fields['purchase_order'].empty_label = '— Select purchase order —'
         self.fields['status'].widget.attrs['class'] = 'form-select'

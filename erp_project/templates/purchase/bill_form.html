@@ -27,6 +27,19 @@
 .bill-header-select2-dropdown .select2-search__field {
     width: 100% !important;
 }
+.bill-header-select2-dropdown .select2-results__options {
+    max-height: min(40vh, 14rem) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden;
+}
+.bill-header-select2-dropdown .select2-results__option {
+    color: var(--bs-body-color, #212529);
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.35;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+}
 #billItemsTable {
     table-layout: fixed;
 }
@@ -348,7 +361,7 @@
 // Tax Code data for JavaScript
 const taxCodes = [
     {% for tc in tax_codes %}
-    {id: {{ tc.id }}, code: '{{ tc.code }}', name: '{{ tc.name }}', rate: {{ tc.rate }}},
+    {id: {{ tc.id }}, code: "{{ tc.code|escapejs }}", name: "{{ tc.name|escapejs }}", rate: {{ tc.rate }}},
     {% endfor %}
 ];
 const defaultTaxCodeId = {% if default_tax_code %}{{ default_tax_code.id }}{% else %}null{% endif %};
@@ -357,6 +370,9 @@ const billExcludeBillId = {% if object.pk %}{{ object.pk }}{% else %}null{% endi
 const billReceivedMode = {% if bill_received_mode != '0' %}true{% else %}false{% endif %};
 const formWasPosted = {% if form_was_posted %}true{% else %}false{% endif %};
 const BILL_ITEM_SEARCH_URL = '{% url "purchase:bill_item_picker_search" %}';
+const BILL_VENDOR_SEARCH_URL = '{% url "purchase:vendor_picker_search" %}';
+const BILL_PO_SEARCH_URL = '{% url "purchase:po_picker_search" %}';
+const BILL_PROJECT_SEARCH_URL = '{% url "purchase:project_picker_search" %}';
 const BILL_CUSTOM_PREFIX = 'custom:';
 
 let formCount = {{ items_formset.total_form_count }};
@@ -1209,20 +1225,70 @@ function setBillSelect2Value(selectId, value) {
     }
 }
 
-function billPoMatchesVendor(data) {
-    if (!data || !data.id) return true;
-    const vendorId = document.getElementById('id_vendor')?.value || '';
-    if (!vendorId) return true;
-    const vendorOnPo = data.element && data.element.getAttribute('data-vendor-id');
-    return !vendorOnPo || String(vendorOnPo) === String(vendorId);
+function seedBillHeaderSelect(el, selectedId, selectedLabel) {
+    if (!el) return;
+    const selected = selectedId != null && selectedId !== '' ? String(selectedId) : '';
+    const label = (selectedLabel || '').trim();
+    el.innerHTML = '';
+    el.appendChild(new Option('', '', false, false));
+    if (selected) {
+        el.appendChild(new Option(label || selected, selected, true, true));
+    }
 }
 
-function billHeaderMatcher(params, data) {
-    if (!billPoMatchesVendor(data)) return null;
-    const term = $.trim(params.term || '').toLowerCase();
-    if (!term) return data;
-    const text = (data.text || '').toLowerCase();
-    return text.indexOf(term) > -1 ? data : null;
+function appendBillHeaderSelectOptions(el, results, selectedId) {
+    if (!el || !Array.isArray(results) || !results.length) {
+        return;
+    }
+    const selected = selectedId != null && selectedId !== '' ? String(selectedId) : '';
+    results.forEach(function (row) {
+        if (!row || row.id == null) {
+            return;
+        }
+        const id = String(row.id);
+        if (selected && id === selected) {
+            return;
+        }
+        const opt = new Option(row.text || id, id, false, false);
+        if (row.vendor_id != null && row.vendor_id !== '') {
+            opt.dataset.vendorId = String(row.vendor_id);
+        }
+        el.appendChild(opt);
+    });
+}
+
+function triggerBillHeaderSelect2AjaxSearch() {
+    setTimeout(function () {
+        const search = document.querySelector('.bill-header-select2-dropdown .select2-search__field')
+            || document.querySelector('.select2-container--open .select2-search__field');
+        if (!search) {
+            return;
+        }
+        const $search = $(search);
+        if (!$search.val()) {
+            $search.val(' ').trigger('input');
+            $search.val('').trigger('input');
+        } else {
+            $search.trigger('input');
+        }
+    }, 50);
+}
+
+function billPoVendorIdFromData(data) {
+    if (!data) {
+        return '';
+    }
+    if (data.vendor_id != null && data.vendor_id !== '') {
+        return String(data.vendor_id);
+    }
+    if (data.element && data.element.getAttribute) {
+        const fromEl = data.element.getAttribute('data-vendor-id')
+            || data.element.dataset.vendorId;
+        if (fromEl) {
+            return String(fromEl);
+        }
+    }
+    return '';
 }
 
 function clearPoIfVendorMismatch() {
@@ -1232,13 +1298,13 @@ function clearPoIfVendorMismatch() {
     let vendorOnPo = '';
     if (typeof $ !== 'undefined' && $(po).data('select2')) {
         const data = $(po).select2('data');
-        if (data && data.length && data[0] && data[0].vendor_id != null) {
-            vendorOnPo = String(data[0].vendor_id);
+        if (data && data.length) {
+            vendorOnPo = billPoVendorIdFromData(data[0]);
         }
     }
     if (!vendorOnPo) {
         const selected = po.selectedOptions && po.selectedOptions[0];
-        vendorOnPo = (selected && selected.getAttribute('data-vendor-id')) || '';
+        vendorOnPo = (selected && (selected.getAttribute('data-vendor-id') || selected.dataset.vendorId)) || '';
     }
     if (vendorOnPo && String(vendorOnPo) !== String(vendorId)) {
         if (typeof $ !== 'undefined' && $(po).data('select2')) {
@@ -1250,66 +1316,158 @@ function clearPoIfVendorMismatch() {
     }
 }
 
-function initBillHeaderSelect2() {
+function mountBillHeaderVendorSelect2(vendorSel) {
+    const $vendor = $(vendorSel);
+    $vendor.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        placeholder: 'Search vendor by code or name…',
+        allowClear: false,
+        minimumInputLength: 0,
+        dropdownParent: $(document.body),
+        dropdownCssClass: 'bill-header-select2-dropdown',
+        ajax: {
+            url: BILL_VENDOR_SEARCH_URL,
+            dataType: 'json',
+            delay: 200,
+            cache: true,
+            data: function (params) {
+                return { q: params.term || '', selected: $vendor.val() || '' };
+            },
+            processResults: function (data) {
+                return { results: (data && data.results) ? data.results : [] };
+            },
+        },
+        language: {
+            noResults: function () { return 'No matching vendors'; },
+            searching: function () { return 'Searching…'; },
+        },
+    });
+    $vendor.off('select2:open.billHeaderAjax').on('select2:open.billHeaderAjax', triggerBillHeaderSelect2AjaxSearch);
+    $vendor.off('change.billVendorFilter').on('change.billVendorFilter', function () {
+        clearPoIfVendorMismatch();
+    });
+    const current = vendorSel.value || '';
+    if (current) {
+        $vendor.val(current).trigger('change.select2');
+    }
+}
+
+function mountBillHeaderPoSelect2(poSel) {
+    const $po = $(poSel);
+    $po.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        placeholder: 'Search purchase order…',
+        allowClear: true,
+        minimumInputLength: 0,
+        dropdownParent: $(document.body),
+        dropdownCssClass: 'bill-header-select2-dropdown',
+        ajax: {
+            url: BILL_PO_SEARCH_URL,
+            dataType: 'json',
+            delay: 200,
+            cache: true,
+            data: function (params) {
+                const vendorId = document.getElementById('id_vendor')?.value || '';
+                return {
+                    q: params.term || '',
+                    vendor: vendorId,
+                    selected: $po.val() || '',
+                };
+            },
+            processResults: function (data) {
+                const vendorId = document.getElementById('id_vendor')?.value || '';
+                let results = (data && data.results) ? data.results : [];
+                if (vendorId) {
+                    results = results.filter(function (row) {
+                        return row.vendor_id == null || String(row.vendor_id) === String(vendorId);
+                    });
+                }
+                return { results: results };
+            },
+        },
+        language: {
+            noResults: function () { return 'No matching purchase orders'; },
+            searching: function () { return 'Searching…'; },
+        },
+    });
+    $po.off('select2:open.billHeaderAjax').on('select2:open.billHeaderAjax', triggerBillHeaderSelect2AjaxSearch);
+    const current = poSel.value || '';
+    if (current) {
+        $po.val(current).trigger('change.select2');
+    }
+}
+
+function mountBillHeaderProjectSelect2(projectSel) {
+    const $project = $(projectSel);
+    $project.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        placeholder: 'Search project by code or name…',
+        allowClear: true,
+        minimumInputLength: 0,
+        dropdownParent: $(document.body),
+        dropdownCssClass: 'bill-header-select2-dropdown',
+        ajax: {
+            url: BILL_PROJECT_SEARCH_URL,
+            dataType: 'json',
+            delay: 200,
+            cache: true,
+            data: function (params) {
+                return { q: params.term || '', selected: $project.val() || '' };
+            },
+            processResults: function (data) {
+                return { results: (data && data.results) ? data.results : [] };
+            },
+        },
+        language: {
+            noResults: function () { return 'No matching projects'; },
+            searching: function () { return 'Searching…'; },
+        },
+    });
+    $project.off('select2:open.billHeaderAjax').on('select2:open.billHeaderAjax', triggerBillHeaderSelect2AjaxSearch);
+    const current = projectSel.value || '';
+    if (current) {
+        $project.val(current).trigger('change.select2');
+    }
+}
+
+function initBillHeaderFieldSelect2(selectId, searchUrl, mountFn, extraQuery) {
+    const el = document.getElementById(selectId);
+    if (!el) {
+        return;
+    }
     if (typeof $ === 'undefined' || !$.fn.select2) {
-        const nativeVendor = document.getElementById('id_vendor');
-        if (nativeVendor) {
-            nativeVendor.addEventListener('change', clearPoIfVendorMismatch);
+        if (selectId === 'id_vendor') {
+            el.addEventListener('change', clearPoIfVendorMismatch);
         }
         return;
     }
-
-    const vendorSel = document.getElementById('id_vendor');
-    if (vendorSel) {
-        const $vendor = $(vendorSel);
-        if ($vendor.data('select2')) {
-            $vendor.select2('destroy');
-        }
-        $vendor.select2({
-            theme: 'bootstrap-5',
-            width: '100%',
-            placeholder: 'Search vendor by code or name…',
-            allowClear: false,
-            minimumResultsForSearch: 0,
-            dropdownParent: $(document.body),
-            dropdownCssClass: 'bill-header-select2-dropdown',
-        });
-        $vendor.off('change.billVendorFilter').on('change.billVendorFilter', clearPoIfVendorMismatch);
+    const $el = $(el);
+    if ($el.data('select2')) {
+        $el.select2('destroy');
     }
-
-    const poSel = document.getElementById('id_purchase_order');
-    if (poSel) {
-        const $po = $(poSel);
-        if ($po.data('select2')) {
-            $po.select2('destroy');
-        }
-        $po.select2({
-            theme: 'bootstrap-5',
-            width: '100%',
-            placeholder: 'Search purchase order…',
-            allowClear: true,
-            minimumResultsForSearch: 0,
-            dropdownParent: $(document.body),
-            dropdownCssClass: 'bill-header-select2-dropdown',
+    const current = el.value || '';
+    const label = el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : '';
+    seedBillHeaderSelect(el, current, label);
+    const query = Object.assign({ q: '', selected: current || '' }, extraQuery || {});
+    $.getJSON(searchUrl, query)
+        .done(function (data) {
+            appendBillHeaderSelectOptions(el, data.results || [], current);
+            mountFn(el);
+        })
+        .fail(function () {
+            mountFn(el);
         });
-    }
+}
 
-    const projectSel = document.getElementById('id_project');
-    if (projectSel) {
-        const $project = $(projectSel);
-        if ($project.data('select2')) {
-            $project.select2('destroy');
-        }
-        $project.select2({
-            theme: 'bootstrap-5',
-            width: '100%',
-            placeholder: 'Search project by code or name…',
-            allowClear: true,
-            minimumResultsForSearch: 0,
-            dropdownParent: $(document.body),
-            dropdownCssClass: 'bill-header-select2-dropdown',
-        });
-    }
+function initBillHeaderSelect2() {
+    initBillHeaderFieldSelect2('id_vendor', BILL_VENDOR_SEARCH_URL, mountBillHeaderVendorSelect2);
+    initBillHeaderFieldSelect2('id_purchase_order', BILL_PO_SEARCH_URL, mountBillHeaderPoSelect2, {
+        vendor: document.getElementById('id_vendor')?.value || '',
+    });
+    initBillHeaderFieldSelect2('id_project', BILL_PROJECT_SEARCH_URL, mountBillHeaderProjectSelect2);
 }
 
 function applyPOHeaderFields(data) {
