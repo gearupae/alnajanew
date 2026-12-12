@@ -71,6 +71,8 @@ urlpatterns = [
     path('bills/bulk-pay/prepare/', views.bill_bulk_pay_prepare, name='bill_bulk_pay_prepare'),
     path('bills/bulk-pay/', views.bill_bulk_pay, name='bill_bulk_pay'),
     path('api/vendor-picker-search/', views.vendor_picker_search, name='vendor_picker_search'),
+    path('api/po-picker-search/', views.po_picker_search, name='po_picker_search'),
+    path('api/project-picker-search/', views.project_picker_search, name='project_picker_search'),
     path('api/bill-item-picker-search/', views.bill_item_picker_search, name='bill_item_picker_search'),
 
     # Debit Notes

@@ -191,6 +191,84 @@ def vendor_picker_search(request):
     return JsonResponse({'results': results})
 
 
+def _bill_picker_can_view(request):
+    return (
+        request.user.is_superuser
+        or PermissionChecker.has_permission(request.user, 'purchase', 'view')
+        or PermissionChecker.has_permission(request.user, 'purchase', 'create')
+        or PermissionChecker.has_permission(request.user, 'purchase', 'edit')
+    )
+
+
+@login_required
+def po_picker_search(request):
+    """JSON search for the vendor-bill purchase-order Select2 picker."""
+    if not _bill_picker_can_view(request):
+        return JsonResponse({'results': []}, status=403)
+
+    q = (request.GET.get('q') or request.GET.get('term') or '').strip()
+    vendor = (request.GET.get('vendor') or '').strip()
+    selected_raw = (request.GET.get('selected') or '').strip()
+    selected_ids = [int(x) for x in selected_raw.split(',') if x.isdigit()]
+
+    qs = PurchaseOrder.objects.filter(is_active=True).select_related('vendor').order_by('-pk')
+    if vendor.isdigit():
+        qs = qs.filter(vendor_id=int(vendor))
+    if q:
+        qs = qs.filter(Q(po_number__icontains=q) | Q(vendor__name__icontains=q))
+
+    results = []
+    seen = set()
+    if selected_ids:
+        for po in PurchaseOrder.objects.filter(pk__in=selected_ids).select_related('vendor'):
+            results.append({'id': po.pk, 'text': str(po), 'vendor_id': po.vendor_id})
+            seen.add(po.pk)
+
+    for po in qs[:50]:
+        if po.pk in seen:
+            continue
+        results.append({'id': po.pk, 'text': str(po), 'vendor_id': po.vendor_id})
+        seen.add(po.pk)
+
+    return JsonResponse({'results': results})
+
+
+@login_required
+def project_picker_search(request):
+    """JSON search for the vendor-bill project Select2 picker."""
+    from apps.projects.models import Project
+
+    if not _bill_picker_can_view(request):
+        return JsonResponse({'results': []}, status=403)
+
+    q = (request.GET.get('q') or request.GET.get('term') or '').strip()
+    selected_raw = (request.GET.get('selected') or '').strip()
+    selected_ids = [int(x) for x in selected_raw.split(',') if x.isdigit()]
+
+    qs = (
+        Project.objects.filter(is_active=True)
+        .exclude(status='cancelled')
+        .order_by('name')
+    )
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(project_code__icontains=q))
+
+    results = []
+    seen = set()
+    if selected_ids:
+        for project in Project.objects.filter(pk__in=selected_ids):
+            results.append({'id': project.pk, 'text': str(project)})
+            seen.add(project.pk)
+
+    for project in qs[:50]:
+        if project.pk in seen:
+            continue
+        results.append({'id': project.pk, 'text': str(project)})
+        seen.add(project.pk)
+
+    return JsonResponse({'results': results})
+
+
 @login_required
 def bill_item_picker_search(request):
     """JSON search for vendor bill line item picker (Select2 AJAX)."""
