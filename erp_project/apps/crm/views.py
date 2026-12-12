@@ -507,8 +507,12 @@ def customer_picker_search(request):
             results.append({'id': customer.pk, 'text': customer.picker_option_label})
             seen.add(customer.pk)
 
+    from .customer_compliance import customer_is_selectable_for_projects
+
     for customer in qs[:50]:
         if customer.pk in seen:
+            continue
+        if not customer_is_selectable_for_projects(customer):
             continue
         results.append({'id': customer.pk, 'text': customer.picker_option_label})
         seen.add(customer.pk)
@@ -1059,8 +1063,17 @@ class CustomerDetailView(PermissionRequiredMixin, DetailView):
         return redirect('crm:customer_detail', pk=customer.pk)
     
     def get_context_data(self, **kwargs):
+        from .customer_compliance import (
+            customer_activation_blocking_labels,
+            project_conversion_compliance_missing_labels,
+        )
+
         context = super().get_context_data(**kwargs)
         context['title'] = f'Customer: {self.object.name}'
+        context['activation_compliance_missing'] = customer_activation_blocking_labels(self.object)
+        context['project_conversion_missing'] = project_conversion_compliance_missing_labels(
+            self.object
+        )
         context['can_edit'] = self.request.user.is_superuser or PermissionChecker.has_permission(
             self.request.user, 'crm', 'edit'
         )

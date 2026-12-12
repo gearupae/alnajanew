@@ -93,7 +93,16 @@ def customer_is_selectable_for_projects(customer) -> bool:
     """Customers available on projects, estimates pickers, etc."""
     if not customer or not customer.is_active:
         return False
-    return (getattr(customer, 'status', None) or 'active') != 'inactive'
+    if (getattr(customer, 'status', None) or 'active') == 'inactive':
+        return False
+    if customer_activation_blocking_labels(customer):
+        return False
+    return True
+
+
+def customer_activation_compliance_ok(customer) -> bool:
+    """True when an active B2B account has required documents (B2C always OK)."""
+    return len(customer_activation_blocking_labels(customer)) == 0
 
 
 def activation_blocking_labels_from_form(cleaned_data, instance, data) -> list[str]:
