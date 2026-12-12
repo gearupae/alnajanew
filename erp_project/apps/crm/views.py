@@ -469,13 +469,15 @@ class CustomerListView(PermissionRequiredMixin, ListView):
             compact=True,
         )
         if form.is_valid():
-            customer = form.save(commit=False)
-            customer.save()
+            customer = form.save()
             log_action(request.user, 'create', 'Customer', customer.id, {
                 'name': customer.name,
                 'customer_number': customer.customer_number
             })
             messages.success(request, f'Customer {customer.name} created successfully.')
+            skipped = getattr(form, '_activation_skipped_reason', None)
+            if skipped:
+                messages.warning(request, skipped)
         else:
             for field, errors in form.errors.items():
                 for error in errors:
@@ -1213,8 +1215,10 @@ class CustomerUpdateView(UpdatePermissionMixin, UpdateView):
     model = Customer
     form_class = CustomerForm
     template_name = 'crm/customer_form.html'
-    success_url = reverse_lazy('crm:customer_list')
     module_name = 'crm'
+
+    def get_success_url(self):
+        return reverse('crm:customer_detail', kwargs={'pk': self.object.pk})
 
     def get_queryset(self):
         return filter_customers_for_user(
@@ -1268,6 +1272,9 @@ class CustomerUpdateView(UpdatePermissionMixin, UpdateView):
                 actor=self.request.user,
             )
         messages.success(self.request, f'Customer {self.object.name} updated successfully.')
+        skipped = getattr(form, '_activation_skipped_reason', None)
+        if skipped:
+            messages.warning(self.request, skipped)
         return response
 
 

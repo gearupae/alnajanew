@@ -56,6 +56,7 @@ class CustomerForm(forms.ModelForm):
 
     def __init__(self, *args, projects_queryset=None, user=None, compact=False, **kwargs):
         self.compact = compact
+        self._activation_skipped_reason = None
         super().__init__(*args, **kwargs)
 
         if compact:
@@ -94,6 +95,10 @@ class CustomerForm(forms.ModelForm):
         self.fields['business_segment'].required = True
         self.fields['business_segment'].widget.attrs['class'] = 'form-select'
         self.fields['business_segment'].label = 'Business type'
+        if self.instance.pk and 'business_segment' in self.fields:
+            seg = (self.instance.business_segment or '').strip()
+            if not seg and not self.is_bound:
+                self.initial.setdefault('business_segment', 'b2c')
         self.fields['trn_document'].required = False
         self.fields['trade_license_document'].required = False
 
@@ -264,9 +269,14 @@ class CustomerForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        if not cleaned:
+            return cleaned
         if self.instance.pk and self.instance.customer_type == 'customer':
             cleaned['customer_type'] = 'customer'
         seg = (cleaned.get('business_segment') or '').strip()
+        if not seg and (self.instance.business_segment or '').strip():
+            seg = (self.instance.business_segment or '').strip()
+            cleaned['business_segment'] = seg
 
         if seg not in ('b2b', 'b2c'):
             self.add_error(
@@ -338,9 +348,10 @@ class CustomerForm(forms.ModelForm):
         if cleaned.get('is_active'):
             missing = activation_blocking_labels_from_form(cleaned, self.instance, self.data)
             if missing:
-                self.add_error(
-                    'is_active',
-                    'Cannot activate until the following are provided: ' + ', '.join(missing),
+                cleaned['is_active'] = False
+                self._activation_skipped_reason = (
+                    'Other changes were saved, but the account stays Inactive until you add: '
+                    + ', '.join(missing)
                 )
 
         return cleaned

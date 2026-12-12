@@ -33,6 +33,19 @@ jQuery(function () {
     if (window.crmInitAssignedSalespersonSelect2) {
         window.crmInitAssignedSalespersonSelect2();
     }
+    jQuery('#crmCustomerForm').on('submit', function () {
+        var sel = document.getElementById('id_assigned_salesperson');
+        if (!sel || typeof jQuery === 'undefined') {
+            return;
+        }
+        var $sel = jQuery(sel);
+        if ($sel.data('select2')) {
+            var val = $sel.val();
+            if (val != null && val !== '') {
+                sel.value = String(val);
+            }
+        }
+    });
 });
 </script>
 {% endblock %}
@@ -56,6 +69,21 @@ jQuery(function () {
     <div class="card-body p-4">
         <form method="post" enctype="multipart/form-data" id="crmCustomerForm" data-crm-customer-form data-crm-lookup-url="{% url 'crm:customer_lookup' %}"{% if object %} data-crm-exclude-pk="{{ object.pk }}"{% endif %} novalidate>
             {% csrf_token %}
+            {% if form.errors %}
+            <div class="alert alert-danger mb-4" role="alert">
+                <strong>Please fix the following before saving:</strong>
+                <ul class="mb-0 mt-2">
+                    {% for field in form %}
+                        {% for err in field.errors %}
+                        <li><strong>{{ field.label }}:</strong> {{ err }}</li>
+                        {% endfor %}
+                    {% endfor %}
+                    {% for err in form.non_field_errors %}
+                    <li>{{ err }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
             {% include 'crm/includes/customer_form_fields.html' with object=object crm_sales_rep_only=False %}
 
             <div class="mt-4 pt-3 border-top">
