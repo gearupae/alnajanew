@@ -50,7 +50,7 @@ def get_configured_adjustment_approver(movement):
 def user_can_act_on_item(user, item) -> bool:
     if not user or not user.is_authenticated:
         return False
-    if item.status != 'pending_approval':
+    if item.item_type == 'service' or item.status != 'pending_approval':
         return False
     approver = get_configured_item_approver(item)
     if approver is not None:
@@ -101,7 +101,7 @@ def pending_items_for_user(user):
     if not user or not user.is_authenticated:
         return []
     qs = (
-        Item.objects.filter(is_active=True, status='pending_approval')
+        Item.objects.filter(is_active=True, status='pending_approval').exclude(item_type='service')
         .select_related('category', 'submitted_by')
         .order_by('-submitted_at', '-pk')
     )

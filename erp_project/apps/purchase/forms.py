@@ -578,17 +578,28 @@ class VendorBillForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['vendor'].queryset = Vendor.objects.filter(is_active=True)
-        self.fields['vendor'].widget.attrs['class'] = 'form-select'
+        self.fields['vendor'].queryset = Vendor.objects.filter(is_active=True).order_by('name')
+        self.fields['vendor'].widget.attrs.update({
+            'class': 'form-select select2-bill-vendor',
+            'id': 'id_vendor',
+        })
         self.fields['project'].queryset = Project.objects.filter(is_active=True).exclude(
             status='cancelled'
         ).order_by('name')
         self.fields['project'].required = False
         self.fields['project'].widget.attrs['class'] = 'form-select'
         self.fields['project'].empty_label = '— None (not charged to a project) —'
-        self.fields['purchase_order'].queryset = PurchaseOrder.objects.filter(is_active=True)
-        self.fields['purchase_order'].widget.attrs['class'] = 'form-select'
+        self.fields['purchase_order'].queryset = (
+            PurchaseOrder.objects.filter(is_active=True)
+            .select_related('vendor')
+            .order_by('-pk')
+        )
+        self.fields['purchase_order'].widget.attrs.update({
+            'class': 'form-select select2-bill-po',
+            'id': 'id_purchase_order',
+        })
         self.fields['purchase_order'].required = False
+        self.fields['purchase_order'].empty_label = '— Select purchase order —'
         self.fields['status'].widget.attrs['class'] = 'form-select'
         self.fields['vendor_invoice_number'].widget.attrs['class'] = 'form-control'
         self.fields['vendor_invoice_number'].required = False

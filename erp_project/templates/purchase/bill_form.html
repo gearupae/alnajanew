@@ -20,6 +20,12 @@
 .bill-inventory-select2-dropdown .select2-search__field {
     width: 100% !important;
 }
+.bill-header-select2-dropdown {
+    z-index: 1060;
+}
+.bill-header-select2-dropdown .select2-search__field {
+    width: 100% !important;
+}
 #billItemsTable {
     table-layout: fixed;
 }
@@ -1191,10 +1197,58 @@ function calculateTotals() {
     document.getElementById('grandTotal').textContent = grandTotal.toFixed(2);
 }
 
+function setBillSelect2Value(selectId, value) {
+    const el = document.getElementById(selectId);
+    if (!el) return;
+    const strVal = value != null && value !== '' ? String(value) : '';
+    if (typeof $ !== 'undefined' && $(el).data('select2')) {
+        $(el).val(strVal || null).trigger('change.select2');
+    } else {
+        el.value = strVal;
+    }
+}
+
+function initBillHeaderSelect2() {
+    if (typeof $ === 'undefined' || !$.fn.select2) return;
+
+    const vendorSel = document.getElementById('id_vendor');
+    if (vendorSel) {
+        const $vendor = $(vendorSel);
+        if ($vendor.data('select2')) {
+            $vendor.select2('destroy');
+        }
+        $vendor.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Search vendor by code or name…',
+            allowClear: false,
+            minimumResultsForSearch: 0,
+            dropdownParent: $(document.body),
+            dropdownCssClass: 'bill-header-select2-dropdown',
+        });
+    }
+
+    const poSel = document.getElementById('id_purchase_order');
+    if (poSel) {
+        const $po = $(poSel);
+        if ($po.data('select2')) {
+            $po.select2('destroy');
+        }
+        $po.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Search purchase order…',
+            allowClear: true,
+            minimumResultsForSearch: 0,
+            dropdownParent: $(document.body),
+            dropdownCssClass: 'bill-header-select2-dropdown',
+        });
+    }
+}
+
 function applyPOHeaderFields(data) {
     if (data.vendor_id) {
-        const vendorSelect = document.getElementById('id_vendor');
-        if (vendorSelect) vendorSelect.value = data.vendor_id;
+        setBillSelect2Value('id_vendor', data.vendor_id);
     }
     if (data.project_id) {
         const projectSelect = document.getElementById('id_project');
@@ -1211,6 +1265,7 @@ function syncPOHeaderFromSelection(poId) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    initBillHeaderSelect2();
     initAllBillInventorySelect2();
     document.querySelectorAll('.item-row').forEach(row => {
         const qty = row.querySelector('.item-qty');
@@ -1333,7 +1388,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (preselectPoId && poSelect && !poSelect.value && !formWasPosted) {
-        poSelect.value = preselectPoId;
+        setBillSelect2Value('id_purchase_order', preselectPoId);
         loadPoItemsFromSelection(preselectPoId, true);
     }
 });

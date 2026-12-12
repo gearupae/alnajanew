@@ -1001,7 +1001,12 @@ class ItemCreateView(CreatePermissionMixin, CreateView):
         self.object.submitted_by = self.request.user
         self.object.submitted_at = timezone.now()
 
-        if item_creation_approval_enabled() and not user_is_item_approver(self.request.user):
+        needs_approval = (
+            self.object.item_type != 'service'
+            and item_creation_approval_enabled()
+            and not user_is_item_approver(self.request.user)
+        )
+        if needs_approval:
             self.object.status = 'pending_approval'
             self.object.save()
             form.save_m2m()
