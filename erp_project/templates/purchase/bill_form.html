@@ -21,10 +21,14 @@
     width: 100% !important;
 }
 .bill-header-select2-dropdown {
-    z-index: 1060;
+    min-width: 22rem !important;
+    z-index: 2000;
 }
 .bill-header-select2-dropdown .select2-search__field {
     width: 100% !important;
+}
+.bill-header-select2-dropdown .select2-results__option {
+    color: #212529;
 }
 #billItemsTable {
     table-layout: fixed;
@@ -1208,6 +1212,38 @@ function setBillSelect2Value(selectId, value) {
     }
 }
 
+function billPoMatchesVendor(data) {
+    if (!data || !data.id) return true;
+    const vendorId = document.getElementById('id_vendor')?.value || '';
+    if (!vendorId) return true;
+    const vendorOnPo = data.element && data.element.getAttribute('data-vendor-id');
+    return !vendorOnPo || String(vendorOnPo) === String(vendorId);
+}
+
+function billHeaderMatcher(params, data) {
+    if (!billPoMatchesVendor(data)) return null;
+    const term = $.trim(params.term || '').toLowerCase();
+    if (!term) return data;
+    const text = (data.text || '').toLowerCase();
+    return text.indexOf(term) > -1 ? data : null;
+}
+
+function clearPoIfVendorMismatch() {
+    const po = document.getElementById('id_purchase_order');
+    const vendorId = document.getElementById('id_vendor')?.value || '';
+    if (!po || !po.value || !vendorId) return;
+    const selected = po.selectedOptions && po.selectedOptions[0];
+    const vendorOnPo = selected && selected.getAttribute('data-vendor-id');
+    if (vendorOnPo && String(vendorOnPo) !== String(vendorId)) {
+        if (typeof $ !== 'undefined' && $(po).data('select2')) {
+            $(po).val(null).trigger('change');
+        } else {
+            po.value = '';
+            po.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+}
+
 function initBillHeaderSelect2() {
     if (typeof $ === 'undefined' || !$.fn.select2) return;
 
@@ -1221,11 +1257,13 @@ function initBillHeaderSelect2() {
             theme: 'bootstrap-5',
             width: '100%',
             placeholder: 'Search vendor by code or name…',
-            allowClear: false,
+            allowClear: true,
             minimumResultsForSearch: 0,
+            dropdownAutoWidth: true,
             dropdownParent: $(document.body),
             dropdownCssClass: 'bill-header-select2-dropdown',
         });
+        $vendor.off('change.billVendorFilter').on('change.billVendorFilter', clearPoIfVendorMismatch);
     }
 
     const poSel = document.getElementById('id_purchase_order');
@@ -1240,8 +1278,10 @@ function initBillHeaderSelect2() {
             placeholder: 'Search purchase order…',
             allowClear: true,
             minimumResultsForSearch: 0,
+            dropdownAutoWidth: true,
             dropdownParent: $(document.body),
             dropdownCssClass: 'bill-header-select2-dropdown',
+            matcher: billHeaderMatcher,
         });
     }
 }

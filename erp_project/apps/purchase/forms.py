@@ -30,6 +30,19 @@ def _resolve_hidden_is_active(form):
     return True
 
 
+class BillPurchaseOrderSelect(forms.Select):
+    """Purchase order choices tagged with their vendor for the bill form filter."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(
+            name, value, label, selected, index, subindex=subindex, attrs=attrs,
+        )
+        instance = getattr(value, 'instance', None)
+        if instance is not None and getattr(instance, 'vendor_id', None):
+            option['attrs']['data-vendor-id'] = str(instance.vendor_id)
+        return option
+
+
 class VendorForm(forms.ModelForm):
     """Form for creating/editing vendors."""
     
@@ -579,6 +592,7 @@ class VendorBillForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['vendor'].queryset = Vendor.objects.filter(is_active=True).order_by('name')
+        self.fields['vendor'].empty_label = '— Select vendor —'
         self.fields['vendor'].widget.attrs.update({
             'class': 'form-select select2-bill-vendor',
             'id': 'id_vendor',
@@ -594,6 +608,7 @@ class VendorBillForm(forms.ModelForm):
             .select_related('vendor')
             .order_by('-pk')
         )
+        self.fields['purchase_order'].widget.__class__ = BillPurchaseOrderSelect
         self.fields['purchase_order'].widget.attrs.update({
             'class': 'form-select select2-bill-po',
             'id': 'id_purchase_order',
@@ -642,6 +657,13 @@ class VendorBillForm(forms.ModelForm):
                 self.add_error('discount_value', 'Percentage discount cannot exceed 100.')
         goods_received = cleaned.get('goods_received', False)
         po = cleaned.get('purchase_order')
+        vendor = cleaned.get('vendor')
+
+        if vendor and po and po.vendor_id != vendor.pk:
+            self.add_error(
+                'purchase_order',
+                f'{po.po_number} is for {po.vendor}, not {vendor}. Choose a purchase order for this vendor.',
+            )
 
         if goods_received and not po:
             self.add_error('purchase_order',
