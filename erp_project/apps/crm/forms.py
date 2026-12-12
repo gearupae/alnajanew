@@ -5,7 +5,11 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from .models import Customer, CrmLeadKanbanStage
-from .customer_compliance import customer_b2b_required_missing
+from .customer_compliance import (
+    activation_blocking_labels_from_form,
+    apply_status_activation_sync,
+    customer_b2b_required_missing,
+)
 from .utils import (
     find_customer_contact_duplicate,
     get_crm_project_queryset,
@@ -331,19 +335,27 @@ class CustomerForm(forms.ModelForm):
         if ctype == 'customer' and 'lead_kanban_stage' in self.fields:
             cleaned['lead_kanban_stage'] = None
 
+        if cleaned.get('is_active'):
+            missing = activation_blocking_labels_from_form(cleaned, self.instance, self.data)
+            if missing:
+                self.add_error(
+                    'is_active',
+                    'Cannot activate until the following are provided: ' + ', '.join(missing),
+                )
+
         return cleaned
 
     def save(self, commit=True):
         instance = super().save(commit=False)
         if self.compact:
             instance.country = instance.country or 'United Arab Emirates'
-            instance.status = 'active' if instance.is_active else 'inactive'
             seg = (self.cleaned_data.get('business_segment') or '').strip().lower()
             if seg == 'b2c':
                 instance.trade_license_number = ''
             ctype = self._effective_customer_type()
             if ctype == 'customer':
                 instance.lead_kanban_stage = None
+        apply_status_activation_sync(instance, is_active=instance.is_active)
         if commit:
             instance.save()
         return instance

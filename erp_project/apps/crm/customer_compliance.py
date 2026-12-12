@@ -79,6 +79,62 @@ def b2b_has_compliance_for_project_conversion(customer) -> bool:
     return len(project_conversion_compliance_missing_labels(customer)) == 0
 
 
+def customer_activation_blocking_labels(customer) -> list[str]:
+    """
+    Required before turning a customer on (is_active / CRM status Active).
+    B2C accounts may be activated without TRN or trade documents.
+    """
+    if not customer or not customer_is_b2b(customer):
+        return []
+    return b2b_compliance_missing_labels(customer)
+
+
+def customer_is_selectable_for_projects(customer) -> bool:
+    """Customers available on projects, estimates pickers, etc."""
+    if not customer or not customer.is_active:
+        return False
+    return (getattr(customer, 'status', None) or 'active') != 'inactive'
+
+
+def activation_blocking_labels_from_form(cleaned_data, instance, data) -> list[str]:
+    """Evaluate B2B activation requirements from a CustomerForm clean() payload."""
+    seg = (cleaned_data.get('business_segment') or getattr(instance, 'business_segment', '') or '').strip()
+    if seg.lower() != 'b2b':
+        return []
+
+    class _Snap:
+        pass
+
+    snap = _Snap()
+    snap.business_segment = seg
+    snap.trn = (cleaned_data.get('trn') or '').strip()
+    snap.trade_license_number = (cleaned_data.get('trade_license_number') or '').strip()
+    trn_cleared = data.get('trn_document-clear') in ('on', 'true', '1')
+    tl_cleared = data.get('trade_license_document-clear') in ('on', 'true', '1')
+    snap.trn_document = None if trn_cleared else (cleaned_data.get('trn_document') or getattr(instance, 'trn_document', None))
+    snap.trade_license_document = None if tl_cleared else (
+        cleaned_data.get('trade_license_document') or getattr(instance, 'trade_license_document', None)
+    )
+    return customer_activation_blocking_labels(snap)
+
+
+def apply_status_activation_sync(customer, *, status: str | None = None, is_active: bool | None = None) -> None:
+    """Keep Customer.status and Customer.is_active aligned."""
+    if status is not None:
+        customer.status = status
+        if status == 'inactive':
+            customer.is_active = False
+        elif status in ('active', 'prospect'):
+            customer.is_active = True
+    if is_active is not None:
+        customer.is_active = is_active
+        if is_active:
+            if customer.status == 'inactive':
+                customer.status = 'active'
+        elif customer.status == 'active':
+            customer.status = 'inactive'
+
+
 def b2b_compliance_warning_message(customer) -> str:
     missing = b2b_compliance_missing_labels(customer)
     if not missing:

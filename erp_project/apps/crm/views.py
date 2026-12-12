@@ -487,7 +487,8 @@ def customer_picker_search(request):
     selected_ids = [int(x) for x in selected_raw.split(',') if x.isdigit()]
 
     qs = filter_customers_for_user(
-        Customer.objects.filter(is_active=True), request.user
+        Customer.objects.filter(is_active=True).exclude(status='inactive'),
+        request.user,
     ).order_by('-customer_number')
 
     if q:
@@ -869,9 +870,32 @@ def customer_inline_update(request, pk):
     if 'status' in request.POST:
         val = request.POST['status']
         if val in dict(Customer.STATUS_CHOICES) and customer.status != val:
-            customer.status = val
-            customer.save(update_fields=['status'])
-            log_action(request.user, 'update', 'Customer', customer.id, {'status': val})
+            if val in ('active', 'prospect'):
+                from .customer_compliance import customer_activation_blocking_labels
+
+                missing = customer_activation_blocking_labels(customer)
+                if missing:
+                    messages.error(
+                        request,
+                        'Cannot set status to '
+                        f'{dict(Customer.STATUS_CHOICES).get(val, val)}: missing '
+                        + ', '.join(missing)
+                        + '.',
+                    )
+                    if next_url and next_url.startswith('/') and not next_url.startswith('//'):
+                        return redirect(next_url)
+                    return redirect('crm:customer_list')
+            from .customer_compliance import apply_status_activation_sync
+
+            apply_status_activation_sync(customer, status=val)
+            customer.save(update_fields=['status', 'is_active', 'updated_at'])
+            log_action(
+                request.user,
+                'update',
+                'Customer',
+                customer.id,
+                {'status': val, 'is_active': customer.is_active},
+            )
             updated = True
 
     if updated:

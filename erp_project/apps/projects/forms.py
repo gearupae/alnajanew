@@ -206,12 +206,15 @@ class ProjectForm(forms.ModelForm):
             )
 
     def clean_customer(self):
+        from apps.crm.customer_compliance import customer_is_selectable_for_projects
+
         customer = self.cleaned_data.get('customer')
         if customer is None:
             return None
-        if not customer.is_active:
+        if not customer_is_selectable_for_projects(customer):
             raise ValidationError(
-                'This customer is inactive. Choose an active customer or reactivate them in CRM.',
+                'This customer is not active in CRM. Open the customer record, turn on Active, '
+                'and ensure status is not Inactive.',
             )
         if self.user is not None:
             from apps.core.visibility import user_can_access_customer
