@@ -79,8 +79,13 @@
                             {% else %}—{% endif %}</div>
 </div>
                     <div class="col-6 col-md-4 col-xl-3">
+    {% if advance.payment_method == 'cash' %}
+    <div class="overview-label">Cash Account</div>
+    <div class="overview-value">{% if advance.cash_account %}{{ advance.cash_account.code }} - {{ advance.cash_account.name }}{% else %}—{% endif %}</div>
+    {% else %}
     <div class="overview-label">Bank Account</div>
-    <div class="overview-value">{{ advance.bank_account.name }}</div>
+    <div class="overview-value">{{ advance.bank_account.name|default:"—" }}</div>
+    {% endif %}
 </div>
                     {% if advance.cheque_number %}
                     <div class="col-6 col-md-4 col-xl-3">

@@ -57,11 +57,26 @@ class CustomerAdvance(BaseModel):
         'finance.BankAccount',
         on_delete=models.PROTECT,
         related_name='customer_advances',
+        null=True, blank=True,
+        help_text='Bank account the advance was received into (not used for cash).',
+    )
+    # Cash GL account the advance was received into (cash method only).
+    cash_account = models.ForeignKey(
+        'finance.Account',
+        on_delete=models.PROTECT,
+        related_name='customer_advance_cash_receipts',
+        null=True, blank=True,
+        limit_choices_to={'is_cash_account': True},
+        help_text='Cash/petty-cash GL account the advance was received into.',
     )
 
     # How the advance was received (the cheque fields are instrument details
     # only — a cheque is still deposited into the selected bank account).
-    PAYMENT_METHOD_CHOICES = [('bank', 'Bank Transfer'), ('cheque', 'Cheque')]
+    PAYMENT_METHOD_CHOICES = [
+        ('bank', 'Bank Transfer'),
+        ('cash', 'Cash'),
+        ('cheque', 'Cheque'),
+    ]
     payment_method = models.CharField(
         max_length=20, choices=PAYMENT_METHOD_CHOICES, default='bank',
     )
@@ -138,8 +153,20 @@ class CustomerAdvance(BaseModel):
             raise ValidationError('Only draft advances can be posted.')
         if self.total_amount <= 0:
             raise ValidationError('Amount must be greater than zero.')
-        if not self.bank_account.gl_account:
-            raise ValidationError('Bank account has no linked GL account. Configure in Finance → Bank Accounts.')
+
+        # Resolve the account the money was received into (debit leg).
+        if self.payment_method == 'cash':
+            if not self.cash_account:
+                raise ValidationError('Select the cash account the advance was received into.')
+            funds_gl = self.cash_account
+            funds_desc = f'Cash advance from {self.customer.name}'
+        else:
+            if not self.bank_account:
+                raise ValidationError('Select the bank account the advance was received into.')
+            if not self.bank_account.gl_account:
+                raise ValidationError('Bank account has no linked GL account. Configure in Finance → Bank Accounts.')
+            funds_gl = self.bank_account.gl_account
+            funds_desc = f'Advance from {self.customer.name}'
 
         FiscalYear.validate_posting_allowed(self.date)
 
@@ -155,11 +182,11 @@ class CustomerAdvance(BaseModel):
             vat_account = AccountMapping.require_account('sales_invoice_vat')
 
         Account.ensure_accounts_leaf_for_posting([
-            ('bank receipt', self.bank_account.gl_account),
+            ('receipt account', funds_gl),
             ('customer advance liability', adv_account),
             ('output VAT', vat_account),
         ])
-        bank_gl = self.bank_account.gl_account
+        bank_gl = funds_gl
 
         journal = JournalEntry.objects.create(
             date=self.date,

@@ -49,7 +49,7 @@ class _BootstrapMixin:
 class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
     class Meta:
         model = CustomerAdvance
-        fields = ['date', 'project', 'reference', 'payment_method', 'bank_account',
+        fields = ['date', 'project', 'reference', 'payment_method', 'bank_account', 'cash_account',
                   'cheque_number', 'cheque_bank', 'cheque_date', 'amount', 'vat_amount', 'notes']
         widgets = {
             'date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
@@ -58,11 +58,18 @@ class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
 
     def __init__(self, *args, customer=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        from apps.finance.models import BankAccount
+        from apps.finance.models import BankAccount, Account
         from apps.projects.models import Project
         from apps.core.visibility import filter_projects_for_user
 
         self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        self.fields['bank_account'].required = False
+        self.fields['cash_account'].queryset = Account.objects.filter(
+            is_active=True, is_cash_account=True
+        ).order_by('code')
+        self.fields['cash_account'].required = False
+        self.fields['cash_account'].empty_label = 'Select cash account…'
+        self.fields['cash_account'].label_from_instance = lambda obj: f'{obj.code} - {obj.name}'
         for f in ('cheque_number', 'cheque_bank', 'cheque_date'):
             self.fields[f].required = False
         self.fields['vat_amount'].help_text = 'Auto-calculated at 5% — you may override.'
@@ -94,6 +101,17 @@ class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
             self.add_error('amount', 'Amount must be greater than zero.')
         if vat < 0:
             self.add_error('vat_amount', 'VAT amount cannot be negative.')
+
+        method = cleaned.get('payment_method')
+        if method == 'cash':
+            if not cleaned.get('cash_account'):
+                self.add_error('cash_account', 'Select the cash account the advance was received into.')
+            cleaned['bank_account'] = None
+        else:
+            if not cleaned.get('bank_account'):
+                self.add_error('bank_account', 'Select the bank account the advance was received into.')
+            cleaned['cash_account'] = None
+
         _validate_cheque_fields(self, cleaned)
         project = cleaned.get('project')
         customer = getattr(self, 'customer', None)

@@ -45,10 +45,15 @@
                     <label class="form-label">Payment Method <span class="text-danger">*</span></label>
                     {{ form.payment_method }}
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-3" id="ca-bank-field">
                     <label class="form-label">Bank Account <span class="text-danger">*</span></label>
                     {{ form.bank_account }}
                     {% if form.bank_account.errors %}<div class="text-danger small">{{ form.bank_account.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-3 d-none" id="ca-cash-field">
+                    <label class="form-label">Cash Account <span class="text-danger">*</span></label>
+                    {{ form.cash_account }}
+                    {% if form.cash_account.errors %}<div class="text-danger small">{{ form.cash_account.errors|join:", " }}</div>{% endif %}
                 </div>
                 <div class="col-12 d-none" id="ca-cheque-fields">
                     <div class="row g-3">
@@ -112,8 +117,13 @@
                     <p class="mb-0">{{ advance.date|date:"d/m/Y" }}</p>
                 </div>
                 <div class="col-md-3">
+                    {% if advance.payment_method == 'cash' %}
+                    <label class="form-label text-muted small">Cash Account</label>
+                    <p class="mb-0">{% if advance.cash_account %}{{ advance.cash_account.code }} - {{ advance.cash_account.name }}{% else %}—{% endif %}</p>
+                    {% else %}
                     <label class="form-label text-muted small">Bank</label>
-                    <p class="mb-0">{{ advance.bank_account.name }}</p>
+                    <p class="mb-0">{{ advance.bank_account.name|default:"—" }}</p>
+                    {% endif %}
                 </div>
                 {% if advance.cheque_number %}
                 <div class="col-md-3">
@@ -188,9 +198,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var methodSel = document.getElementById('id_payment_method');
     var chequeFields = document.getElementById('ca-cheque-fields');
+    var bankField = document.getElementById('ca-bank-field');
+    var cashField = document.getElementById('ca-cash-field');
     function toggleCheque() {
-        var isCheque = methodSel && methodSel.value === 'cheque';
+        var method = methodSel ? methodSel.value : 'bank';
+        var isCheque = method === 'cheque';
+        var isCash = method === 'cash';
         if (chequeFields) chequeFields.classList.toggle('d-none', !isCheque);
+        if (bankField) bankField.classList.toggle('d-none', isCash);
+        if (cashField) cashField.classList.toggle('d-none', !isCash);
     }
     if (methodSel) {
         methodSel.addEventListener('change', toggleCheque);
