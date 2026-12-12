@@ -23,13 +23,31 @@
         return '';
     }
 
+    function coerceUaePhone(phone) {
+        var digits = phone.replace(/\D/g, '');
+        if (digits.length === 10 && digits.indexOf('05') === 0) {
+            return '+971' + digits.slice(1);
+        }
+        if (digits.indexOf('971') === 0 && digits.length >= 11 && digits.length <= 15) {
+            return '+' + digits;
+        }
+        return phone;
+    }
+
     function validatePhoneFormat(value, required) {
         var phone = trim(value);
         if (!phone) {
             return required ? 'Contact is required for B2B accounts.' : '';
         }
         if (!phone.startsWith('+')) {
-            return 'Include country code starting with + (e.g. +971 50 741 2365).';
+            var coerced = coerceUaePhone(phone);
+            if (coerced.indexOf('+') === 0) {
+                phone = coerced;
+            } else if (!required) {
+                return '';
+            } else {
+                return 'Include country code starting with + (e.g. +971 50 741 2365).';
+            }
         }
         if (!/^[\d\s+\-().]+$/.test(phone)) {
             return 'Phone number contains invalid characters.';

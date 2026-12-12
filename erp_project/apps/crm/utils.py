@@ -385,7 +385,22 @@ def normalize_customer_email(value: str, *, required: bool = False) -> str:
     return email.lower()
 
 
-def normalize_customer_phone(value: str, *, required: bool = False) -> str:
+def _coerce_uae_phone_to_e164(phone: str) -> str:
+    """Accept common UAE local formats from legacy imports (05…, 971…)."""
+    digits = re.sub(r'\D', '', phone or '')
+    if len(digits) == 10 and digits.startswith('05'):
+        return '+971' + digits[1:]
+    if digits.startswith('971') and 11 <= len(digits) <= 15:
+        return '+' + digits
+    return (phone or '').strip()
+
+
+def normalize_customer_phone(
+    value: str,
+    *,
+    required: bool = False,
+    lenient_legacy: bool = False,
+) -> str:
     """Validate phone with country code (+ prefix); 10–15 digits total."""
     phone = (value or '').strip()
     if not phone:
@@ -393,9 +408,15 @@ def normalize_customer_phone(value: str, *, required: bool = False) -> str:
             raise ValidationError('Contact is required for B2B accounts.')
         return ''
     if not phone.startswith('+'):
-        raise ValidationError(
-            'Include country code starting with + (e.g. +971 50 741 2365).'
-        )
+        coerced = _coerce_uae_phone_to_e164(phone)
+        if coerced.startswith('+'):
+            phone = coerced
+        elif lenient_legacy:
+            return phone
+        else:
+            raise ValidationError(
+                'Include country code starting with + (e.g. +971 50 741 2365).'
+            )
     if not re.fullmatch(r'[\d\s+\-().]+', phone):
         raise ValidationError('Phone number contains invalid characters.')
     digits = re.sub(r'\D', '', phone)

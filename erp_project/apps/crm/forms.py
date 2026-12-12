@@ -254,6 +254,7 @@ class CustomerForm(forms.ModelForm):
             return normalize_customer_phone(
                 self.cleaned_data.get('phone'),
                 required=required,
+                lenient_legacy=not required,
             )
         except ValidationError as exc:
             raise forms.ValidationError(exc.messages[0] if exc.messages else str(exc))
