@@ -487,7 +487,7 @@ def customer_picker_search(request):
     selected_ids = [int(x) for x in selected_raw.split(',') if x.isdigit()]
 
     qs = filter_customers_for_user(
-        Customer.objects.all(), request.user
+        Customer.objects.filter(is_active=True), request.user
     ).order_by('-customer_number')
 
     if q:

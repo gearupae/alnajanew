@@ -110,9 +110,25 @@ class ProjectForm(forms.ModelForm):
             ),
         }
 
+    def _resolve_customer_preset_id(self):
+        """Match estimate/invoice AJAX customer pickers: queryset must include the posted PK."""
+        if self.is_bound:
+            raw = (self.data.get('customer') or '').strip()
+            if raw.isdigit():
+                return int(raw)
+            if 'customer' in self.data:
+                return None
+        if self.instance.pk and self.instance.customer_id:
+            return self.instance.customer_id
+        raw = self.initial.get('customer')
+        if raw is not None and str(raw).isdigit():
+            return int(raw)
+        return None
+
     def __init__(self, *args, **kwargs):
         from apps.finance.models import Account
 
+        self.user = kwargs.pop('user', None)
         super().__init__(*args, **kwargs)
         self.fields['is_active'].label = 'Is active'
         self.fields['is_active'].widget = forms.CheckboxInput(attrs={'class': 'form-check-input'})
@@ -120,7 +136,11 @@ class ProjectForm(forms.ModelForm):
             self.fields['is_active'].initial = True
             if not self.is_bound and not self.initial.get('start_date'):
                 self.fields['start_date'].initial = date.today()
-        self.fields['customer'].queryset = Customer.objects.filter(is_active=True)
+        preset_customer_id = self._resolve_customer_preset_id()
+        if preset_customer_id:
+            self.fields['customer'].queryset = Customer.objects.filter(pk=preset_customer_id)
+        else:
+            self.fields['customer'].queryset = Customer.objects.none()
         self.fields['customer'].label_from_instance = lambda c: c.picker_option_label
         self.fields['customer'].required = False
         self.fields['customer'].empty_label = '— Select customer —'
@@ -184,6 +204,21 @@ class ProjectForm(forms.ModelForm):
             self.fields['status'].help_text = (
                 'Status stays Draft until a configured approver approves the conversion from quotation.'
             )
+
+    def clean_customer(self):
+        customer = self.cleaned_data.get('customer')
+        if customer is None:
+            return None
+        if not customer.is_active:
+            raise ValidationError(
+                'This customer is inactive. Choose an active customer or reactivate them in CRM.',
+            )
+        if self.user is not None:
+            from apps.core.visibility import user_can_access_customer
+
+            if not user_can_access_customer(self.user, customer):
+                raise ValidationError('You do not have access to assign this customer.')
+        return customer
 
     def clean_opening_received_amount(self):
         return self.cleaned_data.get('opening_received_amount') or Decimal('0.00')

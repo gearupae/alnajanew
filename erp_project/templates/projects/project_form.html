@@ -25,6 +25,34 @@ function ensureProjectSelectEmptyOption(el, label) {
     el.insertBefore(opt, el.firstChild);
 }
 
+function finalizeProjectCustomerSelection($el, searchUrl) {
+    const val = $el.val();
+    if (!val) return;
+    const el = $el.get(0);
+    const opt = el.querySelector('option[value="' + val + '"]');
+    const label = opt ? (opt.textContent || '').trim() : '';
+    if (label && label !== String(val)) {
+        $el.trigger('change.select2');
+        return;
+    }
+    $.ajax({
+        url: searchUrl,
+        dataType: 'json',
+        data: { q: '', selected: val },
+    }).done(function (data) {
+        const hit = (data.results || []).find(function (r) {
+            return String(r.id) === String(val);
+        });
+        if (!hit) return;
+        if (opt) {
+            opt.textContent = hit.text;
+        } else {
+            $el.append(new Option(hit.text, hit.id, true, true));
+        }
+        $el.val(String(val)).trigger('change.select2');
+    });
+}
+
 function initProjectCustomerSelect2() {
     const el = document.getElementById('id_customer');
     if (!el || typeof $ === 'undefined' || !$.fn.select2 || el.disabled) return;
@@ -59,6 +87,21 @@ function initProjectCustomerSelect2() {
             searching: function () { return 'Searching…'; },
         },
     });
+    $el.off('select2:select.projectCustomer').on('select2:select.projectCustomer', function (e) {
+        const data = e.params && e.params.data ? e.params.data : null;
+        if (!data || data.id == null) return;
+        const id = String(data.id);
+        let opt = el.querySelector('option[value="' + id + '"]');
+        if (!opt) {
+            opt = new Option(data.text || id, id, true, true);
+            el.appendChild(opt);
+        } else {
+            opt.textContent = data.text || opt.textContent;
+            opt.selected = true;
+        }
+        el.value = id;
+    });
+    finalizeProjectCustomerSelection($el, searchUrl);
 }
 
 function initProjectManagerSelect2() {
@@ -83,6 +126,21 @@ function initProjectManagerSelect2() {
 $(function () {
     initProjectCustomerSelect2();
     initProjectManagerSelect2();
+    $('form').on('submit.projectCustomer', function () {
+        const el = document.getElementById('id_customer');
+        if (!el || !$(el).data('select2')) return;
+        const val = $(el).val();
+        if (val == null || val === '') return;
+        const id = String(val);
+        let opt = el.querySelector('option[value="' + id + '"]');
+        if (!opt) {
+            const data = $(el).select2('data');
+            const text = data && data[0] ? data[0].text : id;
+            opt = new Option(text, id, true, true);
+            el.appendChild(opt);
+        }
+        el.value = id;
+    });
     if ($('.select2-members').length) {
         $('.select2-members').select2({
             theme: 'bootstrap-5',

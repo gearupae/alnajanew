@@ -553,6 +553,11 @@ class ProjectCreateView(CreatePermissionMixin, CreateView):
     template_name = 'projects/project_form.html'
     success_url = reverse_lazy('projects:project_list')
     module_name = 'projects'
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -591,6 +596,11 @@ class ProjectUpdateView(UpdatePermissionMixin, UpdateView):
     template_name = 'projects/project_form.html'
     success_url = reverse_lazy('projects:project_list')
     module_name = 'projects'
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
 
     def get_queryset(self):
         from apps.core.visibility import filter_projects_for_user
