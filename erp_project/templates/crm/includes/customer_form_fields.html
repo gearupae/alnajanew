@@ -58,7 +58,7 @@ Compact CRM customer / lead form fields (create & edit).
             {{ form.is_active }}
             <label class="form-check-label" for="{{ form.is_active.id_for_label }}"></label>
         </div>
-        <div class="form-text small mb-0">B2C can be turned on without VAT documents; B2B needs TRN, trade license, and uploads. VAT/TRN is still required before quotation → project conversion.</div>
+        <div class="form-text small mb-0">Customer accounts need VAT (TRN) number and certificate to stay Active. B2B also needs trade license fields. Leads may stay active while documents are collected.</div>
         {% for err in form.is_active.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
     </div>
 
@@ -71,7 +71,7 @@ Compact CRM customer / lead form fields (create & edit).
     <div class="col-md-3" id="crmInlineTrnWrap">
         <label class="form-label" for="{{ form.trn.id_for_label }}">{{ form.trn.label }}</label>
         {{ form.trn }}
-        <div class="form-text small mb-0">Needed before converting a quotation to a project (not required to turn on a B2C customer).</div>
+        <div class="form-text small mb-0">Required for customer accounts to be marked Active and before quotation → project.</div>
         {% for err in form.trn.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
     </div>
     <div class="col-md-3" id="crmTrnDocWrap">

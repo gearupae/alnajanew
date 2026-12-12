@@ -130,6 +130,12 @@ def apply_customer_list_filters(queryset, params, *, apply_type=True):
     if date_to:
         queryset = queryset.filter(created_at__date__lte=date_to)
 
+    compliance = (params.get('compliance') or '').strip()
+    if compliance == 'missing_vat':
+        queryset = queryset.filter(customer_type='customer').filter(
+            Q(trn='') | Q(trn__isnull=True) | Q(trn_document='') | Q(trn_document__isnull=True),
+        )
+
     return queryset
 
 
@@ -228,6 +234,9 @@ class CustomerListView(PermissionRequiredMixin, ListView):
         status = (self.request.GET.get('status') or '').strip()
         if status:
             parts.append(f'Status: {status}')
+        compliance = (self.request.GET.get('compliance') or '').strip()
+        if compliance == 'missing_vat':
+            parts.append('Missing VAT / TRN')
         salesman = (self.request.GET.get('salesman') or '').strip()
         if salesman:
             for employee in get_sales_employee_queryset():
@@ -349,9 +358,18 @@ class CustomerListView(PermissionRequiredMixin, ListView):
         # Summary stats (scoped for sales reps)
         customers = filter_customers_for_user(Customer.objects.all(), user)
         context['total_customers'] = customers.count()
-        context['active_customers'] = customers.filter(status='active').count()
+        from .customer_compliance import customer_activation_blocking_labels
+
+        context['active_customers'] = customers.filter(
+            status='active', is_active=True,
+        ).count()
         context['total_leads'] = customers.filter(customer_type='lead').count()
         context['prospects'] = customers.filter(status='prospect').count()
+        context['customers_missing_activation'] = sum(
+            1
+            for c in customers.filter(customer_type='customer').iterator()
+            if customer_activation_blocking_labels(c)
+        )
         context['project_choices'] = get_crm_project_queryset(self.request.user)
         context['crm_customer_type_choices'] = Customer.CUSTOMER_TYPE_CHOICES
         context['crm_status_choices'] = Customer.STATUS_CHOICES

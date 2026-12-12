@@ -79,14 +79,51 @@ def b2b_has_compliance_for_project_conversion(customer) -> bool:
     return len(project_conversion_compliance_missing_labels(customer)) == 0
 
 
+def customer_requires_activation_documents(customer) -> bool:
+    """Leads may stay active while documents are collected; customers may not."""
+    return (getattr(customer, 'customer_type', None) or '').strip() == 'customer'
+
+
+def customer_vat_documentation_missing_labels(customer) -> list[str]:
+    missing = []
+    if not (getattr(customer, 'trn', None) or '').strip():
+        missing.append('VAT (TRN) number')
+    if not _file_uploaded(getattr(customer, 'trn_document', None)):
+        missing.append('TRN document')
+    return missing
+
+
 def customer_activation_blocking_labels(customer) -> list[str]:
     """
-    Required before turning a customer on (is_active / CRM status Active).
-    B2C accounts may be activated without TRN or trade documents.
+    Required before turning a CRM *customer* on (is_active / status Active).
+    All customers need VAT number + TRN certificate; B2B also needs trade license fields.
+    Lead records are not blocked (prospecting).
     """
-    if not customer or not customer_is_b2b(customer):
+    if not customer or not customer_requires_activation_documents(customer):
         return []
-    return b2b_compliance_missing_labels(customer)
+    missing = list(customer_vat_documentation_missing_labels(customer))
+    if customer_is_b2b(customer):
+        if not (getattr(customer, 'trade_license_number', None) or '').strip():
+            missing.append('Trade license number')
+        if not _file_uploaded(getattr(customer, 'trade_license_document', None)):
+            missing.append('Trade license document')
+    return missing
+
+
+def deactivate_customers_missing_activation_compliance(queryset=None):
+    """Set status inactive when active customers are missing required documents."""
+    from .models import Customer
+
+    qs = queryset if queryset is not None else Customer.objects.all()
+    qs = qs.filter(is_active=True).exclude(status='inactive')
+    deactivated = 0
+    for customer in qs.iterator():
+        if not customer_activation_blocking_labels(customer):
+            continue
+        apply_status_activation_sync(customer, status='inactive')
+        customer.save(update_fields=['status', 'is_active', 'updated_at'])
+        deactivated += 1
+    return deactivated
 
 
 def customer_is_selectable_for_projects(customer) -> bool:
@@ -115,6 +152,11 @@ def activation_blocking_labels_from_form(cleaned_data, instance, data) -> list[s
         pass
 
     snap = _Snap()
+    snap.customer_type = (
+        cleaned_data.get('customer_type')
+        or getattr(instance, 'customer_type', None)
+        or 'lead'
+    )
     snap.business_segment = seg
     snap.trn = (cleaned_data.get('trn') or '').strip()
     snap.trade_license_number = (cleaned_data.get('trade_license_number') or '').strip()

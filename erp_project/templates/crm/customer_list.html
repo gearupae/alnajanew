@@ -57,6 +57,7 @@
 .crm-customer-table .col-type { width: 8%; }
 .crm-customer-table .col-salesman { width: 9%; }
 .crm-customer-table .col-status { width: 8%; }
+.crm-customer-table .col-vat { width: 3%; }
 .crm-customer-table.table th.col-actions,
 .crm-customer-table.table td.col-actions {
     width: 5.5rem;
@@ -435,11 +436,14 @@
             <div class="card-body">
                 <div class="d-flex align-items-center">
                     <div class="bg-warning bg-opacity-10 rounded p-3 me-3">
-                        <i class="fas fa-user-tag text-warning"></i>
+                        <i class="fas fa-file-circle-exclamation text-warning"></i>
                     </div>
                     <div>
-                        <p class="text-muted mb-0 small">Prospects</p>
-                        <h5 class="mb-0 fw-bold">{{ prospects }}</h5>
+                        <p class="text-muted mb-0 small">Missing VAT / docs</p>
+                        <h5 class="mb-0 fw-bold">{{ customers_missing_activation }}</h5>
+                        {% if customers_missing_activation %}
+                        <a href="{% url 'crm:customer_list' %}?compliance=missing_vat{% if request.GET.show_all %}&amp;show_all=1{% endif %}" class="small">View list</a>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -476,6 +480,12 @@
                     <option value="active" {% if request.GET.status == 'active' %}selected{% endif %}>Active</option>
                     <option value="prospect" {% if request.GET.status == 'prospect' %}selected{% endif %}>Prospect</option>
                     <option value="inactive" {% if request.GET.status == 'inactive' %}selected{% endif %}>Inactive</option>
+                </select>
+            </div>
+            <div class="crm-filter-field crm-filter-compliance">
+                <select name="compliance" class="form-select" title="VAT / TRN documentation">
+                    <option value="">All compliance</option>
+                    <option value="missing_vat" {% if request.GET.compliance == 'missing_vat' %}selected{% endif %}>Missing VAT / TRN file</option>
                 </select>
             </div>
             {% if not crm_sales_rep_only %}
@@ -561,6 +571,7 @@
                                 Status{% include 'crm/includes/erp_sort_icon.html' with column='status' %}
                             </a>
                         </th>
+                        <th class="col-vat text-center" title="VAT (TRN) number and certificate for active customers">VAT</th>
                         <th class="text-center col-actions">Actions</th>
                     </tr>
                 </thead>

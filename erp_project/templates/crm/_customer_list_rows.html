@@ -1,3 +1,4 @@
+{% load crm_extras %}
 {% for customer in customers %}
 <tr class="erp-clickable-row" data-href="{% url 'crm:customer_detail' customer.pk %}">
     <td class="col-id">
@@ -89,6 +90,15 @@
         {% else %}
             <span class="badge badge-inactive fw-normal">Inactive</span>
         {% endif %}
+        {% endif %}
+    </td>
+    <td class="col-vat text-center">
+        {% if customer.customer_type == 'lead' %}
+        <span class="text-muted small" title="Not required for leads">—</span>
+        {% elif customer|customer_activation_complete %}
+        <span class="text-success" title="VAT and documents OK"><i class="fas fa-check-circle"></i></span>
+        {% else %}
+        <span class="text-warning" title="Missing VAT (TRN) or certificate — cannot stay Active"><i class="fas fa-exclamation-circle"></i></span>
         {% endif %}
     </td>
     <td class="text-center col-actions">
