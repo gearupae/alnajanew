@@ -168,6 +168,11 @@
                                 {{ form.bank_account }}
                                 {% if form.bank_account.errors %}<div class="text-danger small">{{ form.bank_account.errors }}</div>{% endif %}
                             </div>
+                            <div class="col-md-3 d-none" id="va-cash-field">
+                                <label class="form-label">Cash Account <span class="text-danger">*</span></label>
+                                {{ form.cash_account }}
+                                {% if form.cash_account.errors %}<div class="text-danger small">{{ form.cash_account.errors }}</div>{% endif %}
+                            </div>
                             <div class="col-md-3 d-none" id="va-card-field">
                                 <label class="form-label">Credit Card <span class="text-danger">*</span></label>
                                 {{ form.credit_card }}
@@ -381,14 +386,18 @@ document.addEventListener('DOMContentLoaded', function () {
     var methodSel = document.getElementById('id_payment_method');
     var chequeFields = document.getElementById('va-cheque-fields');
     var bankField = document.getElementById('va-bank-field');
+    var cashField = document.getElementById('va-cash-field');
     var cardField = document.getElementById('va-card-field');
     function toggleMethod() {
         var method = methodSel ? methodSel.value : 'bank';
         var isCheque = method === 'cheque';
         var isCard = method === 'card';
-        if (chequeFields) chequeFields.classList.toggle('d-none', !isCheque);
-        if (bankField) bankField.classList.toggle('d-none', isCard);
+        var isCash = method === 'cash';
+        // Bank account applies to bank transfer and cheque only.
+        if (bankField) bankField.classList.toggle('d-none', isCard || isCash);
+        if (cashField) cashField.classList.toggle('d-none', !isCash);
         if (cardField) cardField.classList.toggle('d-none', !isCard);
+        if (chequeFields) chequeFields.classList.toggle('d-none', !isCheque);
     }
     if (methodSel) {
         methodSel.addEventListener('change', toggleMethod);

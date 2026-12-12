@@ -399,10 +399,21 @@ class VendorAdvance(BaseModel):
         null=True, blank=True,
     )
 
+    # Cash GL account the advance was paid from (cash method only).
+    cash_account = models.ForeignKey(
+        'finance.Account',
+        on_delete=models.PROTECT,
+        related_name='vendor_advance_cash_payments',
+        null=True, blank=True,
+        limit_choices_to={'is_cash_account': True},
+        help_text='Cash/petty-cash GL account the advance was paid from.',
+    )
+
     # How the advance was paid (cheque fields are instrument details only —
     # a cheque is still drawn on the selected bank account).
     PAYMENT_METHOD_CHOICES = [
         ('bank', 'Bank Transfer'),
+        ('cash', 'Cash'),
         ('cheque', 'Cheque'),
         ('card', 'Credit Card'),
     ]
@@ -473,6 +484,11 @@ class VendorAdvance(BaseModel):
                 raise ValidationError('Credit card has no linked GL account.')
             funds_gl = self.credit_card.gl_account
             funds_desc = f'Paid on card {self.credit_card}'
+        elif self.payment_method == 'cash':
+            if not self.cash_account:
+                raise ValidationError('Select the cash account the advance was paid from.')
+            funds_gl = self.cash_account
+            funds_desc = f'Cash payment for advance {self.advance_number}'
         else:
             if not self.bank_account:
                 raise ValidationError('Select the bank account the advance was paid from.')
