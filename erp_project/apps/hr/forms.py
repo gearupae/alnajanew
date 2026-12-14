@@ -687,8 +687,15 @@ class PayrollForm(forms.ModelForm):
         if not self.instance.pk:
             self.fields['is_active'].initial = True
 
-        self.fields['employee'].queryset = Employee.objects.filter(is_active=True).order_by('first_name', 'last_name')
+        active_employees = Employee.objects.filter(is_active=True)
+        if self.is_bound:
+            self.fields['employee'].queryset = active_employees.order_by('first_name', 'last_name')
+        elif self.instance.pk and self.instance.employee_id:
+            self.fields['employee'].queryset = active_employees.filter(pk=self.instance.employee_id)
+        else:
+            self.fields['employee'].queryset = Employee.objects.none()
         self.fields['employee'].empty_label = '-- Select Employee --'
+        self.fields['employee'].widget.attrs['class'] = 'form-select payroll-employee-select'
         self.fields['company'].queryset = Company.objects.filter(is_active=True).order_by('name')
         self.fields['company'].required = False
         self.fields['company'].empty_label = '(From employee)'
@@ -696,8 +703,10 @@ class PayrollForm(forms.ModelForm):
         for name, field in self.fields.items():
             if name == 'is_active':
                 continue
-            if name in ['employee', 'company']:
+            if name == 'company':
                 field.widget.attrs['class'] = 'form-select'
+            elif name == 'employee':
+                pass
             else:
                 field.widget.attrs['class'] = 'form-control'
     
