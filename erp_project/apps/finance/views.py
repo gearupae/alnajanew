@@ -2626,7 +2626,8 @@ def corporate_tax_pay(request, pk):
         return redirect('finance:corporate_tax_report')
     
     # GET - Show payment form
-    bank_accounts = BankAccount.objects.filter(is_active=True)
+    from apps.finance.payment_accounts import bank_accounts_qs
+    bank_accounts = bank_accounts_qs()
     context = {
         'title': f'Pay Corporate Tax - {computation.fiscal_year.name}',
         'computation': computation,

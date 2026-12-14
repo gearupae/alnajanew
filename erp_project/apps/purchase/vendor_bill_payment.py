@@ -231,7 +231,8 @@ def resolve_bank_account(payment_method, bank_account_id):
         return bank_account
 
     if payment_method == 'bank':
-        bank_account = BankAccount.objects.filter(is_active=True).first()
+        from apps.finance.payment_accounts import bank_accounts_qs
+        bank_account = bank_accounts_qs().first()
         if not bank_account:
             raise ValueError('Bank account is required for bank transfer payments.')
         return bank_account

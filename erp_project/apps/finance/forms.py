@@ -224,7 +224,7 @@ class PaymentForm(forms.ModelForm):
         model = Payment
         fields = [
             'payment_type', 'payment_method', 'payment_date', 'amount',
-            'reference', 'notes', 'bank_account', 'cash_account', 'account',
+            'reference', 'notes', 'bank_account', 'cash_account', 'credit_card', 'account',
             'cheque_number', 'cheque_bank', 'cheque_date',
         ]
         widgets = {
@@ -263,12 +263,16 @@ class PaymentForm(forms.ModelForm):
         if self.instance.pk and self.instance.party_name:
             self.fields['party_name'].initial = self.instance.party_name
 
-        self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        from .payment_accounts import bank_accounts_qs, cash_gl_accounts_qs, credit_cards_qs
+        self.fields['bank_account'].queryset = bank_accounts_qs()
         self.fields['bank_account'].required = False
-        self.fields['cash_account'].queryset = Account.objects.filter(
-            is_active=True, is_cash_account=True
-        ).order_by('code')
+        self.fields['cash_account'].queryset = cash_gl_accounts_qs()
         self.fields['cash_account'].required = False
+        if 'credit_card' in self.fields:
+            self.fields['credit_card'].queryset = credit_cards_qs()
+            self.fields['credit_card'].required = False
+            self.fields['credit_card'].label = 'Credit Card'
+            self.fields['credit_card'].widget.attrs['class'] = 'form-select'
         self.fields['cash_account'].label = 'Cash Account'
         self.fields['cash_account'].label_from_instance = lambda obj: f'{obj.code} - {obj.name}'
 
@@ -303,14 +307,21 @@ class PaymentForm(forms.ModelForm):
         bank_account = cleaned_data.get('bank_account')
         cash_account = cleaned_data.get('cash_account')
 
-        if payment_method in ('bank', 'cheque', 'card') and not bank_account:
+        credit_card = cleaned_data.get('credit_card')
+
+        if payment_method in ('bank', 'cheque') and not bank_account:
             self.add_error('bank_account', 'Bank account is required for this payment method.')
         if payment_method == 'cash' and not cash_account:
             self.add_error('cash_account', 'Cash account is required for cash payments.')
-        if payment_method == 'cash' and bank_account:
+        if payment_method == 'card' and not credit_card:
+            self.add_error('credit_card', 'Credit card is required for card payments.')
+        # Keep only the account that matches the chosen method.
+        if payment_method not in ('bank', 'cheque') and bank_account:
             cleaned_data['bank_account'] = None
         if payment_method != 'cash' and cash_account:
             cleaned_data['cash_account'] = None
+        if payment_method != 'card' and credit_card:
+            cleaned_data['credit_card'] = None
 
         # Cheque instrument details: required for cheque, cleared otherwise.
         if payment_method == 'cheque':
@@ -347,10 +358,11 @@ class PaymentForm(forms.ModelForm):
 class BankAccountForm(forms.ModelForm):
     class Meta:
         model = BankAccount
-        fields = ['name', 'account_number', 'bank_name', 'branch', 'swift_code', 'iban', 
+        fields = ['name', 'kind', 'account_number', 'bank_name', 'branch', 'swift_code', 'iban', 
                   'currency', 'gl_account']
         widgets = {
             'iban': forms.TextInput(attrs={'placeholder': 'AE07 0331 234567 890123456'}),
+            'kind': forms.Select(attrs={'class': 'form-select'}),
         }
     
     def __init__(self, *args, **kwargs):

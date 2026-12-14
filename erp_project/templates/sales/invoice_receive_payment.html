@@ -60,6 +60,16 @@
                                 {% endfor %}
                             </select>
                         </div>
+                        <div class="col-md-6 d-none" id="cashAccountDiv">
+                            <label class="form-label">Cash Account</label>
+                            <select name="cash_account" class="form-select">
+                                {% for acc in cash_accounts %}
+                                <option value="{{ acc.pk }}">{{ acc.code }} - {{ acc.name }}</option>
+                                {% empty %}
+                                <option value="">No cash accounts configured</option>
+                                {% endfor %}
+                            </select>
+                        </div>
                     </div>
                     
                     <div class="row mb-3 d-none" id="chequeFields">
@@ -173,12 +183,15 @@ function syncBankRequired() {
     var bankDiv = document.getElementById('bankAccountDiv');
     var bankSelect = bankDiv.querySelector('select[name="bank_account"]');
     var method = document.getElementById('paymentMethod').value;
+    var cashDiv = document.getElementById('cashAccountDiv');
     if (method === 'cash') {
         bankDiv.style.display = 'none';
         bankSelect.required = false;
+        if (cashDiv) cashDiv.classList.remove('d-none');
     } else {
         bankDiv.style.display = 'block';
         bankSelect.required = (method === 'bank' || method === 'cheque');
+        if (cashDiv) cashDiv.classList.add('d-none');
     }
     var chequeFields = document.getElementById('chequeFields');
     var isCheque = method === 'cheque';

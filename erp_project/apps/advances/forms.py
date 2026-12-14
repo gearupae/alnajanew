@@ -62,11 +62,11 @@ class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
         from apps.projects.models import Project
         from apps.core.visibility import filter_projects_for_user
 
-        self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        from apps.finance.payment_accounts import bank_accounts_qs as _bank_qs
+        self.fields['bank_account'].queryset = _bank_qs()
         self.fields['bank_account'].required = False
-        self.fields['cash_account'].queryset = Account.objects.filter(
-            is_active=True, is_cash_account=True
-        ).order_by('code')
+        from apps.finance.payment_accounts import cash_gl_accounts_qs as _cash_qs
+        self.fields['cash_account'].queryset = _cash_qs()
         self.fields['cash_account'].required = False
         self.fields['cash_account'].empty_label = 'Select cash account…'
         self.fields['cash_account'].label_from_instance = lambda obj: f'{obj.code} - {obj.name}'
@@ -217,15 +217,16 @@ class VendorAdvanceForm(_BootstrapMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         from apps.finance.models import BankAccount, CreditCard, Account
-        self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        from apps.finance.payment_accounts import bank_accounts_qs as _bank_qs
+        self.fields['bank_account'].queryset = _bank_qs()
         self.fields['bank_account'].required = False
-        self.fields['cash_account'].queryset = Account.objects.filter(
-            is_active=True, is_cash_account=True
-        ).order_by('code')
+        from apps.finance.payment_accounts import cash_gl_accounts_qs as _cash_qs
+        self.fields['cash_account'].queryset = _cash_qs()
         self.fields['cash_account'].required = False
         self.fields['cash_account'].empty_label = 'Select cash account…'
         self.fields['cash_account'].label_from_instance = lambda obj: f'{obj.code} - {obj.name}'
-        self.fields['credit_card'].queryset = CreditCard.objects.filter(is_active=True)
+        from apps.finance.payment_accounts import credit_cards_qs as _card_qs
+        self.fields['credit_card'].queryset = _card_qs()
         self.fields['credit_card'].required = False
         self.fields['credit_card'].empty_label = 'Select credit card…'
         for f in ('cheque_number', 'cheque_bank', 'cheque_date'):
@@ -358,7 +359,8 @@ class SecurityChequeEncashForm(_BootstrapMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         from apps.finance.models import BankAccount
-        self.fields['bank_account'].queryset = BankAccount.objects.filter(is_active=True)
+        from apps.finance.payment_accounts import bank_accounts_qs as _bank_qs
+        self.fields['bank_account'].queryset = _bank_qs()
 
 
 class SecurityChequeReturnForm(_BootstrapMixin, forms.Form):

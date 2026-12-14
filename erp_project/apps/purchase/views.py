@@ -2926,7 +2926,8 @@ def bill_make_payment(request, pk):
 
         return redirect('purchase:bill_detail', pk=pk)
 
-    bank_accounts = BankAccount.objects.filter(is_active=True)
+    from apps.finance.payment_accounts import bank_accounts_qs
+    bank_accounts = bank_accounts_qs()
     context = {
         'title': f'Make Payment - {bill.bill_number}',
         'bill': bill,
@@ -2994,12 +2995,13 @@ def bill_bulk_pay_prepare(request):
             error = posting_errors[0]
         return JsonResponse({'error': error, 'posting_errors': posting_errors}, status=400)
 
+    from apps.finance.payment_accounts import bank_accounts_qs as _bank_qs
     bank_accounts = [
         {
             'id': bank.pk,
             'name': str(bank),
         }
-        for bank in BankAccount.objects.filter(is_active=True)
+        for bank in _bank_qs()
     ]
 
     credit_cards = [

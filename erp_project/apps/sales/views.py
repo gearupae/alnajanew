@@ -3472,6 +3472,7 @@ def invoice_receive_payment(request, pk):
         cheque_number = request.POST.get('cheque_number', '').strip()
         cheque_bank = request.POST.get('cheque_bank', '').strip()
         cheque_date_raw = request.POST.get('cheque_date', '')
+        cash_account_id = request.POST.get('cash_account')
         
         try:
             amount = Decimal(amount)
@@ -3493,7 +3494,8 @@ def invoice_receive_payment(request, pk):
                     messages.error(request, 'Invalid bank account selected.')
                     return redirect('sales:invoice_detail', pk=pk)
             elif payment_method == 'bank':
-                bank_account = BankAccount.objects.filter(is_active=True).first()
+                from apps.finance.payment_accounts import bank_accounts_qs
+                bank_account = bank_accounts_qs().first()
             if payment_method in ('bank', 'cheque') and not bank_account:
                 messages.error(request, 'Bank account is required for bank transfer and cheque payments.')
                 return redirect('sales:invoice_detail', pk=pk)
@@ -3568,16 +3570,21 @@ def invoice_receive_payment(request, pk):
             # Cash must post to a LEAF, postable cash account — never a parent
             # header like "Cash & Bank" (1001) or "Current Assets" (1000), which
             # the posting validator rejects ("Cannot post to parent account").
-            # Prefer an account explicitly flagged as cash (is_cash_account),
-            # e.g. "Cash in Hand".
-            bank_gl_account = (
-                Account.objects.filter(
-                    account_type=AccountType.ASSET, is_active=True,
-                    is_cash_account=True, name__icontains='cash',
+            # Honour the cash account the user picked (e.g. Cash in Hand vs
+            # Petty Cash); fall back to the first cash account otherwise.
+            bank_gl_account = None
+            if cash_account_id:
+                from apps.finance.payment_accounts import cash_gl_accounts_qs
+                bank_gl_account = cash_gl_accounts_qs().filter(pk=cash_account_id).first()
+            if not (bank_gl_account and bank_gl_account.is_leaf):
+                bank_gl_account = (
+                    Account.objects.filter(
+                        account_type=AccountType.ASSET, is_active=True,
+                        is_cash_account=True, name__icontains='cash',
+                    )
+                    .order_by('code')
+                    .first()
                 )
-                .order_by('code')
-                .first()
-            )
             if not (bank_gl_account and bank_gl_account.is_leaf):
                 bank_gl_account = (
                     Account.objects.filter(
@@ -3676,11 +3683,14 @@ def invoice_receive_payment(request, pk):
         )
     
     # GET - Show payment form
-    bank_accounts = BankAccount.objects.filter(is_active=True)
+    from apps.finance.payment_accounts import bank_accounts_qs, cash_gl_accounts_qs
+    bank_accounts = bank_accounts_qs()
+    cash_accounts = cash_gl_accounts_qs()
     context = {
         'title': f'Receive Payment - {invoice.invoice_number}',
         'invoice': invoice,
         'bank_accounts': bank_accounts,
+        'cash_accounts': cash_accounts,
         'today': date.today().strftime('%Y-%m-%d'),
     }
     return render(request, 'sales/invoice_receive_payment.html', context)

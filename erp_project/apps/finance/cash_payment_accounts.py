@@ -103,6 +103,9 @@ def ensure_cash_payment_bank_accounts():
             if existing.bank_name != bank_name:
                 existing.bank_name = bank_name
                 updates.append('bank_name')
+            if existing.kind != BankAccount.KIND_CASH:
+                existing.kind = BankAccount.KIND_CASH
+                updates.append('kind')
             if updates:
                 existing.save(update_fields=updates)
             continue
@@ -110,6 +113,7 @@ def ensure_cash_payment_bank_accounts():
             BankAccount.objects.create(
                 name=display_name,
                 bank_name=bank_name,
+                kind=BankAccount.KIND_CASH,
                 gl_account=account,
                 currency=getattr(account, 'currency', None) or 'AED',
             )

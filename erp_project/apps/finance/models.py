@@ -1176,7 +1176,23 @@ class BankAccount(BaseModel):
     Bank Account for bank reconciliation.
     current_balance is system-calculated only.
     """
+    KIND_BANK = 'bank'
+    KIND_CASH = 'cash'
+    KIND_CHOICES = [
+        (KIND_BANK, 'Bank account'),
+        (KIND_CASH, 'Cash / petty cash'),
+    ]
+
     name = models.CharField(max_length=200)
+    kind = models.CharField(
+        max_length=10,
+        choices=KIND_CHOICES,
+        default=KIND_BANK,
+        help_text=(
+            "Bank account → shown under the Bank transfer / Cheque payment methods. "
+            "Cash / petty cash → shown under the Cash payment method."
+        ),
+    )
     account_number = models.CharField(max_length=50, blank=True, default='')
     bank_name = models.CharField(max_length=200)
     branch = models.CharField(max_length=200, blank=True)

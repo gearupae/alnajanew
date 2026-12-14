@@ -21,6 +21,11 @@
                     {{ form.name }}
                 </div>
                 <div class="col-md-6 mb-3">
+                    <label class="form-label">Account Type</label>
+                    {{ form.kind }}
+                    <div class="form-text">{{ form.kind.help_text }}</div>
+                </div>
+                <div class="col-md-6 mb-3">
                     <label class="form-label">Bank Name</label>
                     {{ form.bank_name }}
                 </div>
