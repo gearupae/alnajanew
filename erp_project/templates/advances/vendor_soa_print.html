@@ -45,6 +45,11 @@
         }
         .soa-empty { font-size: 10px; color: var(--graphite, #666); margin: 0 0 3mm; }
         .soa-note { margin-top: 5mm; font-size: 8px; line-height: 1.5; color: #737373; }
+        .soa-table thead th { font-size: 7.5pt; padding: 7px 4px; letter-spacing: 0; vertical-align: bottom; }
+        .soa-table tbody td { font-size: 8pt; padding: 7px 4px; vertical-align: top; overflow-wrap: anywhere; }
+        .soa-table tfoot th { font-size: 8.5pt; padding: 7px 4px; text-align: left; font-weight: 700; border-top: 1px solid #999; }
+        .soa-table tfoot th.text-right, .soa-table thead th.text-right, .soa-table tbody td.text-right { text-align: right; }
+        .soa-table td.nowrap, .soa-table td.text-right, .soa-table th.text-right { white-space: nowrap; overflow-wrap: normal; }
     </style>
 </head>
 <body>
@@ -83,7 +88,8 @@
 
         <div class="soa-section-title">Pending vendor bills</div>
         {% if soa_open_bills %}
-        <table class="items-table">
+        <table class="items-table soa-table">
+            <colgroup><col style="width: 15%"><col style="width: 12%"><col style="width: 10%"><col style="width: 10%"><col style="width: 9%"><col style="width: 13%"><col style="width: 11%"><col style="width: 9%"><col style="width: 11%"></colgroup>
             <thead>
                 <tr>
                     <th>Bill #</th>
@@ -100,10 +106,10 @@
             <tbody>
                 {% for bill in soa_open_bills %}
                 <tr>
-                    <td>{{ bill.bill_number }}</td>
+                    <td class="nowrap">{{ bill.bill_number }}</td>
                     <td>{{ bill.vendor_invoice_number|default:"—" }}</td>
-                    <td>{{ bill.bill_date|date:"d/m/Y" }}</td>
-                    <td>{{ bill.due_date|date:"d/m/Y" }}</td>
+                    <td class="nowrap">{{ bill.bill_date|date:"d/m/Y" }}</td>
+                    <td class="nowrap">{{ bill.due_date|date:"d/m/Y" }}</td>
                     <td>{{ bill.get_status_display }}</td>
                     <td>{% if bill.project %}{{ bill.project.project_code }}{% else %}—{% endif %}</td>
                     <td class="text-right">{{ bill.total_amount|floatformat:2|intcomma }}</td>
@@ -127,7 +133,8 @@
 
         {% if soa_advance_rows %}
         <div class="soa-section-title">Vendor advances (unapplied)</div>
-        <table class="items-table">
+        <table class="items-table soa-table">
+            <colgroup><col style="width: 24%"><col style="width: 16%"><col style="width: 28%"><col style="width: 16%"><col style="width: 16%"></colgroup>
             <thead>
                 <tr>
                     <th>Advance #</th>
@@ -140,8 +147,8 @@
             <tbody>
                 {% for adv in soa_advance_rows %}
                 <tr>
-                    <td>{{ adv.advance_number }}</td>
-                    <td>{{ adv.date|date:"d/m/Y" }}</td>
+                    <td class="nowrap">{{ adv.advance_number }}</td>
+                    <td class="nowrap">{{ adv.date|date:"d/m/Y" }}</td>
                     <td>{{ adv.reference|default:"—" }}</td>
                     <td class="text-right">{{ adv.amount|floatformat:2|intcomma }}</td>
                     <td class="text-right">{{ adv.balance|floatformat:2|intcomma }}</td>

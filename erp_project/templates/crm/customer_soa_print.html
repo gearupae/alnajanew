@@ -45,6 +45,11 @@
         }
         .soa-empty { font-size: 10px; color: var(--graphite, #666); margin: 0 0 3mm; }
         .soa-note { margin-top: 5mm; font-size: 8px; line-height: 1.5; color: #737373; }
+        .soa-table thead th { font-size: 7.5pt; padding: 7px 4px; letter-spacing: 0; vertical-align: bottom; }
+        .soa-table tbody td { font-size: 8pt; padding: 7px 4px; vertical-align: top; overflow-wrap: anywhere; }
+        .soa-table tfoot th { font-size: 8.5pt; padding: 7px 4px; text-align: left; font-weight: 700; border-top: 1px solid #999; }
+        .soa-table tfoot th.text-right, .soa-table thead th.text-right, .soa-table tbody td.text-right { text-align: right; }
+        .soa-table td.nowrap, .soa-table td.text-right, .soa-table th.text-right { white-space: nowrap; overflow-wrap: normal; }
     </style>
 </head>
 <body>
@@ -83,7 +88,8 @@
 
         <div class="soa-section-title">Open invoices</div>
         {% if soa_open_invoices %}
-        <table class="items-table">
+        <table class="items-table soa-table">
+            <colgroup><col style="width: 18%"><col style="width: 11%"><col style="width: 11%"><col style="width: 13%"><col style="width: 14%"><col style="width: 11%"><col style="width: 11%"><col style="width: 11%"></colgroup>
             <thead>
                 <tr>
                     <th>Invoice #</th>
@@ -99,9 +105,9 @@
             <tbody>
                 {% for invoice in soa_open_invoices %}
                 <tr>
-                    <td>{{ invoice.invoice_number }}</td>
-                    <td>{{ invoice.invoice_date|date:"d/m/Y" }}</td>
-                    <td>{% if invoice.due_date %}{{ invoice.due_date|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+                    <td class="nowrap">{{ invoice.invoice_number }}</td>
+                    <td class="nowrap">{{ invoice.invoice_date|date:"d/m/Y" }}</td>
+                    <td class="nowrap">{% if invoice.due_date %}{{ invoice.due_date|date:"d/m/Y" }}{% else %}—{% endif %}</td>
                     <td>{{ invoice.get_status_display }}</td>
                     <td>{% if invoice.estimate and invoice.estimate.project %}{{ invoice.estimate.project.project_code }}{% else %}—{% endif %}</td>
                     <td class="text-right">{{ invoice.total_amount|floatformat:2|intcomma }}</td>
@@ -125,7 +131,8 @@
 
         {% if soa_projects %}
         <div class="soa-section-title">Projects</div>
-        <table class="items-table">
+        <table class="items-table soa-table">
+            <colgroup><col style="width: 15%"><col style="width: 29%"><col style="width: 14%"><col style="width: 14%"><col style="width: 14%"><col style="width: 14%"></colgroup>
             <thead>
                 <tr>
                     <th>Code</th>
@@ -153,7 +160,8 @@
 
         {% if soa_estimates %}
         <div class="soa-section-title">Estimates</div>
-        <table class="items-table">
+        <table class="items-table soa-table">
+            <colgroup><col style="width: 22%"><col style="width: 14%"><col style="width: 26%"><col style="width: 20%"><col style="width: 18%"></colgroup>
             <thead>
                 <tr>
                     <th>Estimate #</th>
@@ -166,8 +174,8 @@
             <tbody>
                 {% for estimate in soa_estimates %}
                 <tr>
-                    <td>{{ estimate.estimate_number }}</td>
-                    <td>{{ estimate.date|date:"d/m/Y" }}</td>
+                    <td class="nowrap">{{ estimate.estimate_number }}</td>
+                    <td class="nowrap">{{ estimate.date|date:"d/m/Y" }}</td>
                     <td>{% if estimate.project %}{{ estimate.project.project_code }}{% else %}—{% endif %}</td>
                     <td>{{ estimate.get_status_display }}</td>
                     <td class="text-right">{{ estimate.total_amount|floatformat:2|intcomma }}</td>
