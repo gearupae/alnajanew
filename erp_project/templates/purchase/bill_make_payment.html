@@ -45,8 +45,7 @@
                             <label class="form-label">Payment Method</label>
                             <select name="payment_method" class="form-select" id="paymentMethod">
                                 <option value="bank" selected>Bank Transfer</option>
-                                <option value="petty_cash">Petty Cash</option>
-                                <option value="cash_in_office">Cash in Office</option>
+                                <option value="cash">Cash</option>
                                 <option value="cheque">Cheque</option>
                                 <option value="card">Credit Card</option>
                             </select>
@@ -58,6 +57,16 @@
                                 <option value="{{ bank.pk }}">{{ bank.name }} - {{ bank.bank_name }}</option>
                                 {% empty %}
                                 <option value="">No bank accounts configured</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6 d-none" id="cashAccountDiv">
+                            <label class="form-label">Cash Account</label>
+                            <select name="cash_account" class="form-select">
+                                {% for acc in cash_accounts %}
+                                <option value="{{ acc.pk }}">{{ acc.code }} - {{ acc.name }}</option>
+                                {% empty %}
+                                <option value="">No cash accounts configured</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -195,9 +204,11 @@ function syncBankRequired() {
 
     var isCard = (method === 'card');
     var isCash = isCashPaymentMethod(method);
+    var cashDiv = document.getElementById('cashAccountDiv');
 
     cardDiv.classList.toggle('d-none', !isCard);
     cardSelect.required = isCard;
+    if (cashDiv) cashDiv.classList.toggle('d-none', !isCash);
 
     if (isCash || isCard) {
         bankDiv.classList.add('d-none');

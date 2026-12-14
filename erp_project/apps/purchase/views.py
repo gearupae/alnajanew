@@ -2882,6 +2882,14 @@ def bill_make_payment(request, pk):
         credit_card_id = request.POST.get('credit_card')
         reference = request.POST.get('reference', '')
 
+        # Cash → resolve to the specific cash/petty-cash account the user picked.
+        if payment_method == 'cash':
+            cash_account_id = request.POST.get('cash_account')
+            if cash_account_id:
+                from apps.finance.payment_accounts import cash_gl_accounts_qs
+                if cash_gl_accounts_qs().filter(pk=cash_account_id).exists():
+                    payment_method = f'cash_{cash_account_id}'
+
         try:
             amount = Decimal(request.POST.get('amount'))
             if amount <= 0:
@@ -2926,12 +2934,13 @@ def bill_make_payment(request, pk):
 
         return redirect('purchase:bill_detail', pk=pk)
 
-    from apps.finance.payment_accounts import bank_accounts_qs
+    from apps.finance.payment_accounts import bank_accounts_qs, cash_gl_accounts_qs
     bank_accounts = bank_accounts_qs()
     context = {
         'title': f'Make Payment - {bill.bill_number}',
         'bill': bill,
         'bank_accounts': bank_accounts,
+        'cash_accounts': cash_gl_accounts_qs(),
         'credit_cards': CreditCard.objects.filter(is_active=True),
         'today': date.today().strftime('%Y-%m-%d'),
     }
@@ -3012,10 +3021,20 @@ def bill_bulk_pay_prepare(request):
         for card in CreditCard.objects.filter(is_active=True)
     ]
 
+    from apps.finance.payment_accounts import cash_gl_accounts_qs
+    cash_accounts = [
+        {
+            'id': acc.pk,
+            'name': f'{acc.code} - {acc.name}',
+        }
+        for acc in cash_gl_accounts_qs()
+    ]
+
     return JsonResponse({
         'bills': payable_bills,
         'total_balance': str(total_balance),
         'bank_accounts': bank_accounts,
+        'cash_accounts': cash_accounts,
         'credit_cards': credit_cards,
         'today': date.today().strftime('%Y-%m-%d'),
         'posting_errors': posting_errors,
@@ -3044,6 +3063,14 @@ def bill_bulk_pay(request):
 
     payment_method = request.POST.get('payment_method', 'bank')
     reference = request.POST.get('reference', '')
+
+    # Cash → resolve to the specific cash/petty-cash account the user picked.
+    if payment_method == 'cash':
+        cash_account_id = request.POST.get('cash_account')
+        if cash_account_id:
+            from apps.finance.payment_accounts import cash_gl_accounts_qs
+            if cash_gl_accounts_qs().filter(pk=cash_account_id).exists():
+                payment_method = f'cash_{cash_account_id}'
 
     try:
         bank_account = resolve_bank_account(payment_method, request.POST.get('bank_account'))

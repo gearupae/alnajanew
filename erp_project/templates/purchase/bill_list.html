@@ -226,14 +226,16 @@
                         <div class="col-md-6">
                             <select name="payment_method" class="form-select" id="bulkPaymentMethod">
                                 <option value="bank" selected>Bank Transfer</option>
-                                <option value="petty_cash">Petty Cash</option>
-                                <option value="cash_in_office">Cash in Office</option>
+                                <option value="cash">Cash</option>
                                 <option value="cheque">Cheque</option>
                                 <option value="card">Credit/Debit Card</option>
                             </select>
                         </div>
                         <div class="col-md-6" id="bulkBankAccountDiv">
                             <select name="bank_account" class="form-select" id="bulkBankAccount"></select>
+                        </div>
+                        <div class="col-md-6 d-none" id="bulkCashAccountDiv">
+                            <select name="cash_account" class="form-select" id="bulkCashAccount"></select>
                         </div>
                         <div class="col-md-6 d-none" id="bulkCreditCardDiv">
                             <select name="credit_card" class="form-select" id="bulkCreditCard"></select>
@@ -330,6 +332,8 @@
         var isCard = method === 'card';
         if (bankDiv) bankDiv.classList.toggle('d-none', isCash || isCard);
         if (cardDiv) cardDiv.classList.toggle('d-none', !isCard);
+        var cashDiv = document.getElementById('bulkCashAccountDiv');
+        if (cashDiv) cashDiv.classList.toggle('d-none', !isCash);
     }
     if (paymentMethod) {
         paymentMethod.addEventListener('change', updatePaymentSourceVisibility);
@@ -431,6 +435,25 @@
                         emptyCardOpt.value = '';
                         emptyCardOpt.textContent = 'No credit cards configured';
                         cardSelect.appendChild(emptyCardOpt);
+                    }
+                }
+
+                var cashSelect = document.getElementById('bulkCashAccount');
+                if (cashSelect) {
+                    cashSelect.innerHTML = '';
+                    var cashAccounts = data.cash_accounts || [];
+                    if (cashAccounts.length) {
+                        cashAccounts.forEach(function(acc) {
+                            var opt = document.createElement('option');
+                            opt.value = acc.id;
+                            opt.textContent = acc.name;
+                            cashSelect.appendChild(opt);
+                        });
+                    } else {
+                        var emptyCashOpt = document.createElement('option');
+                        emptyCashOpt.value = '';
+                        emptyCashOpt.textContent = 'No cash accounts configured';
+                        cashSelect.appendChild(emptyCashOpt);
                     }
                 }
 
