@@ -97,8 +97,8 @@ def export_report_pdf(report_payload: dict, date_from: date, date_to: date, gene
     doc = SimpleDocTemplate(
         buf,
         pagesize=page_size,
-        leftMargin=12 * mm,
-        rightMargin=12 * mm,
+        leftMargin=4 * mm,
+        rightMargin=4 * mm,
         topMargin=14 * mm,
         bottomMargin=16 * mm,
         title=report_payload.get('title', 'Report'),
@@ -230,9 +230,9 @@ def export_report_pdf(report_payload: dict, date_from: date, date_to: date, gene
         canvas.saveState()
         canvas.setFont('Helvetica', 8)
         canvas.setFillColor(colors.HexColor('#6b7280'))
-        canvas.drawString(12 * mm, 8 * mm, 'Confidential — Internal Use Only')
+        canvas.drawString(4 * mm, 8 * mm, 'Confidential — Internal Use Only')
         page_num = canvas.getPageNumber()
-        canvas.drawRightString(page_size[0] - 12 * mm, 8 * mm, f'Page {page_num}')
+        canvas.drawRightString(page_size[0] - 4 * mm, 8 * mm, f'Page {page_num}')
         canvas.restoreState()
 
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)

@@ -51,7 +51,7 @@
             size: A4;
             /* Browser print: letterhead repeats via table thead/tfoot (footer
                HTML lives in tfoot). WeasyPrint uses running() margin boxes. */
-            margin: 10mm 12mm 10mm 12mm;
+            margin: 10mm 4mm 10mm 4mm;
         }
 
         * {
@@ -653,7 +653,7 @@
         @media print {
             @page {
                 size: A4;
-                margin: 10mm 12mm 18mm 12mm;
+                margin: 10mm 4mm 18mm 4mm;
                 marks: none;
             }
             @page {
@@ -882,7 +882,7 @@
        ignores running() and uses table thead/tfoot instead. */
     @page {
         size: A4;
-        margin: 40mm 10mm 32mm 10mm;
+        margin: 41mm 4mm 33mm 4mm;
         {% if pdf_show_watermark and pdf_watermark_page_url %}
         background-image: url("{{ pdf_watermark_page_url }}");
         background-repeat: no-repeat;
@@ -892,7 +892,7 @@
 
         @top-left {
             content: element(pdf-header);
-            width: 190mm;
+            width: 202mm;
             margin: 0;
             padding: 0;
             vertical-align: top;
@@ -900,7 +900,7 @@
 
         @bottom-left {
             content: element(pdf-footer);
-            width: 190mm;
+            width: 202mm;
             margin: 0;
             padding: 0;
             vertical-align: bottom;
@@ -939,8 +939,8 @@
             position: running(pdf-header);
             margin-bottom: 0;
             overflow: visible;
-            width: 190mm;
-            max-width: 190mm;
+            width: 202mm;
+            max-width: 202mm;
         }
 
         .pdf-letterhead-footer--flow,
@@ -964,8 +964,8 @@
             display: block !important;
             position: running(pdf-footer);
             margin-top: 0;
-            width: 190mm;
-            max-width: 190mm;
+            width: 202mm;
+            max-width: 202mm;
         }
     }
 </style>

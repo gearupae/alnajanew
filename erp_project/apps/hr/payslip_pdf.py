@@ -35,7 +35,7 @@ _NET_BORDER = colors.HexColor('#059669')
 _WHITE = colors.white
 
 # Margins — slightly tighter vertical to help stay within 2 pages
-_M_L = _M_R = 16 * mm
+_M_L = _M_R = 4 * mm
 _M_T = _M_B = 14 * mm
 
 

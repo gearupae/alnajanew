@@ -53,16 +53,6 @@
     </style>
     {% if for_weasyprint %}
     <style>
-        /* Statements use narrow 4mm side margins (A4 210mm - 8mm = 202mm). */
-        @page {
-            margin: 41mm 4mm 33mm 4mm;
-            @top-left { width: 202mm; }
-            @bottom-left { width: 202mm; }
-        }
-        @media print {
-            .pdf-letterhead-header,
-            .pdf-letterhead-footer { width: 202mm !important; max-width: 202mm !important; }
-        }
         .soa-summary { width: 100%; margin-left: 0; margin-right: 0; border-spacing: 0; }
         .soa-summary .soa-cell + .soa-cell { border-left-width: 1px; }
     </style>

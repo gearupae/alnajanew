@@ -112,8 +112,8 @@ def export_customer_list_pdf(rows: list[dict], *, title: str, filters_text: str,
     doc = SimpleDocTemplate(
         buf,
         pagesize=page_size,
-        leftMargin=10 * mm,
-        rightMargin=10 * mm,
+        leftMargin=4 * mm,
+        rightMargin=4 * mm,
         topMargin=12 * mm,
         bottomMargin=14 * mm,
         title=title,
@@ -185,8 +185,8 @@ def export_customer_list_pdf(rows: list[dict], *, title: str, filters_text: str,
         canvas.saveState()
         canvas.setFont('Helvetica', 7)
         canvas.setFillColor(colors.HexColor('#6b7280'))
-        canvas.drawString(10 * mm, 8 * mm, html.unescape(ctx['company_name'])[:80])
-        canvas.drawRightString(page_size[0] - 10 * mm, 8 * mm, f'Page {canvas.getPageNumber()}')
+        canvas.drawString(4 * mm, 8 * mm, html.unescape(ctx['company_name'])[:80])
+        canvas.drawRightString(page_size[0] - 4 * mm, 8 * mm, f'Page {canvas.getPageNumber()}')
         canvas.restoreState()
 
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
