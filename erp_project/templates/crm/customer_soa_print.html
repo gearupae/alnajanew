@@ -1,0 +1,194 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Statement of account — {{ customer.customer_number }}</title>
+    {% include 'pdf/includes/quotation_document_styles.html' %}
+    <style>
+        .soa-summary {
+            display: table;
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 6px 0;
+            margin: 2mm 0 4mm;
+        }
+        .soa-summary .soa-cell {
+            display: table-cell;
+            width: 25%;
+            border: 1px solid var(--line, #e2e2e2);
+            border-radius: 4px;
+            padding: 6px 9px;
+            vertical-align: top;
+        }
+        .soa-summary .soa-label {
+            font-size: 8px;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            color: var(--graphite, #6b6b6b);
+        }
+        .soa-summary .soa-value {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--ink, #1a1a1a);
+            font-variant-numeric: tabular-nums;
+        }
+        .soa-summary .soa-cell--accent { background: #fff5f5; border-color: #f3c9c9; }
+        .soa-summary .soa-cell--accent .soa-value { color: #b42318; }
+        .soa-section-title {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            font-weight: 700;
+            color: var(--graphite, #555);
+            margin: 5mm 0 2mm;
+        }
+        .soa-empty { font-size: 10px; color: var(--graphite, #666); margin: 0 0 3mm; }
+        .soa-note { margin-top: 5mm; font-size: 8px; line-height: 1.5; color: #737373; }
+    </style>
+</head>
+<body>
+    <div class="print-actions no-print">
+        <a href="{% url 'crm:customer_detail' customer.pk %}" class="print-btn print-btn-secondary print-btn-back" title="Back to customer" aria-label="Back to customer">
+            {% include 'pdf/includes/icon_back.html' %}
+            <span>Back</span>
+        </a>
+        <button type="button" class="print-btn" onclick="window.print()">Print statement</button>
+        <a href="?format=pdf" class="print-btn print-btn-secondary print-btn-icon" title="Download PDF" aria-label="Download PDF" download>
+            {% include 'pdf/includes/icon_download.html' %}
+        </a>
+    </div>
+
+    <div class="estimate-container pdf-with-letterhead{% if pdf_show_watermark and pdf_watermark_url %} pdf-has-watermark{% endif %}">
+        {% include 'pdf/includes/estimate_quotation_header.html' %}
+
+        <div class="soa-summary">
+            <div class="soa-cell soa-cell--accent">
+                <div class="soa-label">Outstanding balance</div>
+                <div class="soa-value">AED {{ soa_summary.outstanding|floatformat:2|intcomma }}</div>
+            </div>
+            <div class="soa-cell">
+                <div class="soa-label">Open invoices</div>
+                <div class="soa-value">{{ soa_summary.open_invoice_count }}</div>
+            </div>
+            <div class="soa-cell">
+                <div class="soa-label">Projects</div>
+                <div class="soa-value">{{ soa_summary.project_count }}</div>
+            </div>
+            <div class="soa-cell">
+                <div class="soa-label">Estimates</div>
+                <div class="soa-value">AED {{ soa_summary.estimate_total|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+
+        <div class="soa-section-title">Open invoices</div>
+        {% if soa_open_invoices %}
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th>Invoice #</th>
+                    <th>Date</th>
+                    <th>Due</th>
+                    <th>Status</th>
+                    <th>Project</th>
+                    <th class="text-right">Total</th>
+                    <th class="text-right">Paid</th>
+                    <th class="text-right">Balance</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for invoice in soa_open_invoices %}
+                <tr>
+                    <td>{{ invoice.invoice_number }}</td>
+                    <td>{{ invoice.invoice_date|date:"d/m/Y" }}</td>
+                    <td>{% if invoice.due_date %}{{ invoice.due_date|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+                    <td>{{ invoice.get_status_display }}</td>
+                    <td>{% if invoice.estimate and invoice.estimate.project %}{{ invoice.estimate.project.project_code }}{% else %}—{% endif %}</td>
+                    <td class="text-right">{{ invoice.total_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-right">{{ invoice.paid_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-right">{{ invoice.balance|floatformat:2|intcomma }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="5" class="text-right">Total</th>
+                    <th class="text-right">{{ soa_summary.invoiced_open|floatformat:2|intcomma }}</th>
+                    <th class="text-right">{{ soa_summary.paid_open|floatformat:2|intcomma }}</th>
+                    <th class="text-right">{{ soa_summary.outstanding|floatformat:2|intcomma }}</th>
+                </tr>
+            </tfoot>
+        </table>
+        {% else %}
+        <p class="soa-empty">No outstanding invoices for this customer.</p>
+        {% endif %}
+
+        {% if soa_projects %}
+        <div class="soa-section-title">Projects</div>
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th>Code</th>
+                    <th>Project</th>
+                    <th class="text-right">Contract value</th>
+                    <th class="text-right">Invoiced</th>
+                    <th class="text-right">Received</th>
+                    <th class="text-right">Balance</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in soa_projects %}
+                <tr>
+                    <td>{{ row.project.project_code }}</td>
+                    <td>{{ row.project.name }}</td>
+                    <td class="text-right">{{ row.contract_value|floatformat:2|intcomma }}</td>
+                    <td class="text-right">{{ row.invoiced_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-right">{{ row.received_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-right">{{ row.balance_amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
+        {% if soa_estimates %}
+        <div class="soa-section-title">Estimates</div>
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th>Estimate #</th>
+                    <th>Date</th>
+                    <th>Project</th>
+                    <th>Status</th>
+                    <th class="text-right">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for estimate in soa_estimates %}
+                <tr>
+                    <td>{{ estimate.estimate_number }}</td>
+                    <td>{{ estimate.date|date:"d/m/Y" }}</td>
+                    <td>{% if estimate.project %}{{ estimate.project.project_code }}{% else %}—{% endif %}</td>
+                    <td>{{ estimate.get_status_display }}</td>
+                    <td class="text-right">{{ estimate.total_amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="4" class="text-right">Total estimates</th>
+                    <th class="text-right">{{ soa_summary.estimate_total|floatformat:2|intcomma }}</th>
+                </tr>
+            </tfoot>
+        </table>
+        {% endif %}
+
+        <p class="soa-note">
+            Open invoices show posted invoices with an outstanding balance. Figures are indicative and exclude draft or cancelled documents.
+            Generated {{ generated_at|date:"d/m/Y H:i" }}. All amounts in UAE Dirhams (AED).
+        </p>
+
+        {% include 'pdf/includes/letterhead_footer.html' %}
+    </div>
+</body>
+</html>

@@ -1210,6 +1210,88 @@ def customer_soa_export(request, pk):
     return response
 
 
+def customer_soa_print(request, pk):
+    """Customer statement of account — printable HTML / branded PDF."""
+    from django.template.loader import get_template
+    from django.utils import timezone
+
+    from apps.core.pdf_branding import (
+        compact_pdf_header_context,
+        merge_pdf_branding_with_compact_header,
+        pdf_meta_row,
+        write_weasyprint_pdf,
+    )
+
+    if not (
+        request.user.is_superuser
+        or PermissionChecker.has_permission(request.user, 'crm', 'view')
+    ):
+        messages.error(request, 'Permission denied.')
+        return redirect('dashboard')
+
+    customer = get_object_or_404(
+        filter_customers_for_user(Customer.objects.all(), request.user),
+        pk=pk,
+    )
+
+    output_format = request.GET.get('format', 'html')
+    for_weasyprint = output_format == 'pdf'
+    generated_at = timezone.localtime()
+    soa = build_customer_soa(customer, request.user)
+    summary = soa['soa_summary']
+
+    meta_rows = [
+        pdf_meta_row('Statement date', generated_at.strftime('%d/%m/%Y')),
+        pdf_meta_row('Outstanding balance', f"AED {summary['outstanding']:,.2f}"),
+        pdf_meta_row('Open invoices', str(summary['open_invoice_count'])),
+        pdf_meta_row('Projects', str(summary['project_count'])),
+        pdf_meta_row('Estimates', str(summary['estimate_count'])),
+    ]
+    if customer.trn:
+        meta_rows.append(pdf_meta_row('Customer TRN', customer.trn))
+
+    header = compact_pdf_header_context(
+        heading='STATEMENT OF ACCOUNT',
+        number=customer.customer_number,
+        party=customer,
+        to_label='Customer',
+        details_heading='Statement details',
+        meta_rows=meta_rows,
+    )
+
+    context = merge_pdf_branding_with_compact_header(
+        request,
+        {
+            'customer': customer,
+            'generated_at': generated_at,
+            **soa,
+        },
+        header,
+        for_weasyprint=for_weasyprint,
+    )
+
+    template_name = 'crm/customer_soa_print.html'
+
+    if output_format == 'pdf':
+        try:
+            import weasyprint  # noqa: F401
+
+            template = get_template(template_name)
+            html_string = template.render(context, request=request)
+            pdf = write_weasyprint_pdf(html_string, request.build_absolute_uri('/'))
+            response = HttpResponse(pdf, content_type='application/pdf')
+            safe_ref = (customer.customer_number or f'customer_{pk}').replace('/', '-')
+            response['Content-Disposition'] = f'inline; filename="Customer_SOA_{safe_ref}.pdf"'
+            return response
+        except ImportError:
+            messages.info(request, 'PDF generation requires WeasyPrint. Showing printable HTML version.')
+        except Exception as exc:
+            messages.error(request, f'Could not generate PDF: {exc}')
+            return redirect('crm:customer_detail', pk=pk)
+
+    return render(request, template_name, context)
+
+
 class CustomerUpdateView(UpdatePermissionMixin, UpdateView):
     """Edit customer details."""
     model = Customer

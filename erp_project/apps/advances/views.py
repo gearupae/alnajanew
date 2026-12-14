@@ -449,7 +449,12 @@ def vendor_soa_print(request, pk):
     from django.utils import timezone
 
     from apps.purchase.models import Vendor
-    from apps.settings_app.models import CompanySettings
+    from apps.core.pdf_branding import (
+        compact_pdf_header_context,
+        merge_pdf_branding_with_compact_header,
+        pdf_meta_row,
+        write_weasyprint_pdf,
+    )
 
     from .vendor_soa import build_vendor_soa
 
@@ -459,24 +464,51 @@ def vendor_soa_print(request, pk):
         messages.error(request, 'Permission denied.')
         return redirect('purchase:vendor_list')
 
-    context = {
-        'vendor': vendor,
-        'company': CompanySettings.get_settings(),
-        'generated_at': timezone.localtime(),
-        **build_vendor_soa(vendor),
-    }
-
     output_format = request.GET.get('format', 'html')
+    for_weasyprint = output_format == 'pdf'
+    generated_at = timezone.localtime()
+    soa = build_vendor_soa(vendor)
+    summary = soa['soa_summary']
+
+    meta_rows = [
+        pdf_meta_row('Statement date', generated_at.strftime('%d/%m/%Y')),
+        pdf_meta_row('Pending payment', f"AED {summary['outstanding']:,.2f}"),
+        pdf_meta_row('Open bills', str(summary['open_bill_count'])),
+        pdf_meta_row('Advance on account', f"AED {summary['advance_balance']:,.2f}"),
+        pdf_meta_row('Net payable', f"AED {summary['net_payable']:,.2f}"),
+    ]
+    if vendor.trn:
+        meta_rows.append(pdf_meta_row('Vendor TRN', vendor.trn))
+
+    header = compact_pdf_header_context(
+        heading='STATEMENT OF ACCOUNT',
+        number=vendor.vendor_number,
+        party=vendor,
+        to_label='Supplier',
+        details_heading='Statement details',
+        meta_rows=meta_rows,
+    )
+
+    context = merge_pdf_branding_with_compact_header(
+        request,
+        {
+            'vendor': vendor,
+            'generated_at': generated_at,
+            **soa,
+        },
+        header,
+        for_weasyprint=for_weasyprint,
+    )
+
     template_name = 'advances/vendor_soa_print.html'
 
     if output_format == 'pdf':
         try:
-            from weasyprint import HTML
+            import weasyprint  # noqa: F401
 
             template = get_template(template_name)
             html_string = template.render(context, request=request)
-            html = HTML(string=html_string, base_url=request.build_absolute_uri('/'))
-            pdf = html.write_pdf()
+            pdf = write_weasyprint_pdf(html_string, request.build_absolute_uri('/'))
             response = HttpResponse(pdf, content_type='application/pdf')
             safe_ref = vendor.vendor_number.replace('/', '-')
             response['Content-Disposition'] = f'inline; filename="Vendor_SOA_{safe_ref}.pdf"'
