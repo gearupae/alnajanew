@@ -432,8 +432,8 @@ def export_aging_pdf(data: dict, generated_by: str = "") -> bytes:
     doc = SimpleDocTemplate(
         buf,
         pagesize=landscape(A4),
-        leftMargin=4 * mm,
-        rightMargin=4 * mm,
+        leftMargin=0,
+        rightMargin=0,
         topMargin=14 * mm,
         bottomMargin=12 * mm,
     )

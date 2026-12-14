@@ -51,7 +51,7 @@
             size: A4;
             /* Browser print: letterhead repeats via table thead/tfoot (footer
                HTML lives in tfoot). WeasyPrint uses running() margin boxes. */
-            margin: 10mm 4mm 10mm 4mm;
+            margin: 10mm 0;
         }
 
         * {
@@ -653,7 +653,7 @@
         @media print {
             @page {
                 size: A4;
-                margin: 10mm 4mm 18mm 4mm;
+                margin: 10mm 0 18mm 0;
                 marks: none;
             }
             @page {
@@ -882,7 +882,7 @@
        ignores running() and uses table thead/tfoot instead. */
     @page {
         size: A4;
-        margin: 41mm 4mm 33mm 4mm;
+        margin: 42mm 0 34mm 0;
         {% if pdf_show_watermark and pdf_watermark_page_url %}
         background-image: url("{{ pdf_watermark_page_url }}");
         background-repeat: no-repeat;
@@ -892,7 +892,7 @@
 
         @top-left {
             content: element(pdf-header);
-            width: 202mm;
+            width: 210mm;
             margin: 0;
             padding: 0;
             vertical-align: top;
@@ -900,7 +900,7 @@
 
         @bottom-left {
             content: element(pdf-footer);
-            width: 202mm;
+            width: 210mm;
             margin: 0;
             padding: 0;
             vertical-align: bottom;
@@ -924,6 +924,16 @@
         border: 0;
     }
 
+    /* Pages have no side margin; keep loose text just off the paper edge. */
+    .estimate-container .soa-section-title,
+    .estimate-container .soa-empty,
+    .estimate-container .soa-note,
+    .estimate-container .section-title,
+    .estimate-container .notes-title,
+    .estimate-container .terms-title,
+    .estimate-container .validity-notice,
+    .estimate-container .totals-section + p,
+    .estimate-container .items-table + p { padding-left: 2mm; padding-right: 2mm; }
     .no-print { display: none !important; }
     html, body {
         margin: 0 !important;
@@ -939,8 +949,8 @@
             position: running(pdf-header);
             margin-bottom: 0;
             overflow: visible;
-            width: 202mm;
-            max-width: 202mm;
+            width: 210mm;
+            max-width: 210mm;
         }
 
         .pdf-letterhead-footer--flow,
@@ -964,8 +974,8 @@
             display: block !important;
             position: running(pdf-footer);
             margin-top: 0;
-            width: 202mm;
-            max-width: 202mm;
+            width: 210mm;
+            max-width: 210mm;
         }
     }
 </style>

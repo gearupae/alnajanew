@@ -35,7 +35,7 @@ _NET_BORDER = colors.HexColor('#059669')
 _WHITE = colors.white
 
 # Margins — slightly tighter vertical to help stay within 2 pages
-_M_L = _M_R = 4 * mm
+_M_L = _M_R = 0
 _M_T = _M_B = 14 * mm
 
 
@@ -585,7 +585,7 @@ def build_payslip_pdf(payroll) -> bytes:
         canv.setFont('Helvetica', 7)
         canv.setFillColor(_MUTED)
         pn = canv.getPageNumber()
-        canv.drawRightString(A4[0] - _M_R, 10 * mm, f'Page {pn}')
+        canv.drawRightString(A4[0] - 4 * mm, 10 * mm, f'Page {pn}')
         canv.restoreState()
 
     doc.build(story, onFirstPage=_on_page_end, onLaterPages=_on_page_end)
