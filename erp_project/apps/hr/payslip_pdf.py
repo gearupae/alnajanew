@@ -35,7 +35,7 @@ _NET_BORDER = colors.HexColor('#059669')
 _WHITE = colors.white
 
 # Margins — slightly tighter vertical to help stay within 2 pages
-_M_L = _M_R = 0
+_M_L = _M_R = -4.5  # frame padding is 6pt, leaving a 2px (1.5pt) inset
 _M_T = _M_B = 14 * mm
 
 
@@ -45,7 +45,7 @@ def payslip_number(payroll) -> str:
 
 
 def _content_width() -> float:
-    return A4[0] - _M_L - _M_R
+    return A4[0] - 3  # 2px inset each side
 
 
 _styles: dict = {}

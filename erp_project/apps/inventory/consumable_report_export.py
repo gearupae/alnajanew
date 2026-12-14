@@ -52,7 +52,7 @@ def _append_table_to_story(story, styles, doc, cols, rows, *, title: str | None 
     data = [headers]
     for row in rows:
         data.append([_cell_text(row, c) for c in cols])
-    tw = doc.width
+    tw = doc.width - 12
     cw = tw / max(len(headers), 1)
     col_widths = [cw] * len(headers)
     header_blue = colors.HexColor('#1e3a5f')
@@ -97,8 +97,8 @@ def export_report_pdf(report_payload: dict, date_from: date, date_to: date, gene
     doc = SimpleDocTemplate(
         buf,
         pagesize=page_size,
-        leftMargin=0,
-        rightMargin=0,
+        leftMargin=-4.5,
+        rightMargin=-4.5,
         topMargin=14 * mm,
         bottomMargin=16 * mm,
         title=report_payload.get('title', 'Report'),
@@ -132,7 +132,7 @@ def export_report_pdf(report_payload: dict, date_from: date, date_to: date, gene
     addr = html.escape(ctx['address'] or '').replace('\n', '<br/>')
     right_txt = f"<b>{html.escape(ctx['company_name'])}</b><br/>{addr}"
     header_data.append([img, Paragraph(right_txt, ParagraphStyle('co', parent=styles['Normal'], fontSize=9, alignment=2))])
-    ht = Table(header_data, colWidths=[40 * mm, doc.width - 40 * mm])
+    ht = Table(header_data, colWidths=[40 * mm, doc.width - 12 - 40 * mm])
     ht.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP')]))
     story.append(ht)
     story.append(Spacer(1, 4 * mm))
@@ -177,7 +177,7 @@ def export_report_pdf(report_payload: dict, date_from: date, date_to: date, gene
         pad = [''] * (len(headers) - 2)
         data.append(pad + ['Grand Total', f"{foot['grand_total_value']:,.2f}"])
 
-    tw = doc.width
+    tw = doc.width - 12
     cw = tw / max(len(headers), 1)
     col_widths = [cw] * len(headers)
 

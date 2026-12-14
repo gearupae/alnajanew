@@ -432,8 +432,8 @@ def export_aging_pdf(data: dict, generated_by: str = "") -> bytes:
     doc = SimpleDocTemplate(
         buf,
         pagesize=landscape(A4),
-        leftMargin=0,
-        rightMargin=0,
+        leftMargin=-4.5,
+        rightMargin=-4.5,
         topMargin=14 * mm,
         bottomMargin=12 * mm,
     )
@@ -464,7 +464,7 @@ def export_aging_pdf(data: dict, generated_by: str = "") -> bytes:
         ["Total Value (AED)", f"{float(s['total_value']):,.2f}",
          "% Value 90+ days", f"{s['pct_90_plus']}%", "", ""],
     ]
-    st = Table(summary_data, colWidths=[doc.width * w / 225 for w in (45, 35, 45, 25, 45, 30)])
+    st = Table(summary_data, colWidths=[(doc.width - 12) * w / 225 for w in (45, 35, 45, 25, 45, 30)])
     st.setStyle(
         TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F2937")),
@@ -535,7 +535,7 @@ def export_aging_pdf(data: dict, generated_by: str = "") -> bytes:
     for ri, bc in enumerate(bucket_color_per_row, 1):
         style_cmds.append(("BACKGROUND", (11, ri), (11, ri), bc))
 
-    col_widths = [w * doc.width / sum(col_widths) for w in col_widths]
+    col_widths = [w * (doc.width - 12) / sum(col_widths) for w in col_widths]
     dt = Table(table_data, colWidths=col_widths, repeatRows=1)
     dt.setStyle(TableStyle(style_cmds))
     story.append(dt)

@@ -112,8 +112,8 @@ def export_customer_list_pdf(rows: list[dict], *, title: str, filters_text: str,
     doc = SimpleDocTemplate(
         buf,
         pagesize=page_size,
-        leftMargin=0,
-        rightMargin=0,
+        leftMargin=-4.5,
+        rightMargin=-4.5,
         topMargin=12 * mm,
         bottomMargin=14 * mm,
         title=title,
@@ -162,7 +162,7 @@ def export_customer_list_pdf(rows: list[dict], *, title: str, filters_text: str,
             for col in CUSTOMER_EXPORT_COLUMNS
         ])
 
-    col_widths = [doc.width * (col['width'] / sum(c['width'] for c in CUSTOMER_EXPORT_COLUMNS))
+    col_widths = [(doc.width - 12) * (col['width'] / sum(c['width'] for c in CUSTOMER_EXPORT_COLUMNS))
                   for col in CUSTOMER_EXPORT_COLUMNS]
     table = Table(table_data, colWidths=col_widths, repeatRows=1)
     table.setStyle(TableStyle([
