@@ -97,8 +97,8 @@ def export_report_pdf(report_payload: dict, date_from: date, date_to: date, gene
     doc = SimpleDocTemplate(
         buf,
         pagesize=page_size,
-        leftMargin=-4.5,
-        rightMargin=-4.5,
+        leftMargin=-0.75,
+        rightMargin=-0.75,
         topMargin=14 * mm,
         bottomMargin=16 * mm,
         title=report_payload.get('title', 'Report'),
