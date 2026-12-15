@@ -500,6 +500,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'includes/line_items_reindex.html' %}
 <script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
 <script>
 // Tax Code data for JavaScript
@@ -733,6 +734,7 @@ function bindInvoiceInventorySelectHandlers(selectEl) {
             cacheInvoiceInventoryMeta(e.params.data);
         }
         syncInvoiceRowFromSelect(selectEl, row, { forcePrice: true });
+        ensureTrailingEmptyRow();
     });
     $el.on('change.invoiceInv select2:clear.invoiceInv', function () {
         const row = selectEl.closest('tr');
@@ -1064,6 +1066,23 @@ function addItemRow(lineType) {
     calculateRowTotal(row.querySelector('.item-qty'));
 }
 
+function isInvoiceRowFilled(row) {
+    const desc = (row.querySelector('.invoice-description-input')?.value || '').trim();
+    const price = parseFloat(row.querySelector('.item-price')?.value) || 0;
+    return Boolean(getInvoiceRowInventoryId(row) || desc || price > 0);
+}
+
+/** Once the last line is filled, keep one blank line of the same type ready below it. */
+function ensureTrailingEmptyRow() {
+    const rows = Array.from(document.querySelectorAll('#itemsBody .item-row')).filter(function (r) {
+        return r.style.display !== 'none';
+    });
+    const last = rows[rows.length - 1];
+    if (last && isInvoiceRowFilled(last)) {
+        addItemRow(getInvoiceRowLineType(last));
+    }
+}
+
 function removeItemRow(btn) {
     const row = btn.closest('tr');
     const invSel = row.querySelector('.invoice-inventory-select');
@@ -1074,8 +1093,7 @@ function removeItemRow(btn) {
         row.style.display = 'none';
     } else {
         row.remove();
-        const totalForms = document.getElementById('id_items-TOTAL_FORMS');
-        totalForms.value = document.querySelectorAll('#itemsBody tr.item-row:not([style*="display: none"])').length;
+        reindexLineItemRows();
     }
     calculateTotals();
 }
@@ -1330,6 +1348,9 @@ $(function () {
     document.querySelector('[name="discount_type"]')?.addEventListener('change', calculateTotals);
     document.querySelector('[name="discount_value"]')?.addEventListener('input', calculateTotals);
     document.querySelector('[name="round_off"]')?.addEventListener('input', calculateTotals);
+    document.getElementById('itemsBody')?.addEventListener('input', function (e) {
+        if (e.target.matches('.invoice-description-input, .item-price')) ensureTrailingEmptyRow();
+    });
     const invoiceForm = document.getElementById('invoiceForm');
     if (invoiceForm) {
         invoiceForm.addEventListener('submit', function () {

@@ -690,10 +690,27 @@ class InvoiceItemForm(forms.ModelForm):
         return cleaned_data
 
 
+class InvoiceItemInlineFormSet(BaseInlineFormSet):
+    """Skip blank new rows: the form keeps one ready below the last line."""
+
+    def _should_delete_form(self, form):
+        if super()._should_delete_form(form):
+            return True
+        data = getattr(form, 'cleaned_data', None)
+        if form.instance.pk or not data:
+            return False
+        return (
+            not data.get('inventory_item')
+            and not (data.get('description') or '').strip()
+            and not data.get('unit_price')
+        )
+
+
 InvoiceItemFormSet = forms.inlineformset_factory(
     Invoice,
     InvoiceItem,
     form=InvoiceItemForm,
+    formset=InvoiceItemInlineFormSet,
     extra=0,
     can_delete=True,
     validate_min=False,
@@ -704,6 +721,7 @@ InvoiceItemCreateFormSet = forms.inlineformset_factory(
     Invoice,
     InvoiceItem,
     form=InvoiceItemForm,
+    formset=InvoiceItemInlineFormSet,
     extra=1,
     can_delete=True,
     validate_min=False,

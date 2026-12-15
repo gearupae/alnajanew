@@ -359,6 +359,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'includes/line_items_reindex.html' %}
 {{ po_inventory_items_data|json_script:"po-inventory-items-data" }}
 <script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
 <script>
@@ -432,16 +433,7 @@ function isTrailingEmptyRow(row) {
 }
 
 function syncFormsetManagementCounts() {
-    const rows = document.querySelectorAll('#itemsBody .item-row');
-    const totalEl = document.getElementById('id_items-TOTAL_FORMS');
-    if (totalEl) totalEl.value = rows.length;
-    let maxIdx = -1;
-    rows.forEach(function (r) {
-        const el = r.querySelector('[name^="items-"][name$="-quantity"], [name^="items-"][name$="-inventory_item"]');
-        const m = (el?.name || '').match(/^items-(\d+)-/);
-        if (m) maxIdx = Math.max(maxIdx, parseInt(m[1], 10));
-    });
-    formCount = maxIdx + 1;
+    formCount = reindexLineItemRows();
 }
 
 function ensureTrailingEmptyRow() {
@@ -1077,6 +1069,8 @@ $(function() {
     itemsBody.addEventListener('input', function(e) {
         if (e.target.matches('.item-qty, .item-price')) {
             calculateRowTotal(e.target);
+        } else if (e.target.matches('.item-description-service')) {
+            ensureTrailingEmptyRow();
         }
     });
     document.querySelectorAll('.item-row').forEach(row => {

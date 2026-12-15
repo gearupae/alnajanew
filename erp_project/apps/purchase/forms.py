@@ -770,10 +770,9 @@ class VendorBillItemForm(forms.ModelForm):
         unit_price = cleaned_data.get('unit_price')
         qty = cleaned_data.get('quantity')
 
-        # Ignore blank extra rows (e.g. after removing a line in the browser).
-        if not description and (qty is None or qty == 0) and (unit_price is None or unit_price == 0):
-            if not self.instance.pk:
-                return cleaned_data
+        # Ignore blank new rows: the form keeps one ready below the last line, with qty 1.
+        if not self.instance.pk and not description and not unit_price:
+            return cleaned_data
 
         if not description:
             self.add_error('description', 'Description is required.')

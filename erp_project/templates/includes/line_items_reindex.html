@@ -1,0 +1,30 @@
+<script>
+/**
+ * Renumber item rows 0..n-1 and set TOTAL_FORMS to match. Removing a row leaves a gap in
+ * the items-N-* names; Django then reads a missing form and can drop the last line.
+ * Existing index order is kept, so saved rows stay ahead of new ones even after a drag.
+ * Rows hidden for deletion are included because their DELETE flag must still be posted.
+ */
+function reindexLineItemRows() {
+    const indexOf = function (row) {
+        const el = row.querySelector('[name^="items-"]');
+        const m = el ? el.name.match(/^items-(\d+)-/) : null;
+        return m ? parseInt(m[1], 10) : Number.MAX_SAFE_INTEGER;
+    };
+    const rows = Array.from(document.querySelectorAll('#itemsBody .item-row'));
+    rows.map(function (row) { return { row: row, index: indexOf(row) }; })
+        .sort(function (a, b) { return a.index - b.index; })
+        .forEach(function (entry, index) {
+            if (entry.index === index) return;
+            entry.row.querySelectorAll('[name^="items-"]').forEach(function (el) {
+                el.name = el.name.replace(/^items-\d+-/, 'items-' + index + '-');
+            });
+            entry.row.querySelectorAll('[id^="id_items-"]').forEach(function (el) {
+                el.id = el.id.replace(/^id_items-\d+-/, 'id_items-' + index + '-');
+            });
+        });
+    const total = document.getElementById('id_items-TOTAL_FORMS');
+    if (total) total.value = rows.length;
+    return rows.length;
+}
+</script>

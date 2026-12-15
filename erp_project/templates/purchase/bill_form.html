@@ -357,6 +357,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'includes/line_items_reindex.html' %}
 <script>
 // Tax Code data for JavaScript
 const taxCodes = [
@@ -613,6 +614,11 @@ function bindBillInventorySelectHandlers(selectEl) {
         }
         const pickedInventory = data && data.id && !isBillCustomTagId(String(data.id));
         syncBillDescriptionFromSelect(selectEl, row, { forcePrice: pickedInventory });
+        if (pickedInventory) {
+            // Select2 drops purchase_price for options already in the list; the event still has it.
+            applyBillRowUnitPrice(row, data.purchase_price, true);
+        }
+        ensureTrailingEmptyRow();
     });
     $el.on('change.billInv select2:clear.billInv', function () {
         const row = selectEl.closest('tr');
@@ -961,6 +967,16 @@ function isBillRowFilled(row) {
     return !!(desc || picker || poItem);
 }
 
+/** Once the last line has an item, keep one blank line ready below it. */
+function ensureTrailingEmptyRow() {
+    const rows = Array.from(document.querySelectorAll('#itemsBody .item-row')).filter(function (r) {
+        return r.style.display !== 'none';
+    });
+    if (rows.length && isBillRowFilled(rows[rows.length - 1])) {
+        addItemRow();
+    }
+}
+
 function hasFilledBillRows() {
     return Array.from(document.querySelectorAll('#itemsBody .item-row')).some(isBillRowFilled);
 }
@@ -1088,23 +1104,7 @@ function reindexItemRows(reinitSelects) {
     if (reinitSelects !== false) {
         document.querySelectorAll('#itemsBody .bill-inventory-select').forEach(destroyBillInventorySelect2);
     }
-    const rows = Array.from(document.querySelectorAll('#itemsBody .item-row')).filter(
-        row => row.style.display !== 'none'
-    );
-    rows.forEach(function (row, index) {
-        row.querySelectorAll('input, select, textarea').forEach(function (el) {
-            if (!el.name || el.classList.contains('bill-inventory-select')) return;
-            el.name = el.name.replace(/items-\d+-/, 'items-' + index + '-');
-            if (el.id) {
-                el.id = el.id.replace(/id_items-\d+-/, 'id_items-' + index + '-');
-            }
-        });
-    });
-    formCount = rows.length;
-    const totalInput = document.getElementById('id_items-TOTAL_FORMS');
-    if (totalInput) {
-        totalInput.value = formCount;
-    }
+    formCount = reindexLineItemRows();
     if (reinitSelects !== false) {
         initAllBillInventorySelect2();
     }
