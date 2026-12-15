@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-2">
+            <li class="breadcrumb-item"><a href="{% url 'purchase:vendor_list' %}">Vendors</a></li>
+            <li class="breadcrumb-item">
+                <a href="{% url 'advances:vendor_detail' advance.vendor.pk %}">{{ advance.vendor.name }}</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{% url 'advances:vendor_advance_detail' advance.pk %}">{{ advance.advance_number }}</a>
+            </li>
+            <li class="breadcrumb-item active">Edit</li>
+        </ol>
+    </nav>
+    <h4 class="mb-0 fw-bold">Edit Vendor Advance</h4>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <form method="post">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:", " }}</div>{% endif %}
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.date.id_for_label }}">Date <span class="text-danger">*</span></label>
+                    {{ form.date }}
+                    {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.amount.id_for_label }}">Amount (AED) <span class="text-danger">*</span></label>
+                    {{ form.amount }}
+                    {% if form.amount.errors %}<div class="text-danger small">{{ form.amount.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.payment_method.id_for_label }}">Payment Method <span class="text-danger">*</span></label>
+                    {{ form.payment_method }}
+                    {% if form.payment_method.errors %}<div class="text-danger small">{{ form.payment_method.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4" id="va-bank-field">
+                    <label class="form-label" for="{{ form.bank_account.id_for_label }}">Bank Account <span class="text-danger">*</span></label>
+                    {{ form.bank_account }}
+                    {% if form.bank_account.errors %}<div class="text-danger small">{{ form.bank_account.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4 d-none" id="va-cash-field">
+                    <label class="form-label" for="{{ form.cash_account.id_for_label }}">Cash Account <span class="text-danger">*</span></label>
+                    {{ form.cash_account }}
+                    {% if form.cash_account.errors %}<div class="text-danger small">{{ form.cash_account.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4 d-none" id="va-card-field">
+                    <label class="form-label" for="{{ form.credit_card.id_for_label }}">Credit Card <span class="text-danger">*</span></label>
+                    {{ form.credit_card }}
+                    {% if form.credit_card.errors %}<div class="text-danger small">{{ form.credit_card.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4 va-cheque-field d-none">
+                    <label class="form-label" for="{{ form.cheque_number.id_for_label }}">Cheque Number <span class="text-danger">*</span></label>
+                    {{ form.cheque_number }}
+                    {% if form.cheque_number.errors %}<div class="text-danger small">{{ form.cheque_number.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4 va-cheque-field d-none">
+                    <label class="form-label" for="{{ form.cheque_bank.id_for_label }}">Cheque Bank <span class="text-danger">*</span></label>
+                    {{ form.cheque_bank }}
+                    {% if form.cheque_bank.errors %}<div class="text-danger small">{{ form.cheque_bank.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4 va-cheque-field d-none">
+                    <label class="form-label" for="{{ form.cheque_date.id_for_label }}">Cheque Date <span class="text-danger">*</span></label>
+                    {{ form.cheque_date }}
+                    {% if form.cheque_date.errors %}<div class="text-danger small">{{ form.cheque_date.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label" for="{{ form.reference.id_for_label }}">Reference / Note</label>
+                    {{ form.reference }}
+                    {% if form.reference.errors %}<div class="text-danger small">{{ form.reference.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
+                    {{ form.notes }}
+                    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors|join:", " }}</div>{% endif %}
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-1"></i>Save Changes
+                </button>
+                <a href="{% url 'advances:vendor_advance_detail' advance.pk %}" class="btn btn-light">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var method = document.getElementById('{{ form.payment_method.id_for_label }}');
+    function show(selector, visible) {
+        document.querySelectorAll(selector).forEach(function (el) {
+            el.classList.toggle('d-none', !visible);
+        });
+    }
+    function sync() {
+        var m = method.value;
+        show('#va-bank-field', m === 'bank' || m === 'cheque');
+        show('#va-cash-field', m === 'cash');
+        show('#va-card-field', m === 'card');
+        show('.va-cheque-field', m === 'cheque');
+    }
+    method.addEventListener('change', sync);
+    sync();
+});
+</script>
+{% endblock %}

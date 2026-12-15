@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -540,6 +541,40 @@ def vendor_advance_detail(request, pk):
         'app_form': app_form,
         'can_edit': _can(request.user, 'purchase', 'edit'),
         'today': date.today().isoformat(),
+    })
+
+
+@login_required
+@transaction.atomic
+def vendor_advance_edit(request, pk):
+    """Edit a draft vendor advance. Posted advances are locked to the books."""
+    if not _can(request.user, 'purchase', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:vendor_advance_detail', pk=pk)
+
+    # Lock the row on save so it cannot be posted while the edit is being written.
+    queryset = VendorAdvance.objects.all()
+    if request.method == 'POST':
+        queryset = queryset.select_for_update()
+    advance = get_object_or_404(queryset, pk=pk, is_active=True)
+
+    if advance.status != 'draft':
+        messages.error(request, 'Only draft advances can be edited.')
+        return redirect('advances:vendor_advance_detail', pk=pk)
+
+    if request.method == 'POST':
+        form = VendorAdvanceForm(request.POST, instance=advance)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Advance {advance.advance_number} updated.')
+            return redirect('advances:vendor_advance_detail', pk=pk)
+    else:
+        form = VendorAdvanceForm(instance=advance)
+
+    return render(request, 'advances/vendor_advance_edit.html', {
+        'title': f'Edit — {advance.advance_number}',
+        'advance': advance,
+        'form': form,
     })
 
 

@@ -63,6 +63,11 @@ urlpatterns = [
         name='vendor_advance_detail',
     ),
     path(
+        'vendor-advances/<int:pk>/edit/',
+        views.vendor_advance_edit,
+        name='vendor_advance_edit',
+    ),
+    path(
         'vendor-advances/<int:pk>/post/',
         views.vendor_advance_post,
         name='vendor_advance_post',
