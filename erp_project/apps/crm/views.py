@@ -137,17 +137,12 @@ def apply_customer_list_filters(queryset, params, *, apply_type=True):
     compliance = (params.get('compliance') or '').strip()
     if compliance == 'missing_vat':
         # Same rule as customer_activation_blocking_labels, so the list matches the card count.
-        queryset = queryset.filter(customer_type='customer').exclude(
-            business_segment__iexact='b2c',
+        queryset = queryset.filter(
+            customer_type='customer', business_segment__iexact='b2b',
         ).filter(
             Q(trn='') | Q(trn__isnull=True) | Q(trn_document='') | Q(trn_document__isnull=True)
-            | (
-                Q(business_segment__iexact='b2b')
-                & (
-                    Q(trade_license_number='') | Q(trade_license_number__isnull=True)
-                    | Q(trade_license_document='') | Q(trade_license_document__isnull=True)
-                )
-            ),
+            | Q(trade_license_number='') | Q(trade_license_number__isnull=True)
+            | Q(trade_license_document='') | Q(trade_license_document__isnull=True)
         )
 
     return queryset
@@ -590,6 +585,14 @@ def customer_picker_search(request):
                 results.append({
                     'id': customer.pk,
                     'text': f'{customer.picker_option_label} (missing: {", ".join(missing)})',
+                    'disabled': True,
+                })
+                seen.add(customer.pk)
+                continue
+            if not customer_is_selectable_for_projects(customer):
+                results.append({
+                    'id': customer.pk,
+                    'text': f'{customer.picker_option_label} (inactive)',
                     'disabled': True,
                 })
                 seen.add(customer.pk)

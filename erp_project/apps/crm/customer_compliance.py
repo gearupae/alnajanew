@@ -9,9 +9,10 @@ def customer_is_b2b(customer) -> bool:
 
 
 def customer_is_b2c(customer) -> bool:
+    """No business type set counts as B2C (the edit form defaults to it too)."""
     if not customer:
         return False
-    return (getattr(customer, 'business_segment', None) or '').strip().lower() == 'b2c'
+    return (getattr(customer, 'business_segment', None) or '').strip().lower() in ('', 'b2c')
 
 
 def b2b_compliance_missing_labels(customer) -> list[str]:
@@ -57,7 +58,7 @@ def customer_contact_missing_labels(*, email, phone, customer_type=None, busines
 def project_conversion_compliance_missing_labels(customer) -> list[str]:
     """
     Required before a customer goes on a new project or invoice.
-    B2C is exempt. Everyone else needs TRN + TRN document; B2B also needs
+    B2C (or no business type) is exempt. Everyone else needs TRN + TRN document; B2B also needs
     trade license details.
     """
     if not customer:
@@ -113,7 +114,7 @@ def customer_vat_documentation_missing_labels(customer) -> list[str]:
 def customer_activation_blocking_labels(customer) -> list[str]:
     """
     Required before turning a CRM *customer* on (is_active / status Active).
-    B2C is exempt. Everyone else needs VAT number + TRN certificate; B2B also needs
+    B2C (or no business type) is exempt. Everyone else needs VAT number + TRN certificate; B2B also needs
     trade license fields. Lead records are not blocked (prospecting).
     """
     if not customer or not customer_requires_activation_documents(customer):

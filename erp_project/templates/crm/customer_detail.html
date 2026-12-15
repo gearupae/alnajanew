@@ -284,7 +284,7 @@
                             {% if customer.trn_document %}
                             <a href="{{ customer.trn_document.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="fas fa-file-download me-1"></i>Download</a>
                             {% else %}
-                            {% if customer.business_segment == 'b2c' %}<span class="text-muted">Not uploaded</span>{% else %}<span class="d-inline-block border border-danger text-danger rounded px-2 py-1 small">Not uploaded</span>{% endif %}
+                            {% if customer.business_segment != 'b2b' %}<span class="text-muted">Not uploaded</span>{% else %}<span class="d-inline-block border border-danger text-danger rounded px-2 py-1 small">Not uploaded</span>{% endif %}
                             {% endif %}
                         </p>
                     </div>
