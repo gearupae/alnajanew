@@ -206,11 +206,21 @@ class ProjectForm(forms.ModelForm):
             )
 
     def clean_customer(self):
-        from apps.crm.customer_compliance import customer_is_selectable_for_projects
+        from apps.crm.customer_compliance import (
+            customer_documents_block_message,
+            customer_is_selectable_for_projects,
+        )
 
         customer = self.cleaned_data.get('customer')
         if customer is None:
             return None
+        # Existing projects keep the customer they already have; only a newly
+        # assigned customer must have its documents on file.
+        if self.instance.pk and self.instance.customer_id == customer.pk:
+            return customer
+        blocked = customer_documents_block_message(customer)
+        if blocked:
+            raise ValidationError(blocked)
         if not customer_is_selectable_for_projects(customer):
             raise ValidationError(
                 'This customer is not active in CRM. Open the customer record, turn on Active, '

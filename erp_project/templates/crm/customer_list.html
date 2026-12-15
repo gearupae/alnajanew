@@ -220,8 +220,7 @@
     min-width: 10rem;
 }
 .crm-customers-filter-toolbar .crm-filter-type,
-.crm-customers-filter-toolbar .crm-filter-status,
-.crm-customers-filter-toolbar .crm-filter-salesman {
+.crm-customers-filter-toolbar .crm-filter-status {
     width: 8.5rem;
 }
 .crm-customers-filter-toolbar .crm-filter-period {
@@ -241,6 +240,20 @@
 .crm-customers-filter-toolbar .form-control,
 .crm-customers-filter-toolbar .form-select {
     min-height: 38px;
+}
+.crm-metric-link {
+    cursor: pointer;
+}
+.crm-metric-link:hover,
+.crm-metric-link:focus-within,
+.crm-metric-link.is-active {
+    border-color: #f59e0b;
+}
+.crm-customers-filter-toolbar .crm-filter-customer {
+    width: 14rem;
+}
+.crm-customers-filter-toolbar .crm-filter-customer .select2-selection__rendered {
+    line-height: 1.5 !important;
 }
 .crm-salesperson-select2-dropdown {
     z-index: 1060;
@@ -432,18 +445,15 @@
         </div>
     </div>
     <div class="col-md-3">
-        <div class="card">
+        <div class="card position-relative crm-metric-link{% if missing_docs_active %} is-active{% endif %}">
             <div class="card-body">
                 <div class="d-flex align-items-center">
                     <div class="bg-warning bg-opacity-10 rounded p-3 me-3">
                         <i class="fas fa-file-circle-exclamation text-warning"></i>
                     </div>
                     <div>
-                        <p class="text-muted mb-0 small">Missing VAT / docs</p>
+                        <a href="{% url 'crm:customer_list' %}{% if missing_docs_query %}?{{ missing_docs_query }}{% endif %}" class="stretched-link text-decoration-none text-muted small" title="{% if missing_docs_active %}Clear this filter{% else %}Show customers missing VAT or documents{% endif %}">Missing VAT / docs</a>
                         <h5 class="mb-0 fw-bold">{{ customers_missing_activation }}</h5>
-                        {% if customers_missing_activation %}
-                        <a href="{% url 'crm:customer_list' %}?compliance=missing_vat{% if request.GET.show_all %}&amp;show_all=1{% endif %}" class="small">View list</a>
-                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -485,21 +495,17 @@
             <div class="crm-filter-field crm-filter-compliance">
                 <select name="compliance" class="form-select" title="VAT / TRN documentation">
                     <option value="">All compliance</option>
-                    <option value="missing_vat" {% if request.GET.compliance == 'missing_vat' %}selected{% endif %}>Missing VAT / TRN file</option>
+                    <option value="missing_vat" {% if request.GET.compliance == 'missing_vat' %}selected{% endif %}>Missing VAT / docs</option>
                 </select>
             </div>
-            {% if not crm_sales_rep_only %}
-            <div class="crm-filter-field crm-filter-salesman">
-                <select name="salesman" class="form-select select2-crm-filter-salesman" data-placeholder="All salesmen">
-                    <option value="">All salesmen</option>
-                    {% for item in salesman_choice_options %}
-                    <option value="{{ item.id }}" {% if request.GET.salesman == item.id|stringformat:'s' %}selected{% endif %}>{{ item.label }}</option>
-                    {% empty %}
-                    <option value="" disabled>No employees yet</option>
-                    {% endfor %}
+            <div class="crm-filter-field crm-filter-customer">
+                <select name="customer" id="crmCustomerFilter" class="form-select" aria-label="Customer">
+                    <option value="">All customers</option>
+                    {% if filter_customer %}
+                    <option value="{{ filter_customer.pk }}" selected>{{ filter_customer.picker_option_label }}</option>
+                    {% endif %}
                 </select>
             </div>
-            {% endif %}
             <div class="crm-filter-field crm-filter-period">
                 <input type="text" name="date_range" id="crmCustomerDateRange" class="form-control" placeholder="Select period" value="{{ crm_filter_date_range }}" autocomplete="off">
             </div>
@@ -623,6 +629,39 @@
 <script src="{% static 'js/crm_customer_lookup.js' %}"></script>
 <script src="{% static 'js/crm_customer_form_toggle.js' %}"></script>
 {% include 'crm/includes/customer_salesperson_select2.html' %}
+<script>
+(function () {
+    document.addEventListener('DOMContentLoaded', function () {
+        var el = document.getElementById('crmCustomerFilter');
+        if (!el || typeof jQuery === 'undefined' || !jQuery.fn.select2) return;
+        jQuery(el).select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            dropdownParent: jQuery(document.body),
+            placeholder: { id: '', text: 'All customers' },
+            allowClear: true,
+            dropdownCssClass: 'crm-salesperson-select2-dropdown',
+            ajax: {
+                url: '{% url "crm:customer_picker_search" %}',
+                dataType: 'json',
+                delay: 200,
+                data: function (params) {
+                    return { q: params.term || '', scope: 'all' };
+                },
+                processResults: function (data) {
+                    return { results: data.results || [] };
+                },
+            },
+            language: {
+                noResults: function () { return 'No matching customers'; },
+                searching: function () { return 'Searching…'; },
+            },
+        }).on('select2:select select2:clear', function () {
+            el.form.submit();
+        });
+    });
+})();
+</script>
 <script>
 (function () {
     document.addEventListener('DOMContentLoaded', function () {

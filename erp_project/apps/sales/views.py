@@ -1583,6 +1583,13 @@ def estimate_convert_to_invoice(request, pk):
         )
         return redirect('sales:invoice_detail', pk=existing.pk)
 
+    from apps.crm.customer_compliance import customer_documents_block_message
+
+    blocked = customer_documents_block_message(estimate.customer)
+    if blocked:
+        messages.error(request, blocked)
+        return redirect('sales:estimate_detail', pk=pk)
+
     # Create invoice from estimate
     invoice = Invoice.objects.create(
         estimate=estimate,

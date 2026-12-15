@@ -56,11 +56,14 @@ def customer_contact_missing_labels(*, email, phone, customer_type=None, busines
 
 def project_conversion_compliance_missing_labels(customer) -> list[str]:
     """
-    Required before quotation → project conversion.
-    All customers need TRN + TRN document; B2B also needs trade license details.
+    Required before a customer goes on a new project or invoice.
+    B2C is exempt. Everyone else needs TRN + TRN document; B2B also needs
+    trade license details.
     """
     if not customer:
         return ['Customer record']
+    if customer_is_b2c(customer):
+        return []
     missing = []
     if not (getattr(customer, 'trn', None) or '').strip():
         missing.append('VAT (TRN) number')
@@ -72,6 +75,20 @@ def project_conversion_compliance_missing_labels(customer) -> list[str]:
         if not _file_uploaded(getattr(customer, 'trade_license_document', None)):
             missing.append('Trade license document')
     return missing
+
+
+def customer_documents_block_message(customer) -> str:
+    """
+    Error text when a customer may not be put on a new project or invoice because
+    required documents are missing. Empty when the customer is fine to use.
+    """
+    missing = project_conversion_compliance_missing_labels(customer)
+    if not missing:
+        return ''
+    return (
+        f'{customer.picker_option_label} cannot be added to a project or invoice. '
+        f'Missing: {", ".join(missing)}. Add them on the customer record first.'
+    )
 
 
 def b2b_has_compliance_for_project_conversion(customer) -> bool:
@@ -96,10 +113,12 @@ def customer_vat_documentation_missing_labels(customer) -> list[str]:
 def customer_activation_blocking_labels(customer) -> list[str]:
     """
     Required before turning a CRM *customer* on (is_active / status Active).
-    All customers need VAT number + TRN certificate; B2B also needs trade license fields.
-    Lead records are not blocked (prospecting).
+    B2C is exempt. Everyone else needs VAT number + TRN certificate; B2B also needs
+    trade license fields. Lead records are not blocked (prospecting).
     """
     if not customer or not customer_requires_activation_documents(customer):
+        return []
+    if customer_is_b2c(customer):
         return []
     missing = list(customer_vat_documentation_missing_labels(customer))
     if customer_is_b2b(customer):

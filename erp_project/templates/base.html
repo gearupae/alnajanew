@@ -67,7 +67,8 @@
         // Initialize components
         $(document).ready(function() {
             // Select2
-            $('.select2').select2({
+            // Skip Select2's own containers: re-initialising one draws a blank dropdown over it.
+            $('.select2').not('.select2-container').select2({
                 theme: 'bootstrap-5'
             });
             

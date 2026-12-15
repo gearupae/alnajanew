@@ -13,6 +13,10 @@
 .project-manager-select2-dropdown .select2-search__field {
     width: 100% !important;
 }
+.customer-field-invalid .form-select,
+.customer-field-invalid .select2-selection {
+    border-color: #dc3545 !important;
+}
 </style>
 {% endblock %}
 {% block extra_js %}
@@ -76,7 +80,7 @@ function initProjectCustomerSelect2() {
             dataType: 'json',
             delay: 200,
             data: function (params) {
-                return { q: params.term || '', selected: $el.val() || '' };
+                return { q: params.term || '', selected: $el.val() || '', scope: 'documents' };
             },
             processResults: function (data) {
                 return { results: data.results || [] };
@@ -220,7 +224,7 @@ $(function () {
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Customer</label>
-                    {{ form.customer }}
+                    <div{% if form.customer.errors %} class="customer-field-invalid"{% endif %}>{{ form.customer }}</div>
                     {% if form.customer.errors %}<div class="text-danger small">{{ form.customer.errors }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">

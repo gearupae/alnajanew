@@ -101,6 +101,10 @@
 .invoice-inv-qty-badge.is-zero {
     background: #dc3545;
 }
+.customer-field-invalid .form-select,
+.customer-field-invalid .select2-selection {
+    border-color: #dc3545 !important;
+}
 </style>
 {% endblock %}
 
@@ -174,7 +178,7 @@
             <div class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label">Customer <span class="text-danger">*</span></label>
-                    {{ form.customer }}
+                    <div{% if form.customer.errors %} class="customer-field-invalid"{% endif %}>{{ form.customer }}</div>
                     {% if form.customer.errors %}<div class="text-danger small">{{ form.customer.errors|join:", " }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
@@ -1244,7 +1248,7 @@ function initInvoiceCustomerSelect2() {
             dataType: 'json',
             delay: 200,
             data: function (params) {
-                return { q: params.term || '', selected: $el.val() || '' };
+                return { q: params.term || '', selected: $el.val() || '', scope: 'documents' };
             },
             processResults: function (data) {
                 return { results: data.results || [] };

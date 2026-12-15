@@ -581,6 +581,13 @@ class InvoiceForm(forms.ModelForm):
             cleaned['prices_include_vat'] = self.data.get('prices_include_vat') == 'yes'
         customer = cleaned.get('customer')
         project = cleaned.get('project')
+        # Existing invoices keep the customer they already have.
+        if customer and not (self.instance.pk and self.instance.customer_id == customer.pk):
+            from apps.crm.customer_compliance import customer_documents_block_message
+
+            blocked = customer_documents_block_message(customer)
+            if blocked:
+                self.add_error('customer', blocked)
         if project and customer and project.customer_id and project.customer_id != customer.pk:
             self.add_error(
                 'project',

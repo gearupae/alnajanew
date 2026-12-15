@@ -109,6 +109,10 @@ def apply_customer_list_filters(queryset, params, *, apply_type=True):
             | Q(job_type__icontains=search)
         )
 
+    customer_pk = (params.get('customer') or '').strip()
+    if customer_pk.isdigit():
+        queryset = queryset.filter(pk=int(customer_pk))
+
     customer_type = params.get('type')
     if apply_type and customer_type:
         queryset = queryset.filter(customer_type=customer_type)
@@ -132,8 +136,18 @@ def apply_customer_list_filters(queryset, params, *, apply_type=True):
 
     compliance = (params.get('compliance') or '').strip()
     if compliance == 'missing_vat':
-        queryset = queryset.filter(customer_type='customer').filter(
-            Q(trn='') | Q(trn__isnull=True) | Q(trn_document='') | Q(trn_document__isnull=True),
+        # Same rule as customer_activation_blocking_labels, so the list matches the card count.
+        queryset = queryset.filter(customer_type='customer').exclude(
+            business_segment__iexact='b2c',
+        ).filter(
+            Q(trn='') | Q(trn__isnull=True) | Q(trn_document='') | Q(trn_document__isnull=True)
+            | (
+                Q(business_segment__iexact='b2b')
+                & (
+                    Q(trade_license_number='') | Q(trade_license_number__isnull=True)
+                    | Q(trade_license_document='') | Q(trade_license_document__isnull=True)
+                )
+            ),
         )
 
     return queryset
@@ -223,6 +237,14 @@ class CustomerListView(PermissionRequiredMixin, ListView):
             return None
         return self.paginate_by
 
+    def _selected_filter_customer(self):
+        raw = (self.request.GET.get('customer') or '').strip()
+        if not raw.isdigit():
+            return None
+        return filter_customers_for_user(
+            Customer.objects.filter(pk=int(raw)), self.request.user,
+        ).first()
+
     def _customer_list_filter_summary(self):
         parts = []
         search = (self.request.GET.get('search') or '').strip()
@@ -236,7 +258,10 @@ class CustomerListView(PermissionRequiredMixin, ListView):
             parts.append(f'Status: {status}')
         compliance = (self.request.GET.get('compliance') or '').strip()
         if compliance == 'missing_vat':
-            parts.append('Missing VAT / TRN')
+            parts.append('Missing VAT / docs')
+        customer = self._selected_filter_customer()
+        if customer:
+            parts.append(f'Customer: {customer.picker_option_label}')
         salesman = (self.request.GET.get('salesman') or '').strip()
         if salesman:
             for employee in get_sales_employee_queryset():
@@ -370,6 +395,21 @@ class CustomerListView(PermissionRequiredMixin, ListView):
             for c in customers.filter(customer_type='customer').iterator()
             if customer_activation_blocking_labels(c)
         )
+        context['filter_customer'] = self._selected_filter_customer()
+        compliance_params = self.request.GET.copy()
+        for key in ('partial', 'page', 'export'):
+            compliance_params.pop(key, None)
+        context['missing_docs_active'] = compliance_params.get('compliance') == 'missing_vat'
+        if context['missing_docs_active']:
+            compliance_params.pop('compliance', None)
+        else:
+            # Start from a clean filter so the list matches the number on the card.
+            show_all = compliance_params.get('show_all') == '1'
+            compliance_params.clear()
+            compliance_params['compliance'] = 'missing_vat'
+            if show_all:
+                compliance_params['show_all'] = '1'
+        context['missing_docs_query'] = compliance_params.urlencode()
         context['project_choices'] = get_crm_project_queryset(self.request.user)
         context['crm_customer_type_choices'] = Customer.CUSTOMER_TYPE_CHOICES
         context['crm_status_choices'] = Customer.STATUS_CHOICES
@@ -506,10 +546,15 @@ def customer_picker_search(request):
     selected_raw = (request.GET.get('selected') or '').strip()
     selected_ids = [int(x) for x in selected_raw.split(',') if x.isdigit()]
 
-    qs = filter_customers_for_user(
-        Customer.objects.filter(is_active=True).exclude(status='inactive'),
-        request.user,
-    ).order_by('-customer_number')
+    # scope=all: every customer the user can see (list filters).
+    # scope=documents: project / invoice pickers; customers missing documents are
+    # listed but disabled, with the reason, instead of silently disappearing.
+    scope = (request.GET.get('scope') or '').strip()
+
+    base_qs = Customer.objects.all()
+    if scope not in ('all', 'documents'):
+        base_qs = base_qs.filter(is_active=True).exclude(status='inactive')
+    qs = filter_customers_for_user(base_qs, request.user).order_by('-customer_number')
 
     if q:
         qs = qs.filter(
@@ -527,11 +572,28 @@ def customer_picker_search(request):
             results.append({'id': customer.pk, 'text': customer.picker_option_label})
             seen.add(customer.pk)
 
-    from .customer_compliance import customer_is_selectable_for_projects
+    from .customer_compliance import (
+        customer_is_selectable_for_projects,
+        project_conversion_compliance_missing_labels,
+    )
 
     for customer in qs[:50]:
         if customer.pk in seen:
             continue
+        if scope == 'all':
+            results.append({'id': customer.pk, 'text': customer.picker_option_label})
+            seen.add(customer.pk)
+            continue
+        if scope == 'documents':
+            missing = project_conversion_compliance_missing_labels(customer)
+            if missing:
+                results.append({
+                    'id': customer.pk,
+                    'text': f'{customer.picker_option_label} (missing: {", ".join(missing)})',
+                    'disabled': True,
+                })
+                seen.add(customer.pk)
+                continue
         if not customer_is_selectable_for_projects(customer):
             continue
         results.append({'id': customer.pk, 'text': customer.picker_option_label})
@@ -1083,14 +1145,10 @@ class CustomerDetailView(PermissionRequiredMixin, DetailView):
         return redirect('crm:customer_detail', pk=customer.pk)
     
     def get_context_data(self, **kwargs):
-        from .customer_compliance import (
-            customer_activation_blocking_labels,
-            project_conversion_compliance_missing_labels,
-        )
+        from .customer_compliance import project_conversion_compliance_missing_labels
 
         context = super().get_context_data(**kwargs)
         context['title'] = f'Customer: {self.object.name}'
-        context['activation_compliance_missing'] = customer_activation_blocking_labels(self.object)
         context['project_conversion_missing'] = project_conversion_compliance_missing_labels(
             self.object
         )

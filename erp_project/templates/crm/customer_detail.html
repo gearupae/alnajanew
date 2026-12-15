@@ -143,25 +143,16 @@
     </div>
 </div>
 
-{% if activation_compliance_missing %}
-<div class="alert alert-warning mb-4" role="alert">
-    <strong>Activation documents missing.</strong>
+{% if project_conversion_missing %}
+<div class="bg-white border border-2 border-danger rounded p-3 mb-4" role="alert">
+    <strong class="text-danger"><i class="fas fa-exclamation-circle me-1"></i>Activation documents missing.</strong>
     {% if customer.customer_type == 'customer' %}
-    This account cannot stay <em>Active</em> or be used on projects until you add:
-    {{ activation_compliance_missing|join:", " }}.
+    This account cannot be made <em>Active</em> or added to a project or invoice until you add:
     {% else %}
-    Missing: {{ activation_compliance_missing|join:", " }} (required when converted to customer).
+    This lead cannot be added to a project or invoice until you add:
     {% endif %}
-    <a href="{% url 'crm:customer_edit' customer.pk %}" class="alert-link">Edit customer</a>
-</div>
-{% endif %}
-{% if project_conversion_missing and not activation_compliance_missing %}
-<div class="alert alert-info mb-4" role="alert">
-    <strong>Before quotation → project:</strong> add {{ project_conversion_missing|join:", " }}.
-</div>
-{% elif project_conversion_missing and customer.business_segment != 'b2b' %}
-<div class="alert alert-info mb-4" role="alert">
-    <strong>Before quotation → project:</strong> add {{ project_conversion_missing|join:", " }}.
+    <strong>{{ project_conversion_missing|join:", " }}</strong>.
+    {% if can_edit %}<a href="{% url 'crm:customer_edit' customer.pk %}">Edit customer</a>{% endif %}
 </div>
 {% endif %}
 
@@ -293,7 +284,7 @@
                             {% if customer.trn_document %}
                             <a href="{{ customer.trn_document.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="fas fa-file-download me-1"></i>Download</a>
                             {% else %}
-                            <span class="text-muted">Not uploaded</span>
+                            {% if customer.business_segment == 'b2c' %}<span class="text-muted">Not uploaded</span>{% else %}<span class="d-inline-block border border-danger text-danger rounded px-2 py-1 small">Not uploaded</span>{% endif %}
                             {% endif %}
                         </p>
                     </div>
@@ -306,7 +297,7 @@
                             {% if customer.trade_license_document %}
                             <a href="{{ customer.trade_license_document.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="fas fa-file-download me-1"></i>Download</a>
                             {% else %}
-                            <span class="text-muted">Not uploaded</span>
+                            <span class="d-inline-block border border-danger text-danger rounded px-2 py-1 small">Not uploaded</span>
                             {% endif %}
                         </p>
                     </div>
