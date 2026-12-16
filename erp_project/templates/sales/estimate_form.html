@@ -59,9 +59,14 @@
 .estimate-items-table td {
     min-width: 0;
     vertical-align: top;
-    /* Tighter horizontal padding = less gap between columns */
-    padding-left: 0.2rem;
-    padding-right: 0.2rem;
+    padding-left: 0.1rem;
+    padding-right: 0.1rem;
+}
+.estimate-items-table thead th {
+    font-size: 0.7rem;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+    letter-spacing: -0.01em;
 }
 .estimate-items-table .form-control,
 .estimate-items-table .form-select {
@@ -69,10 +74,10 @@
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    padding-top: 0.25rem;
-    padding-bottom: 0.25rem;
-    padding-left: 0.3rem;
-    padding-right: 0.3rem;
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
+    padding-left: 0.2rem;
+    padding-right: 0.2rem;
 }
 /* Percent widths sum to 100% — keeps table inside card (no overflow-x scroll) */
 .estimate-items-table .items-col-drag {
@@ -98,12 +103,12 @@
 .estimate-items-table tr.item-row.estimate-row-sortable-chosen {
     background: #fff8e6;
 }
-.estimate-items-table tr.item-row.estimate-group-band-a > td {
-    background-color: #f8fafc;
-}
-.estimate-items-table tr.item-row.estimate-group-band-b > td {
-    background-color: #eef2ff;
-}
+.estimate-items-table tr.item-row.estimate-group-band-0 > td { background-color: #f8fafc; }
+.estimate-items-table tr.item-row.estimate-group-band-1 > td { background-color: #eef2ff; }
+.estimate-items-table tr.item-row.estimate-group-band-2 > td { background-color: #f0fdf4; }
+.estimate-items-table tr.item-row.estimate-group-band-3 > td { background-color: #fff7ed; }
+.estimate-items-table tr.item-row.estimate-group-band-4 > td { background-color: #fdf4ff; }
+.estimate-items-table tr.item-row.estimate-group-band-5 > td { background-color: #ecfeff; }
 .estimate-items-table .estimate-col-hidden {
     display: none !important;
 }
@@ -515,6 +520,15 @@
                     <label class="form-label">Valid Until</label>
                     {{ form.valid_until }}
                 </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label" for="{{ form.document_title.id_for_label }}">Title (PDF header) <span class="text-danger">*</span></label>
+                    {{ form.document_title }}
+                    {% if form.document_title.errors %}<div class="text-danger small">{{ form.document_title.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="d-none" aria-hidden="true">
+                    {{ form.is_active }}
+                    {% if form.is_active.errors %}<div class="text-danger small">{{ form.is_active.errors|join:", " }}</div>{% endif %}
+                </div>
 
                 <div class="col-12"><hr class="my-1 text-muted"></div>
 
@@ -528,13 +542,6 @@
                     <input type="text" class="form-control" value="{{ object.public_view_count }}" readonly>
                 </div>
                 {% endif %}
-                <div class="col-12 col-md-6 col-lg-3 d-flex align-items-end">
-                    <div class="form-check mb-2">
-                        {{ form.is_active }}
-                        <label class="form-check-label" for="{{ form.is_active.id_for_label }}">Is active</label>
-                    </div>
-                    {% if form.is_active.errors %}<div class="text-danger small mt-1">{{ form.is_active.errors|join:", " }}</div>{% endif %}
-                </div>
                 {% if object and can_copy_public_link %}
                 <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Public quotation link</label>
@@ -553,11 +560,6 @@
                     {% endif %}
                 </div>
                 {% endif %}
-                <div class="col-12 col-md-6 col-lg-3">
-                    <label class="form-label" for="{{ form.document_title.id_for_label }}">Title (PDF header) <span class="text-danger">*</span></label>
-                    {{ form.document_title }}
-                    {% if form.document_title.errors %}<div class="text-danger small">{{ form.document_title.errors|join:", " }}</div>{% endif %}
-                </div>
             </div>
         </div>
     </div>
@@ -730,15 +732,51 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Show or hide columns" id="estimateColsToggleBtn">
                         <i class="fas fa-eye"></i>
                     </button>
-                    <div class="dropdown-menu dropdown-menu-end p-2 shadow-sm" style="min-width: 11rem;" id="estimateColsDropdown">
-                        <div class="small text-muted px-2 pb-1">Columns</div>
-                        <div class="form-check px-2 py-1">
-                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" value="desc" id="estimateColChkDesc" data-estimate-col="desc">
+                    <div class="dropdown-menu dropdown-menu-end p-2 shadow-sm" style="min-width: 12.5rem; max-height: min(70vh, 22rem); overflow-y: auto;" id="estimateColsDropdown">
+                        <div class="small text-muted px-2 pb-1">Show columns</div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkGroup" data-estimate-col="group">
+                            <label class="form-check-label small" for="estimateColChkGroup">Group</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkGroupMult" data-estimate-col="group_mult">
+                            <label class="form-check-label small" for="estimateColChkGroupMult">Group ×</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkDesc" data-estimate-col="desc">
                             <label class="form-check-label small" for="estimateColChkDesc">Description</label>
                         </div>
-                        <div class="form-check px-2 py-1">
-                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" value="tax" id="estimateColChkTax" data-estimate-col="tax">
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkQty" data-estimate-col="qty">
+                            <label class="form-check-label small" for="estimateColChkQty">Qty</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkBase" data-estimate-col="base">
+                            <label class="form-check-label small" for="estimateColChkBase">Base price</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkProfit" data-estimate-col="profit">
+                            <label class="form-check-label small" for="estimateColChkProfit">Profit type</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkProfitVal" data-estimate-col="profit_val">
+                            <label class="form-check-label small" for="estimateColChkProfitVal">Profit value</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkRate" data-estimate-col="rate">
+                            <label class="form-check-label small" for="estimateColChkRate">Rate (incl.)</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkTax" data-estimate-col="tax">
                             <label class="form-check-label small" for="estimateColChkTax">Tax</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkNet" data-estimate-col="net">
+                            <label class="form-check-label small" for="estimateColChkNet">Net (excl.)</label>
+                        </div>
+                        <div class="form-check px-2 py-0">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" id="estimateColChkGross" data-estimate-col="gross">
+                            <label class="form-check-label small" for="estimateColChkGross">Gross (incl.)</label>
                         </div>
                     </div>
                 </div>
@@ -2475,8 +2513,22 @@ function calculateTotals() {
 }
 
 const ESTIMATE_COL_STORAGE_KEY = 'alnajah_estimate_hidden_cols';
-const ESTIMATE_COL_CLASS = { desc: 'items-col-desc', tax: 'items-col-tax' };
+const ESTIMATE_COL_CLASS = {
+    group: 'items-col-group',
+    group_mult: 'items-col-group-mult',
+    desc: 'items-col-desc',
+    qty: 'items-col-qty',
+    base: 'items-col-base',
+    profit: 'items-col-profit',
+    profit_val: 'items-col-profit-num',
+    rate: 'items-col-rate',
+    tax: 'items-col-tax',
+    net: 'items-col-net',
+    gross: 'items-col-gross',
+};
 const ESTIMATE_DEFAULT_HIDDEN_COLS = ['desc', 'tax'];
+const ESTIMATE_GROUP_BAND_COUNT = 6;
+const ESTIMATE_GROUP_BAND_PREFIX = 'estimate-group-band-';
 
 function getEstimateHiddenColumns() {
     try {
@@ -2526,12 +2578,18 @@ function initEstimateColumnVisibility() {
     });
 }
 
+function clearEstimateGroupBandClasses(row) {
+    for (let i = 0; i < ESTIMATE_GROUP_BAND_COUNT; i++) {
+        row.classList.remove(ESTIMATE_GROUP_BAND_PREFIX + i);
+    }
+}
+
 function applyEstimateGroupRowBands() {
     const rows = getVisibleEstimateRows();
     let prevGroup = null;
     let bandIdx = 0;
     rows.forEach(function(row) {
-        row.classList.remove('estimate-group-band-a', 'estimate-group-band-b');
+        clearEstimateGroupBandClasses(row);
         if (isTrailingEmptyRow(row)) return;
         const g = getRowGroupName(row);
         if (!g) {
@@ -2540,7 +2598,7 @@ function applyEstimateGroupRowBands() {
         }
         if (prevGroup !== null && g !== prevGroup) bandIdx += 1;
         prevGroup = g;
-        row.classList.add(bandIdx % 2 === 0 ? 'estimate-group-band-a' : 'estimate-group-band-b');
+        row.classList.add(ESTIMATE_GROUP_BAND_PREFIX + (bandIdx % ESTIMATE_GROUP_BAND_COUNT));
     });
 }
 
