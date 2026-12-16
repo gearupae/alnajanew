@@ -185,6 +185,36 @@
         </div>
     </div>
     
+    <!-- Vendor advances (auto-apply on posting) -->
+    <div class="card mb-4" id="advanceCard" style="display:none;">
+        <div class="card-header">
+            <h6 class="mb-0 fw-semibold"><i class="fas fa-hand-holding-usd me-2"></i>Apply vendor advance</h6>
+        </div>
+        <div class="card-body">
+            <div id="advanceLoading" class="text-muted small" style="display:none;">Loading advances…</div>
+            <div id="advanceEmpty" class="text-muted small" style="display:none;">No posted advances with a balance for this vendor.</div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0" id="advanceTable" style="display:none;">
+                    <thead>
+                        <tr>
+                            <th style="width:36px;"></th>
+                            <th>Advance</th>
+                            <th>Date</th>
+                            <th>Method</th>
+                            <th class="text-end">Balance</th>
+                            <th class="text-end" style="width:160px;">Apply</th>
+                        </tr>
+                    </thead>
+                    <tbody id="advanceBody"></tbody>
+                </table>
+            </div>
+            <div class="form-text mt-2">
+                Ticked advances are applied automatically when this bill is posted to accounting
+                (moves Accounts Payable against Advance to Vendor). Vendor advances carry no VAT.
+            </div>
+        </div>
+    </div>
+
     <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h6 class="mb-0 fw-semibold">Line Items</h6>
@@ -1346,6 +1376,7 @@ function mountBillHeaderVendorSelect2(vendorSel) {
     $vendor.off('select2:open.billHeaderAjax').on('select2:open.billHeaderAjax', triggerBillHeaderSelect2AjaxSearch);
     $vendor.off('change.billVendorFilter').on('change.billVendorFilter', function () {
         clearPoIfVendorMismatch();
+        loadBillAdvances();
     });
     const current = vendorSel.value || '';
     if (current) {
@@ -1487,8 +1518,64 @@ function syncPOHeaderFromSelection(poId) {
         .catch(error => console.error('Error loading PO header fields:', error));
 }
 
+var BILL_ADVANCE_URL_TPL = '{% url "advances:available_vendor_advances" vendor_pk=999999 %}';
+function billAdvanceUrl(vendorId) { return BILL_ADVANCE_URL_TPL.replace('999999', String(vendorId)); }
+function getSelectedBillVendorId() {
+    var el = document.getElementById('id_vendor');
+    var v = el ? el.value : '';
+    if (!v) return null;
+    var n = parseInt(v, 10);
+    return Number.isNaN(n) ? null : n;
+}
+function renderBillAdvances(list) {
+    var card = document.getElementById('advanceCard');
+    if (!card) return;
+    document.getElementById('advanceLoading').style.display = 'none';
+    var empty = document.getElementById('advanceEmpty');
+    var table = document.getElementById('advanceTable');
+    var body = document.getElementById('advanceBody');
+    body.innerHTML = '';
+    card.style.display = '';
+    if (!list || !list.length) { table.style.display = 'none'; empty.style.display = ''; return; }
+    empty.style.display = 'none'; table.style.display = '';
+    list.forEach(function (adv) {
+        var method = adv.method || '';
+        if (adv.cheque_number) method += ' · chq ' + adv.cheque_number;
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+            '<td><input type="checkbox" class="form-check-input adv-apply-check" name="apply_advance_ids" value="' + adv.id + '"></td>' +
+            '<td>' + (adv.number || '') + '</td>' +
+            '<td>' + (adv.date || '') + '</td>' +
+            '<td class="small">' + method + '</td>' +
+            '<td class="text-end">' + adv.balance + '</td>' +
+            '<td><input type="number" step="0.01" min="0" max="' + adv.balance + '" class="form-control form-control-sm text-end adv-apply-amount" name="advance_amount_' + adv.id + '" value="' + adv.balance + '" disabled></td>';
+        body.appendChild(tr);
+    });
+    body.querySelectorAll('.adv-apply-check').forEach(function (chk) {
+        chk.addEventListener('change', function () {
+            var amt = chk.closest('tr').querySelector('.adv-apply-amount');
+            if (amt) amt.disabled = !chk.checked;
+        });
+    });
+}
+function loadBillAdvances() {
+    var card = document.getElementById('advanceCard');
+    if (!card) return;
+    var vendorId = getSelectedBillVendorId();
+    if (!vendorId) { card.style.display = 'none'; return; }
+    document.getElementById('advanceLoading').style.display = '';
+    document.getElementById('advanceEmpty').style.display = 'none';
+    document.getElementById('advanceTable').style.display = 'none';
+    card.style.display = '';
+    fetch(billAdvanceUrl(vendorId), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { return r.ok ? r.json() : { advances: [] }; })
+        .then(function (data) { renderBillAdvances(data.advances || []); })
+        .catch(function () { renderBillAdvances([]); });
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     initBillHeaderSelect2();
+    setTimeout(loadBillAdvances, 400);
     initAllBillInventorySelect2();
     document.querySelectorAll('.item-row').forEach(row => {
         const qty = row.querySelector('.item-qty');

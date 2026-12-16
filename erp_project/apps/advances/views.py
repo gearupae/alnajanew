@@ -809,3 +809,31 @@ def customer_advance_vat_api(request):
         return JsonResponse({'vat': str(vat), 'total': str(total)})
     except Exception:
         return JsonResponse({'vat': '0.00', 'total': '0.00'})
+
+
+# ===========================================================================
+# Available advances for invoice / bill create screens (AJAX)
+# ===========================================================================
+
+@login_required
+def available_customer_advances_api(request, customer_pk):
+    """Posted customer advances with a balance, for the invoice create screen."""
+    from apps.crm.models import Customer
+    from .pending import available_customer_advances
+
+    if not _can(request.user, 'sales', 'view'):
+        return JsonResponse({'advances': []}, status=403)
+    customer = Customer.objects.filter(pk=customer_pk).first()
+    return JsonResponse({'advances': available_customer_advances(customer)})
+
+
+@login_required
+def available_vendor_advances_api(request, vendor_pk):
+    """Posted vendor advances with a balance, for the bill create screen."""
+    from apps.purchase.models import Vendor
+    from .pending import available_vendor_advances
+
+    if not _can(request.user, 'purchase', 'view'):
+        return JsonResponse({'advances': []}, status=403)
+    vendor = Vendor.objects.filter(pk=vendor_pk).first()
+    return JsonResponse({'advances': available_vendor_advances(vendor)})

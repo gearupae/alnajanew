@@ -110,5 +110,15 @@ urlpatterns = [
     # -----------------------------------------------------------------------
     # API helpers
     # -----------------------------------------------------------------------
+    path(
+        'api/customer/<int:customer_pk>/available/',
+        views.available_customer_advances_api,
+        name='available_customer_advances',
+    ),
+    path(
+        'api/vendor/<int:vendor_pk>/available/',
+        views.available_vendor_advances_api,
+        name='available_vendor_advances',
+    ),
     path('api/vat-calc/', views.customer_advance_vat_api, name='vat_calc'),
 ]

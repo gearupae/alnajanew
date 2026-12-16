@@ -2834,6 +2834,9 @@ class InvoiceCreateView(CreatePermissionMixin, CreateView):
         items_formset.save()
         sync_document_line_vat_flags(self.object)
         self.object.calculate_totals()
+        from apps.advances.pending import create_pending_customer_applications
+        for w in create_pending_customer_applications(self.object, self.request):
+            messages.warning(self.request, w)
         from apps.core.document_signatures import apply_signature_post
         apply_signature_post(self.object, self.request)
         from apps.core.audit import audit_invoice_create
@@ -3138,6 +3141,11 @@ def invoice_post(request, pk):
         # Audit log with IP address
         audit_invoice_post(invoice, request.user, request=request)
         messages.success(request, f'Invoice {invoice.invoice_number} posted to accounting. Journal: {journal.entry_number}')
+        _applied, _adv_errs = getattr(invoice, '_advance_apply_result', ([], []))
+        for _a in _applied:
+            messages.success(request, f'Advance applied — {_a}.')
+        for _e in _adv_errs:
+            messages.warning(request, f'Advance not applied — {_e}')
     except ValidationError as e:
         messages.error(request, str(e))
     except Exception as e:

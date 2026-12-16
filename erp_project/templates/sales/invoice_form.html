@@ -303,6 +303,37 @@
     </div>
     {% endif %}
     
+    <!-- Customer advances (auto-apply on posting) -->
+    <div class="card mb-4" id="advanceCard" style="display:none;">
+        <div class="card-header">
+            <h6 class="mb-0 fw-semibold"><i class="fas fa-hand-holding-usd me-2"></i>Apply customer advance</h6>
+        </div>
+        <div class="card-body">
+            <div id="advanceLoading" class="text-muted small" style="display:none;">Loading advances…</div>
+            <div id="advanceEmpty" class="text-muted small" style="display:none;">No posted advances with a balance for this customer.</div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0" id="advanceTable" style="display:none;">
+                    <thead>
+                        <tr>
+                            <th style="width:36px;"></th>
+                            <th>Advance</th>
+                            <th>Date</th>
+                            <th>Method</th>
+                            <th class="text-end">Balance (excl. VAT)</th>
+                            <th class="text-end">VAT</th>
+                            <th class="text-end" style="width:160px;">Apply (excl. VAT)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="advanceBody"></tbody>
+                </table>
+            </div>
+            <div class="form-text mt-2">
+                Ticked advances are applied automatically when this invoice is posted to accounting.
+                VAT already declared on the advance is reversed on application, so VAT is never charged twice.
+            </div>
+        </div>
+    </div>
+
     <!-- Line Items -->
     <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -1203,6 +1234,77 @@ function refreshInvoiceProjectSelect(options) {
     }
 }
 
+var INVOICE_ADVANCE_URL_TPL = '{% url "advances:available_customer_advances" customer_pk=999999 %}';
+
+function invoiceAdvanceUrl(customerId) {
+    return INVOICE_ADVANCE_URL_TPL.replace('999999', String(customerId));
+}
+
+function getInvoiceGrandTotal() {
+    var el = document.getElementById('grandTotal');
+    if (!el) return 0;
+    var v = parseFloat((el.textContent || '0').replace(/[^0-9.\-]/g, ''));
+    return Number.isNaN(v) ? 0 : v;
+}
+
+function renderInvoiceAdvances(list) {
+    var card = document.getElementById('advanceCard');
+    var loading = document.getElementById('advanceLoading');
+    var empty = document.getElementById('advanceEmpty');
+    var table = document.getElementById('advanceTable');
+    var body = document.getElementById('advanceBody');
+    if (!card) return;
+    loading.style.display = 'none';
+    body.innerHTML = '';
+    if (!list || !list.length) {
+        card.style.display = '';
+        table.style.display = 'none';
+        empty.style.display = '';
+        return;
+    }
+    empty.style.display = 'none';
+    table.style.display = '';
+    card.style.display = '';
+    list.forEach(function (adv) {
+        var tr = document.createElement('tr');
+        var method = adv.method || '';
+        if (adv.cheque_number) method += ' · chq ' + adv.cheque_number;
+        tr.innerHTML =
+            '<td><input type="checkbox" class="form-check-input adv-apply-check" ' +
+            'name="apply_advance_ids" value="' + adv.id + '"></td>' +
+            '<td>' + (adv.number || '') + '</td>' +
+            '<td>' + (adv.date || '') + '</td>' +
+            '<td class="small">' + method + '</td>' +
+            '<td class="text-end">' + adv.net_balance + '</td>' +
+            '<td class="text-end">' + adv.vat_balance + '</td>' +
+            '<td><input type="number" step="0.01" min="0" max="' + adv.net_balance + '" ' +
+            'class="form-control form-control-sm text-end adv-apply-amount" ' +
+            'name="advance_amount_' + adv.id + '" value="' + adv.net_balance + '" disabled></td>';
+        body.appendChild(tr);
+    });
+    body.querySelectorAll('.adv-apply-check').forEach(function (chk) {
+        chk.addEventListener('change', function () {
+            var amt = chk.closest('tr').querySelector('.adv-apply-amount');
+            if (amt) amt.disabled = !chk.checked;
+        });
+    });
+}
+
+function loadInvoiceAdvances() {
+    var card = document.getElementById('advanceCard');
+    if (!card) return;
+    var customerId = getSelectedInvoiceCustomerId();
+    if (!customerId) { card.style.display = 'none'; return; }
+    document.getElementById('advanceLoading').style.display = '';
+    document.getElementById('advanceEmpty').style.display = 'none';
+    document.getElementById('advanceTable').style.display = 'none';
+    card.style.display = '';
+    fetch(invoiceAdvanceUrl(customerId), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { return r.ok ? r.json() : { advances: [] }; })
+        .then(function (data) { renderInvoiceAdvances(data.advances || []); })
+        .catch(function () { renderInvoiceAdvances([]); });
+}
+
 function initInvoiceCustomerProjectSync() {
     const customerEl = document.getElementById('id_customer');
     if (!customerEl || typeof $ === 'undefined') return;
@@ -1210,6 +1312,7 @@ function initInvoiceCustomerProjectSync() {
     $customer.off('change.invoiceCustProj select2:select.invoiceCustProj select2:clear.invoiceCustProj');
     $customer.on('change.invoiceCustProj select2:select.invoiceCustProj select2:clear.invoiceCustProj', function () {
         refreshInvoiceProjectSelect({ preserveSelection: false });
+        loadInvoiceAdvances();
     });
 }
 
@@ -1308,6 +1411,7 @@ $(function () {
     refreshInvoiceProjectSelect({ preserveSelection: true });
     initInvoiceCustomerProjectSync();
     setTimeout(applyInvoicePreselectedProject, 350);
+    setTimeout(loadInvoiceAdvances, 400);
     initInvoiceLineRows();
     updateVatPricingLabels();
     syncLineVatInclusiveFlags();

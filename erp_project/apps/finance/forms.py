@@ -167,8 +167,24 @@ class JournalEntryLineForm(forms.ModelForm):
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Only show leaf accounts (accounts without children)
-        self.fields['account'].queryset = Account.objects.filter(is_active=True)
+        # Only show leaf accounts (accounts without children). Parent accounts
+        # are rejected by clean_account, so offering them in the dropdown only
+        # produced "Cannot post to parent account" errors when a user picked one
+        # while creating or editing an entry. Always keep the row's current
+        # account selectable so editing a draft never breaks if an account has
+        # since gained children.
+        parent_ids = (
+            Account.objects.filter(is_active=True, parent__isnull=False)
+            .values_list('parent_id', flat=True)
+        )
+        leaf_qs = Account.objects.filter(is_active=True).exclude(pk__in=list(parent_ids))
+        current_id = getattr(self.instance, 'account_id', None)
+        if current_id and not leaf_qs.filter(pk=current_id).exists():
+            from django.db.models import Q
+            leaf_qs = Account.objects.filter(is_active=True).filter(
+                Q(pk__in=leaf_qs.values('pk')) | Q(pk=current_id)
+            )
+        self.fields['account'].queryset = leaf_qs
         self.fields['account'].widget.attrs['class'] = 'form-select'
         for field_name in ['description', 'debit', 'credit']:
             self.fields[field_name].widget.attrs['class'] = 'form-control'

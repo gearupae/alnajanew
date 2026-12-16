@@ -1,0 +1,209 @@
+"""
+Apply customer/vendor advances chosen on the invoice / bill *create* screen.
+
+Flow (auto-apply when posted):
+  1. On create, the user ticks available advances and an amount to use. We store
+     these as *pending* application rows (journal_entry still NULL) linked to the
+     draft invoice / bill. Nothing hits the ledger yet.
+  2. When the invoice / bill is posted to accounting, apply_pending_* runs each
+     pending application. CustomerAdvanceApplication.apply() reverses the advance's
+     proportional output VAT (Dr VAT Payable) so VAT is never charged twice — the
+     advance already declared it when the money came in (FTA cash-received rule).
+     Vendor advances carry no VAT.
+"""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from .models import (
+    CustomerAdvance,
+    CustomerAdvanceApplication,
+    VendorAdvance,
+    VendorAdvanceApplication,
+)
+
+Q2 = Decimal('0.01')
+
+
+def _dec(raw):
+    try:
+        return Decimal(str(raw)).quantize(Q2)
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
+
+def available_customer_advances(customer):
+    """Posted customer advances for this customer with an unapplied balance."""
+    out = []
+    if not customer:
+        return out
+    qs = CustomerAdvance.objects.filter(
+        customer=customer, status='posted', is_active=True,
+    ).order_by('date', 'pk')
+    for adv in qs:
+        net = adv.balance
+        if net <= 0:
+            continue
+        vat = Decimal('0.00')
+        if adv.amount > 0 and adv.vat_amount > 0:
+            vat = (net * adv.vat_amount / adv.amount).quantize(Q2)
+        out.append({
+            'id': adv.pk,
+            'number': adv.advance_number,
+            'date': adv.date.isoformat() if adv.date else '',
+            'method': adv.get_payment_method_display() if hasattr(adv, 'get_payment_method_display') else '',
+            'cheque_number': getattr(adv, 'cheque_number', '') or '',
+            'net_balance': f'{net:.2f}',
+            'vat_balance': f'{vat:.2f}',
+            'gross_balance': f'{(net + vat):.2f}',
+        })
+    return out
+
+
+def available_vendor_advances(vendor):
+    """Posted vendor advances for this vendor with an unapplied balance (no VAT)."""
+    out = []
+    if not vendor:
+        return out
+    qs = VendorAdvance.objects.filter(
+        vendor=vendor, status='posted', is_active=True,
+    ).order_by('date', 'pk')
+    for adv in qs:
+        bal = adv.balance
+        if bal <= 0:
+            continue
+        out.append({
+            'id': adv.pk,
+            'number': adv.advance_number,
+            'date': adv.date.isoformat() if adv.date else '',
+            'method': adv.get_payment_method_display() if hasattr(adv, 'get_payment_method_display') else '',
+            'cheque_number': getattr(adv, 'cheque_number', '') or '',
+            'balance': f'{bal:.2f}',
+        })
+    return out
+
+
+def _requested(request):
+    """[(advance_id:int, net_amount:Decimal or None)] from POSTed apply fields."""
+    items = []
+    for raw_id in request.POST.getlist('apply_advance_ids'):
+        if not str(raw_id).isdigit():
+            continue
+        amt = _dec(request.POST.get(f'advance_amount_{raw_id}'))
+        items.append((int(raw_id), amt))
+    return items
+
+
+def create_pending_customer_applications(invoice, request):
+    """Create unapplied CustomerAdvanceApplication rows from the create form.
+    Returns a list of human-readable warnings (bad/oversized selections skipped)."""
+    warnings = []
+    if not invoice or not invoice.customer_id:
+        return warnings
+    inv_total = (invoice.total_amount or Decimal('0.00')).quantize(Q2)
+    committed_gross = Decimal('0.00')
+    for adv_id, net in _requested(request):
+        adv = CustomerAdvance.objects.filter(
+            pk=adv_id, customer_id=invoice.customer_id, status='posted', is_active=True,
+        ).first()
+        if not adv:
+            warnings.append('An advance was skipped (not found, wrong customer, or not posted).')
+            continue
+        bal = adv.balance
+        if net is None or net <= 0:
+            net = bal
+        if net > bal:
+            warnings.append(f'{adv.advance_number}: amount capped to balance AED {bal:,.2f}.')
+            net = bal
+        vat = Decimal('0.00')
+        if adv.amount > 0 and adv.vat_amount > 0:
+            vat = (net * adv.vat_amount / adv.amount).quantize(Q2)
+        gross = (net + vat).quantize(Q2)
+        if committed_gross + gross > inv_total + Q2:
+            warnings.append(
+                f'{adv.advance_number}: skipped — would exceed the invoice total '
+                f'(AED {inv_total:,.2f}).'
+            )
+            continue
+        committed_gross += gross
+        CustomerAdvanceApplication.objects.create(
+            advance=adv,
+            invoice=invoice,
+            date=invoice.invoice_date or date.today(),
+            amount_applied=net,
+            notes='Selected on invoice creation; applied on posting.',
+        )
+    return warnings
+
+
+def create_pending_vendor_applications(bill, request):
+    """Create unapplied VendorAdvanceApplication rows from the create form."""
+    warnings = []
+    if not bill or not bill.vendor_id:
+        return warnings
+    bill_total = (bill.total_amount or Decimal('0.00')).quantize(Q2)
+    committed = Decimal('0.00')
+    for adv_id, amt in _requested(request):
+        adv = VendorAdvance.objects.filter(
+            pk=adv_id, vendor_id=bill.vendor_id, status='posted', is_active=True,
+        ).first()
+        if not adv:
+            warnings.append('An advance was skipped (not found, wrong vendor, or not posted).')
+            continue
+        bal = adv.balance
+        if amt is None or amt <= 0:
+            amt = bal
+        if amt > bal:
+            warnings.append(f'{adv.advance_number}: amount capped to balance AED {bal:,.2f}.')
+            amt = bal
+        if committed + amt > bill_total + Q2:
+            warnings.append(
+                f'{adv.advance_number}: skipped — would exceed the bill total '
+                f'(AED {bill_total:,.2f}).'
+            )
+            continue
+        committed += amt
+        VendorAdvanceApplication.objects.create(
+            advance=adv,
+            bill=bill,
+            date=bill.bill_date or date.today(),
+            amount_applied=amt,
+            notes='Selected on bill creation; applied on posting.',
+        )
+    return warnings
+
+
+def apply_pending_customer_applications(invoice, user=None):
+    """Apply every unapplied application linked to a now-posted invoice.
+    Returns (applied:list[str], errors:list[str]). Never raises."""
+    applied, errors = [], []
+    pending = (
+        CustomerAdvanceApplication.objects
+        .filter(invoice=invoice, journal_entry__isnull=True)
+        .select_related('advance')
+    )
+    for app in pending:
+        try:
+            app.apply(user=user)
+            applied.append(f'{app.advance.advance_number}: AED {app.amount_applied:,.2f}')
+        except Exception as exc:  # keep the invoice posted even if one application fails
+            errors.append(f'{app.advance.advance_number}: {exc}')
+    return applied, errors
+
+
+def apply_pending_vendor_applications(bill, user=None):
+    """Apply every unapplied application linked to a now-posted bill."""
+    applied, errors = [], []
+    pending = (
+        VendorAdvanceApplication.objects
+        .filter(bill=bill, journal_entry__isnull=True)
+        .select_related('advance')
+    )
+    for app in pending:
+        try:
+            app.apply(user=user)
+            applied.append(f'{app.advance.advance_number}: AED {app.amount_applied:,.2f}')
+        except Exception as exc:
+            errors.append(f'{app.advance.advance_number}: {exc}')
+    return applied, errors

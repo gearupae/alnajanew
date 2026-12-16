@@ -856,6 +856,14 @@ class VendorBill(BaseModel):
 
         self._sync_linked_project_expense(user=user)
 
+        # Apply any vendor advances selected on the create screen (no VAT on
+        # vendor advances; moves AP against Advance-to-Vendor).
+        try:
+            from apps.advances.pending import apply_pending_vendor_applications
+            self._advance_apply_result = apply_pending_vendor_applications(self, user=user)
+        except Exception:
+            self._advance_apply_result = ([], [])
+
         return journal
 
     def _sync_linked_project_expense(self, user=None):

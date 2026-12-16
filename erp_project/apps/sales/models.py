@@ -1130,7 +1130,15 @@ class Invoice(BaseModel):
         self.journal_entry = journal
         self.status = 'posted'
         self.save()
-        
+
+        # Apply any advances the user selected on the create screen (auto-apply
+        # on posting). Reverses proportional advance VAT so VAT is not doubled.
+        try:
+            from apps.advances.pending import apply_pending_customer_applications
+            self._advance_apply_result = apply_pending_customer_applications(self, user=user)
+        except Exception:
+            self._advance_apply_result = ([], [])
+
         return journal
 
 

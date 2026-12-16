@@ -1888,6 +1888,9 @@ class VendorBillCreateView(CreatePermissionMixin, CreateView):
         items_formset.save()
         _save_vendor_bill_attachments(self.request, self.object)
         self.object.calculate_totals()
+        from apps.advances.pending import create_pending_vendor_applications
+        for w in create_pending_vendor_applications(self.object, self.request):
+            messages.warning(self.request, w)
         messages.success(self.request, f'Vendor Bill {self.object.bill_number} created.')
         return_po = self.request.GET.get('po') or self.request.POST.get('return_po')
         if return_po and str(return_po).isdigit():
@@ -2080,6 +2083,11 @@ def bill_post(request, pk):
         # Audit log with IP address
         audit_bill_post(bill, request.user, request=request)
         messages.success(request, f'Bill {bill.bill_number} posted to accounting. Journal: {journal.entry_number}')
+        _applied, _adv_errs = getattr(bill, '_advance_apply_result', ([], []))
+        for _a in _applied:
+            messages.success(request, f'Advance applied — {_a}.')
+        for _e in _adv_errs:
+            messages.warning(request, f'Advance not applied — {_e}')
     except ValidationError as e:
         messages.error(request, str(e))
     except Exception as e:
