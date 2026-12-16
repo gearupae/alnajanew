@@ -20,7 +20,7 @@
     padding-bottom: 0.45rem;
     background-color: #f8f9fa;
     border-bottom: 1px solid #dee2e6;
-    text-transform: lowercase !important;
+    text-transform: none !important;
     letter-spacing: -0.01em;
     white-space: normal;
 }
@@ -70,7 +70,7 @@
     padding-top: 0.35rem;
     padding-bottom: 0.35rem;
     letter-spacing: -0.01em;
-    text-transform: lowercase !important;
+    text-transform: none !important;
     font-weight: 600;
     white-space: normal;
 }
@@ -806,18 +806,18 @@
                         <thead class="table-light">
                             <tr>
                                 <th class="items-col-drag" title="Drag rows to change line order"></th>
-                                <th class="items-col-group" title="Choose a group on the left to load items; edit the PDF section title on the right (screen layout only—does not change inventory).">group</th>
-                                <th class="items-col-group-mult" title="Multiplied with qty for all lines in this group">group ×</th>
-                                <th class="items-col-inventory" title="Item name, brand, and code">inventory</th>
-                                <th class="items-col-desc">description</th>
-                                <th class="items-col-qty">qty</th>
-                                <th class="items-col-base" title="Base price per unit">base</th>
-                                <th class="items-col-profit">profit</th>
-                                <th class="items-col-profit-num" title="% or AED per unit">profit value</th>
-                                <th class="items-col-rate" id="rateColHeader" title="Selling price per unit after profit">rate</th>
-                                <th class="items-col-tax">tax</th>
-                                <th class="items-col-net text-end" title="Quantity × rate (before VAT)">net (excl.)</th>
-                                <th class="items-col-gross text-end" title="Net + VAT for this line">gross (incl.)</th>
+                                <th class="items-col-group" title="Choose a group on the left to load items; edit the PDF section title on the right (screen layout only—does not change inventory).">Group</th>
+                                <th class="items-col-group-mult" title="Multiplied with qty for all lines in this group">Group ×</th>
+                                <th class="items-col-inventory" title="Item name, brand, and code">Inventory</th>
+                                <th class="items-col-desc">Description</th>
+                                <th class="items-col-qty">Qty</th>
+                                <th class="items-col-base" title="Base price per unit">Base</th>
+                                <th class="items-col-profit">Profit</th>
+                                <th class="items-col-profit-num" title="% or AED per unit">Profit value</th>
+                                <th class="items-col-rate" id="rateColHeader" title="Selling price per unit after profit">Rate</th>
+                                <th class="items-col-tax">Tax</th>
+                                <th class="items-col-net text-end" title="Quantity × rate (before VAT)">Net (excl.)</th>
+                                <th class="items-col-gross text-end" title="Net + VAT for this line">Gross (incl.)</th>
                                 <th class="items-col-actions"></th>
                             </tr>
                         </thead>
@@ -1757,7 +1757,7 @@ function syncLineVatInclusiveFlags() {
 function updateVatPricingLabels() {
     const inclusive = pricesIncludeVatEnabled();
     const rateHdr = document.getElementById('rateColHeader');
-    if (rateHdr) rateHdr.textContent = inclusive ? 'rate (incl. vat)' : 'rate';
+    if (rateHdr) rateHdr.textContent = inclusive ? 'Rate (incl. VAT)' : 'Rate';
     const subLbl = document.getElementById('subtotalLabel');
     const vatLbl = document.getElementById('vatLabel');
     const grandLbl = document.getElementById('grandLabel');
