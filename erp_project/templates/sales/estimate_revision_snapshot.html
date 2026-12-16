@@ -1,6 +1,25 @@
 {% extends 'base.html' %}
 {% load text_extras %}
 
+{% block extra_css %}
+<style>
+.estimate-detail-items-table thead th {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-transform: lowercase;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+}
+.estimate-detail-items-table tr.estimate-group-band-0 > td { background-color: #f8fafc; }
+.estimate-detail-items-table tr.estimate-group-band-1 > td { background-color: #eef2ff; }
+.estimate-detail-items-table tr.estimate-group-band-2 > td { background-color: #f0fdf4; }
+.estimate-detail-items-table tr.estimate-group-band-3 > td { background-color: #fff7ed; }
+.estimate-detail-items-table tr.estimate-group-band-4 > td { background-color: #fdf4ff; }
+.estimate-detail-items-table tr.estimate-group-band-5 > td { background-color: #ecfeff; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
     <nav aria-label="breadcrumb">
