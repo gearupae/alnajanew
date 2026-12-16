@@ -1,0 +1,13 @@
+/* Distinct pastel bands per line-item group (estimate form + detail; not PDF). */
+.estimate-items-table tr.item-row.estimate-group-band-0 > td,
+.estimate-detail-items-table tr.estimate-group-band-0 > td { background-color: #e0e7ff; }
+.estimate-items-table tr.item-row.estimate-group-band-1 > td,
+.estimate-detail-items-table tr.estimate-group-band-1 > td { background-color: #dbeafe; }
+.estimate-items-table tr.item-row.estimate-group-band-2 > td,
+.estimate-detail-items-table tr.estimate-group-band-2 > td { background-color: #d1fae5; }
+.estimate-items-table tr.item-row.estimate-group-band-3 > td,
+.estimate-detail-items-table tr.estimate-group-band-3 > td { background-color: #fef3c7; }
+.estimate-items-table tr.item-row.estimate-group-band-4 > td,
+.estimate-detail-items-table tr.estimate-group-band-4 > td { background-color: #fbcfe8; }
+.estimate-items-table tr.item-row.estimate-group-band-5 > td,
+.estimate-detail-items-table tr.estimate-group-band-5 > td { background-color: #bae6fd; }

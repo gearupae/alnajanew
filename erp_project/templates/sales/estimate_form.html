@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}">
 <style>
 /* Line items: fixed header + scrollable body (inventory names stay visible) */
 .line-items-scroll-block {
@@ -109,12 +110,6 @@
 .estimate-items-table tr.item-row.estimate-row-sortable-chosen {
     background: #fff8e6;
 }
-.estimate-items-table tr.item-row.estimate-group-band-0 > td { background-color: #f8fafc; }
-.estimate-items-table tr.item-row.estimate-group-band-1 > td { background-color: #eef2ff; }
-.estimate-items-table tr.item-row.estimate-group-band-2 > td { background-color: #f0fdf4; }
-.estimate-items-table tr.item-row.estimate-group-band-3 > td { background-color: #fff7ed; }
-.estimate-items-table tr.item-row.estimate-group-band-4 > td { background-color: #fdf4ff; }
-.estimate-items-table tr.item-row.estimate-group-band-5 > td { background-color: #ecfeff; }
 .estimate-items-table .estimate-col-hidden {
     display: none !important;
 }
