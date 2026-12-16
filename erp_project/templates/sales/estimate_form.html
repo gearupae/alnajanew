@@ -98,6 +98,19 @@
 .estimate-items-table tr.item-row.estimate-row-sortable-chosen {
     background: #fff8e6;
 }
+.estimate-items-table tr.item-row.estimate-group-band-a > td {
+    background-color: #f8fafc;
+}
+.estimate-items-table tr.item-row.estimate-group-band-b > td {
+    background-color: #eef2ff;
+}
+.estimate-items-table .estimate-col-hidden {
+    display: none !important;
+}
+#estimateForm .estimate-details-grid .form-text,
+#estimateForm .estimate-details-grid small.text-muted.d-block {
+    display: none !important;
+}
 .estimate-items-table .items-col-group {
     width: 10%;
 }
@@ -453,54 +466,52 @@
             <h6 class="mb-0 fw-semibold"><i class="fas fa-info-circle me-2"></i>Estimate Details</h6>
         </div>
         <div class="card-body">
-            <div class="row g-3">
-                <div class="col-md-4">
+            <div class="row g-3 estimate-details-grid">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Customer <span class="text-danger">*</span></label>
                     {{ form.customer }}
                     {% if form.customer.errors %}<div class="text-danger small">{{ form.customer.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Assigned to</label>
                     {{ form.assigned_to }}
                     {% if form.assigned_to.errors %}<div class="text-danger small">{{ form.assigned_to.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Prepared by</label>
                     {{ form.prepared_by }}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label" for="{{ form.project.id_for_label }}">Project</label>
                     {{ form.project }}
                     {% if form.project.errors %}<div class="text-danger small">{{ form.project.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label" for="{{ form.scope.id_for_label }}">Scope</label>
                     {{ form.scope }}
                     {% if form.scope.errors %}<div class="text-danger small">{{ form.scope.errors|join:", " }}</div>{% endif %}
-                    <small class="text-muted d-block">Hold Ctrl/Cmd to select multiple (legacy tags).</small>
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label" for="{{ form.type_of_occupancy.id_for_label }}">Type of occupancy</label>
                     {{ form.type_of_occupancy }}
                     {% if form.type_of_occupancy.errors %}<div class="text-danger small">{{ form.type_of_occupancy.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label" for="{{ form.type_of_work.id_for_label }}">Type of work</label>
                     {{ form.type_of_work }}
                     {% if form.type_of_work.errors %}<div class="text-danger small">{{ form.type_of_work.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label" for="{{ form.scope_of_work.id_for_label }}">Scope of work</label>
                     {{ form.scope_of_work }}
                     {% if form.scope_of_work.errors %}<div class="text-danger small">{{ form.scope_of_work.errors|join:", " }}</div>{% endif %}
-                    <small class="text-muted d-block">Only base groups with sub-groups that contain inventory items are listed.</small>
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Date <span class="text-danger">*</span></label>
                     {{ form.date }}
                     {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Valid Until</label>
                     {{ form.valid_until }}
                 </div>
@@ -508,28 +519,26 @@
                 <div class="col-12"><hr class="my-1 text-muted"></div>
 
                 {% if object %}
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Status</label>
                     <input type="text" class="form-control" value="{{ object.get_status_display }}" readonly>
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Public view count</label>
                     <input type="text" class="form-control" value="{{ object.public_view_count }}" readonly>
                 </div>
                 {% endif %}
-                <div class="col-md-4">
-                    <label class="form-label d-block">&nbsp;</label>
-                    <div class="form-check">
+                <div class="col-12 col-md-6 col-lg-3 d-flex align-items-end">
+                    <div class="form-check mb-2">
                         {{ form.is_active }}
                         <label class="form-check-label" for="{{ form.is_active.id_for_label }}">Is active</label>
                     </div>
                     {% if form.is_active.errors %}<div class="text-danger small mt-1">{{ form.is_active.errors|join:", " }}</div>{% endif %}
                 </div>
                 {% if object and can_copy_public_link %}
-                <div class="col-12">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Public quotation link</label>
                     {% if estimate_public_link %}
-                    <p class="small text-muted mb-2">Share with your customer — view online without logging in.</p>
                     <div class="input-group input-group-sm">
                         <input type="text" class="form-control font-monospace small" id="estimate-public-link" readonly value="{{ estimate_public_link }}">
                         <button type="button" class="btn btn-outline-primary" id="estimate-public-link-copy" title="Copy link">
@@ -540,16 +549,13 @@
                         </a>
                     </div>
                     {% elif estimate_public_link_pending %}
-                    <p class="small text-muted mb-0">
-                        Public link becomes available after this quotation is marked <strong>Sent</strong> (or any status other than Draft).
-                    </p>
+                    <input type="text" class="form-control form-control-sm" readonly value="Available after Sent" title="Public link after quotation is sent">
                     {% endif %}
                 </div>
                 {% endif %}
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label" for="{{ form.document_title.id_for_label }}">Title (PDF header) <span class="text-danger">*</span></label>
                     {{ form.document_title }}
-                    <small class="text-muted d-block">Heading on the quotation PDF (e.g. QUOTATION, PROPOSAL).</small>
                     {% if form.document_title.errors %}<div class="text-danger small">{{ form.document_title.errors|join:", " }}</div>{% endif %}
                 </div>
             </div>
@@ -720,6 +726,22 @@
                 <a href="{{ estimate_items_sample_csv_url }}" class="btn btn-sm btn-outline-secondary" title="Estimate line items template">
                     <i class="fas fa-download me-1"></i>Download CSV
                 </a>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Show or hide columns" id="estimateColsToggleBtn">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-2 shadow-sm" style="min-width: 11rem;" id="estimateColsDropdown">
+                        <div class="small text-muted px-2 pb-1">Columns</div>
+                        <div class="form-check px-2 py-1">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" value="desc" id="estimateColChkDesc" data-estimate-col="desc">
+                            <label class="form-check-label small" for="estimateColChkDesc">Description</label>
+                        </div>
+                        <div class="form-check px-2 py-1">
+                            <input class="form-check-input estimate-col-visibility-chk" type="checkbox" value="tax" id="estimateColChkTax" data-estimate-col="tax">
+                            <label class="form-check-label small" for="estimateColChkTax">Tax</label>
+                        </div>
+                    </div>
+                </div>
                 <a href="{{ inventory_items_export_csv_url }}" class="btn btn-sm btn-outline-secondary" title="Export active inventory as CSV">
                     <i class="fas fa-file-export me-1"></i>Export inventory
                 </a>
@@ -733,15 +755,6 @@
             </div>
         </div>
         <div class="card-body p-0">
-            <p class="text-muted small px-3 pt-3 mb-2 mb-md-3">
-                <strong>Scope of work:</strong> choosing a main group loads all of its sub-groups and items below (group name = sub-group on each line).
-                Use the <i class="fas fa-grip-vertical"></i> handle to drag rows into your preferred order (saved on view and edit).
-                <strong>How each line is calculated:</strong>
-                <strong>Rate</strong> = base per unit + profit — if profit is <strong>%</strong>, rate = base × (1 + %÷100) (e.g. base 10 and 100% → 20/unit).
-                If profit is <strong>Amt</strong>, rate = base + AED <em>per unit</em> (e.g. base 10 + 100 → 110/unit).
-                <strong>Group ×</strong> multiplies the <strong>Qty</strong> on every line with the same group name (not shown on PDF). <strong>Net</strong> = qty × rate (excl. VAT).
-                <strong>Gross</strong> includes VAT from the tax code (not shown per line).
-            </p>
             {{ items_formset.management_form }}
             <div class="line-items-scroll-block">
                 <div class="line-items-head-wrap">
@@ -1897,6 +1910,7 @@ function appendGroupItemsToEstimate(g, startRow, options) {
     }
     syncEstimateItemSortOrder();
     refreshEstimateRowDragStates();
+    applyEstimateGroupRowBands();
 }
 
 function syncEstimateItemSortOrder() {
@@ -1954,6 +1968,7 @@ function initEstimateLineItemsSortable() {
             moveTrailingEmptyRowToEnd();
             syncEstimateItemSortOrder();
             refreshEstimateRowDragStates();
+            applyEstimateGroupRowBands();
             closeOpenInventorySelect2();
         },
     });
@@ -2052,6 +2067,7 @@ async function loadLineItemsForScopeOfWork(baseGroupName) {
         syncEstimateItemSortOrder();
         refreshEstimateRowDragStates();
         hideEstimatePageLoader();
+        applyEstimateGroupRowBands();
     }
     document.getElementById('lineItemsCardHeader')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return true;
@@ -2214,6 +2230,8 @@ function addItemRow(options) {
     }
     syncEstimateItemSortOrder();
     refreshEstimateRowDragStates();
+    applyEstimateGroupRowBands();
+    applyEstimateColumnVisibility();
 }
 
 function getVisibleEstimateRows() {
@@ -2456,6 +2474,76 @@ function calculateTotals() {
     updateExpenseTypeTotals();
 }
 
+const ESTIMATE_COL_STORAGE_KEY = 'alnajah_estimate_hidden_cols';
+const ESTIMATE_COL_CLASS = { desc: 'items-col-desc', tax: 'items-col-tax' };
+const ESTIMATE_DEFAULT_HIDDEN_COLS = ['desc', 'tax'];
+
+function getEstimateHiddenColumns() {
+    try {
+        const raw = localStorage.getItem(ESTIMATE_COL_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                return parsed.filter(function(k) { return ESTIMATE_COL_CLASS[k]; });
+            }
+        }
+    } catch (e) { /* ignore */ }
+    return ESTIMATE_DEFAULT_HIDDEN_COLS.slice();
+}
+
+function setEstimateHiddenColumns(hidden) {
+    const keys = hidden.filter(function(k) { return ESTIMATE_COL_CLASS[k]; });
+    try {
+        localStorage.setItem(ESTIMATE_COL_STORAGE_KEY, JSON.stringify(keys));
+    } catch (e) { /* ignore */ }
+}
+
+function applyEstimateColumnVisibility() {
+    const hidden = new Set(getEstimateHiddenColumns());
+    Object.keys(ESTIMATE_COL_CLASS).forEach(function(key) {
+        const cls = ESTIMATE_COL_CLASS[key];
+        const hide = hidden.has(key);
+        document.querySelectorAll('#itemsTableHead .' + cls + ', #itemsTable .' + cls).forEach(function(el) {
+            el.classList.toggle('estimate-col-hidden', hide);
+        });
+        const chk = document.querySelector('.estimate-col-visibility-chk[data-estimate-col="' + key + '"]');
+        if (chk) chk.checked = !hide;
+    });
+}
+
+function initEstimateColumnVisibility() {
+    applyEstimateColumnVisibility();
+    document.querySelectorAll('.estimate-col-visibility-chk').forEach(function(chk) {
+        if (chk.dataset.estimateColBound === '1') return;
+        chk.dataset.estimateColBound = '1';
+        chk.addEventListener('change', function() {
+            const key = chk.dataset.estimateCol;
+            const hidden = getEstimateHiddenColumns().filter(function(k) { return k !== key; });
+            if (!chk.checked) hidden.push(key);
+            setEstimateHiddenColumns(hidden);
+            applyEstimateColumnVisibility();
+        });
+    });
+}
+
+function applyEstimateGroupRowBands() {
+    const rows = getVisibleEstimateRows();
+    let prevGroup = null;
+    let bandIdx = 0;
+    rows.forEach(function(row) {
+        row.classList.remove('estimate-group-band-a', 'estimate-group-band-b');
+        if (isTrailingEmptyRow(row)) return;
+        const g = getRowGroupName(row);
+        if (!g) {
+            prevGroup = null;
+            return;
+        }
+        if (prevGroup !== null && g !== prevGroup) bandIdx += 1;
+        prevGroup = g;
+        row.classList.add(bandIdx % 2 === 0 ? 'estimate-group-band-a' : 'estimate-group-band-b');
+    });
+}
+
 function bindLineItemsTableEvents() {
     const tbody = document.getElementById('itemsBody');
     if (!tbody) return;
@@ -2478,6 +2566,7 @@ function bindLineItemsTableEvents() {
             if (!row) return;
             inheritGroupQtyMultiplier(row);
             ensureTrailingEmptyRow();
+            applyEstimateGroupRowBands();
             return;
         }
         if (t.matches('[name$="-description"]')) {
@@ -2519,6 +2608,7 @@ function bindLineItemsTableEvents() {
             const row = t.closest('tr.item-row');
             if (!row) return;
             inheritGroupQtyMultiplier(row);
+            applyEstimateGroupRowBands();
             return;
         }
         if (t.matches('.item-profit-type')) {
@@ -2594,6 +2684,7 @@ document.addEventListener('DOMContentLoaded', function() {
         window.attachSimpleRichEditor(document.getElementById('id_terms_and_conditions'));
     }
     reorderEstimateRowsFromSortOrder();
+    initEstimateColumnVisibility();
     bindLineItemsTableEvents();
     setupLineItemsInventoryScrollFix();
     setupEstimateItemsCsvLabel();
@@ -2623,6 +2714,7 @@ document.addEventListener('DOMContentLoaded', function() {
     syncEstimateItemSortOrder();
     refreshEstimateRowDragStates();
     initEstimateLineItemsSortable();
+    applyEstimateGroupRowBands();
     document.querySelector('[name="discount_type"]')?.addEventListener('change', calculateTotals);
     document.querySelector('[name="discount_value"]')?.addEventListener('input', calculateTotals);
     document.querySelector('[name="round_off"]')?.addEventListener('input', calculateTotals);

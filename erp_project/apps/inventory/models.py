@@ -220,7 +220,51 @@ class Item(BaseModel):
         (SELLING_PRICE_BOUND_AMOUNT, 'Amount'),
         (SELLING_PRICE_BOUND_PERCENT, 'Percentage'),
     ]
-    
+
+    # Default pricing formula (markup on purchase price). Selling price and the
+    # minimum selling price default to purchase + 40%; the maximum to
+    # purchase + 100%. These are only defaults — users may override any item's
+    # prices at any time.
+    DEFAULT_SELLING_MARKUP_PCT = Decimal('40')
+    DEFAULT_MAX_MARKUP_PCT = Decimal('100')
+
+    @classmethod
+    def compute_formula_prices(cls, purchase_price):
+        """Return (selling, minimum, maximum) AED amounts from purchase price.
+
+        selling = minimum = purchase + 40%; maximum = purchase + 100%.
+        Returns None when purchase price is not positive (nothing to compute).
+        """
+        from decimal import ROUND_HALF_UP
+
+        pp = purchase_price if isinstance(purchase_price, Decimal) else Decimal(str(purchase_price or '0'))
+        if pp <= 0:
+            return None
+        q = Decimal('0.01')
+        selling = (pp * (Decimal('1') + cls.DEFAULT_SELLING_MARKUP_PCT / Decimal('100'))).quantize(q, rounding=ROUND_HALF_UP)
+        maximum = (pp * (Decimal('1') + cls.DEFAULT_MAX_MARKUP_PCT / Decimal('100'))).quantize(q, rounding=ROUND_HALF_UP)
+        return selling, selling, maximum
+
+    def apply_formula_prices(self, *, overwrite=True):
+        """Set selling/min/max from the purchase-price formula (amount type).
+
+        overwrite=False only fills when a selling price is not yet set.
+        Returns True when prices were changed, else False.
+        """
+        prices = self.compute_formula_prices(self.purchase_price)
+        if prices is None:
+            return False
+        if not overwrite and (self.selling_price or Decimal('0')) > 0:
+            return False
+        selling, minimum, maximum = prices
+        self.selling_price = selling
+        self.minimum_selling_price = minimum
+        self.minimum_selling_price_type = self.SELLING_PRICE_BOUND_AMOUNT
+        self.maximum_selling_price = maximum
+        self.maximum_selling_price_type = self.SELLING_PRICE_BOUND_AMOUNT
+        return True
+
+
     item_code = models.CharField(max_length=50, unique=True, editable=False)
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -508,6 +552,11 @@ class Item(BaseModel):
             self.vat_rate = Decimal('0.00')
         if not self.item_code:
             self.item_code = generate_number('ITEM', Item, 'item_code')
+        # New items with a purchase price but no selling price yet get the
+        # default markup formula (selling/min = +40%, max = +100%). Existing
+        # values are never clobbered here — users can change prices anytime.
+        if self._state.adding and (self.selling_price or Decimal('0')) <= 0:
+            self.apply_formula_prices(overwrite=False)
         super().save(*args, **kwargs)
 
     def get_storage_shelf_label(self):

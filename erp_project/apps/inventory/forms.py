@@ -217,7 +217,7 @@ class ItemForm(forms.ModelForm):
             attrs={'class': 'form-control', 'placeholder': 'Shelf, rack, or free-text location'}
         )
         self.fields['barcode'].required = False
-        self.fields['brand'].required = False
+        self.fields['brand'].required = True
         self.fields['serial_batch_number'].required = False
         self.fields['purchase_date'].required = False
         self.fields['warranty_expiry'].required = False
@@ -270,6 +270,12 @@ class ItemForm(forms.ModelForm):
         if dup.exists():
             raise forms.ValidationError('An item with this barcode already exists.')
         return barcode
+
+    def clean_brand(self):
+        brand = (self.cleaned_data.get('brand') or '').strip()
+        if not brand:
+            raise forms.ValidationError('Brand is required.')
+        return brand
 
     def clean_purchase_price(self):
         val = self.cleaned_data.get('purchase_price')

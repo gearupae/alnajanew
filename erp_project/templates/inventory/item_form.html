@@ -112,6 +112,7 @@
                 <div class="col-md-4">
                     <label class="form-label">Selling Price</label>
                     {{ form.selling_price }}
+                    <small class="text-muted d-block mt-1">Auto: purchase + 40% (min), max is purchase + 100%. Editable.</small>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Minimum Selling Price</label>
@@ -288,8 +289,9 @@
         <div class="card-body">
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label">Brand</label>
+                    <label class="form-label">Brand <span class="text-danger">*</span></label>
                     {{ form.brand }}
+                    {% if form.brand.errors %}<div class="text-danger small">{{ form.brand.errors|join:", " }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Serial / Batch No</label>
@@ -433,6 +435,33 @@
     document.getElementById('id_selling_price')?.addEventListener('input', syncAllSellingBounds);
     document.getElementById('id_minimum_selling_price')?.addEventListener('input', () => syncSellingBoundUi('min', 'minimum'));
     document.getElementById('id_maximum_selling_price')?.addEventListener('input', () => syncSellingBoundUi('max', 'maximum'));
+
+    // Default pricing formula: selling = min = purchase + 40%, max = purchase + 100%.
+    // Auto-fills when the purchase price changes; the user can still edit any
+    // of the three fields afterwards.
+    const SELLING_MARKUP_PCT = 40;
+    const MAX_MARKUP_PCT = 100;
+    function setBoundTypeToAmount(prefix) {
+        const amountRadio = document.querySelector(`input[name="${prefix}_selling_price_type"][value="amount"]`);
+        if (amountRadio && !amountRadio.checked) amountRadio.checked = true;
+    }
+    function applyPriceFormula() {
+        const purchase = parseNum(document.getElementById('id_purchase_price')?.value);
+        const selling = document.getElementById('id_selling_price');
+        const minInput = document.getElementById('id_minimum_selling_price');
+        const maxInput = document.getElementById('id_maximum_selling_price');
+        if (purchase <= 0) return;
+        const sellingVal = (purchase * (1 + SELLING_MARKUP_PCT / 100)).toFixed(2);
+        const maxVal = (purchase * (1 + MAX_MARKUP_PCT / 100)).toFixed(2);
+        if (selling) selling.value = sellingVal;
+        setBoundTypeToAmount('minimum');
+        setBoundTypeToAmount('maximum');
+        if (minInput) minInput.value = sellingVal;
+        if (maxInput) maxInput.value = maxVal;
+        syncAllSellingBounds();
+    }
+    document.getElementById('id_purchase_price')?.addEventListener('input', applyPriceFormula);
+
     syncAllSellingBounds();
 })();
 </script>
