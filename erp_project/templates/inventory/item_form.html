@@ -30,6 +30,28 @@
     }
     .selling-bound-effective {
         min-height: 1.25rem;
+        font-size: 0.75rem;
+    }
+    #itemForm .item-form-grid .form-label {
+        margin-bottom: 0.25rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+    #itemForm .card-header {
+        background: transparent;
+        border-bottom: 1px solid var(--bs-border-color-translucent, rgba(0, 0, 0, 0.08));
+        padding-top: 0.85rem;
+        padding-bottom: 0.85rem;
+    }
+    #itemForm .selling-bound-type-toggle {
+        margin-bottom: 0.35rem !important;
+    }
+    #itemForm .selling-bound-type-toggle .btn {
+        min-width: 0;
+        flex: 1 1 50%;
+        padding-left: 0.35rem;
+        padding-right: 0.35rem;
+        font-size: 0.75rem;
     }
 </style>
 {% endblock %}
@@ -45,7 +67,7 @@
     <h4 class="mb-0 fw-bold">{{ title }}</h4>
 </div>
 
-<form method="post">
+<form method="post" id="itemForm">
     {% csrf_token %}
     {% if form.errors %}
     <div class="alert alert-danger mb-3">
@@ -61,154 +83,144 @@
     <input type="hidden" name="is_active" value="on">
     {% endif %}
 
-    <div class="card mb-4">
-        <div class="card-header"><h6 class="mb-0 fw-semibold">Basic Information</h6></div>
+    <div class="card mb-4 border-0 shadow-sm">
+        <div class="card-header"><h6 class="mb-0 fw-semibold"><i class="fas fa-box me-2 text-secondary"></i>Item details</h6></div>
         <div class="card-body">
-            <div class="row g-3">
+            <div class="row g-3 item-form-grid">
                 {% if form.instance.pk %}
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Item code</label>
                     <input type="text" class="form-control bg-light" value="{{ form.instance.item_code }}" readonly>
                 </div>
                 {% endif %}
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Name <span class="text-danger">*</span></label>
                     {{ form.name }}
+                    {% if form.name.errors %}<div class="text-danger small">{{ form.name.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Category</label>
                     {{ form.category }}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Item type</label>
                     {{ form.item_type }}
                 </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Brand <span class="text-danger">*</span></label>
+                    {{ form.brand }}
+                    {% if form.brand.errors %}<div class="text-danger small">{{ form.brand.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Groups</label>
+                    {{ form.item_groups }}
+                </div>
                 {% if form.instance.pk and form.status %}
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Status</label>
                     {{ form.status }}
                 </div>
                 {% endif %}
-                <div class="col-md-4">
-                    <label class="form-label">Groups</label>
-                    {{ form.item_groups }}
-                </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-6">
                     <label class="form-label">Description</label>
                     {{ form.description }}
                 </div>
             </div>
         </div>
     </div>
-    
-    <div class="card mb-4">
-        <div class="card-header"><h6 class="mb-0 fw-semibold">Pricing & Stock</h6></div>
+
+    <div class="card mb-4 border-0 shadow-sm">
+        <div class="card-header"><h6 class="mb-0 fw-semibold"><i class="fas fa-coins me-2 text-secondary"></i>Pricing &amp; stock</h6></div>
         <div class="card-body">
-            <div class="row g-3">
-                <div class="col-md-4">
-                    <label class="form-label">Purchase Price</label>
+            <div class="row g-3 item-form-grid">
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Purchase price</label>
                     {{ form.purchase_price }}
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label">Selling Price</label>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Selling price</label>
                     {{ form.selling_price }}
-                    <small class="text-muted d-block mt-1">Auto: purchase + 40% (min), max is purchase + 100%. Editable.</small>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label">Minimum Selling Price</label>
-                    <div class="btn-group btn-group-sm w-100 selling-bound-type-toggle mb-2" role="group" aria-label="Minimum selling price type">
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Tax code</label>
+                    {{ form.tax_code }}
+                </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">VAT rate</label>
+                    <input type="text" class="form-control bg-light" id="vat-rate-display" readonly
+                           value="{% if form.instance.pk %}{{ form.instance.vat_rate|floatformat:2 }}{% else %}0.00{% endif %}%">
+                </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Min. selling price</label>
+                    <div class="btn-group btn-group-sm w-100 selling-bound-type-toggle" role="group" aria-label="Minimum selling price type">
                         {% for radio in form.minimum_selling_price_type %}
                         {{ radio.tag }}
                         <label class="btn btn-outline-secondary" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
                         {% endfor %}
                     </div>
-                    <div class="input-group">
+                    <div class="input-group input-group-sm">
                         <span class="input-group-text selling-bound-suffix" data-bound="min">AED</span>
                         {{ form.minimum_selling_price }}
                     </div>
-                    <small class="text-muted d-block mt-1">Lowest allowed sale price on quotes</small>
-                    <small class="text-muted d-block selling-bound-effective" data-bound="min"></small>
+                    <small class="text-muted selling-bound-effective d-block" data-bound="min"></small>
                     {% if form.minimum_selling_price.errors %}<div class="text-danger small">{{ form.minimum_selling_price.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label">Maximum Selling Price</label>
-                    <div class="btn-group btn-group-sm w-100 selling-bound-type-toggle mb-2" role="group" aria-label="Maximum selling price type">
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Max. selling price</label>
+                    <div class="btn-group btn-group-sm w-100 selling-bound-type-toggle" role="group" aria-label="Maximum selling price type">
                         {% for radio in form.maximum_selling_price_type %}
                         {{ radio.tag }}
                         <label class="btn btn-outline-secondary" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
                         {% endfor %}
                     </div>
-                    <div class="input-group">
+                    <div class="input-group input-group-sm">
                         <span class="input-group-text selling-bound-suffix" data-bound="max">AED</span>
                         {{ form.maximum_selling_price }}
                     </div>
-                    <small class="text-muted d-block mt-1">Leave 0 for no cap</small>
-                    <small class="text-muted d-block selling-bound-effective" data-bound="max"></small>
+                    <small class="text-muted selling-bound-effective d-block" data-bound="max"></small>
                     {% if form.maximum_selling_price.errors %}<div class="text-danger small">{{ form.maximum_selling_price.errors|join:", " }}</div>{% endif %}
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label">Tax Code</label>
-                    {{ form.tax_code }}
-                    <small class="text-muted">Determines VAT on sales</small>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">VAT Rate</label>
-                    <input type="text" class="form-control bg-light" id="vat-rate-display" readonly
-                           value="{% if form.instance.pk %}{{ form.instance.vat_rate|floatformat:2 }}{% else %}0.00{% endif %}%">
-                    <small class="text-muted">Auto from tax code</small>
-                </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Unit</label>
                     {{ form.unit }}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Minimum stock</label>
                     {{ form.minimum_stock }}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Condition status</label>
                     {{ form.condition_status }}
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Condition notes</label>
                     {{ form.condition_notes }}
                 </div>
                 {% if form.instance.pk %}
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Condition changed at</label>
                     <input type="text" class="form-control bg-light" readonly
                            value="{% if form.instance.condition_changed_at %}{{ form.instance.condition_changed_at|date:'d/m/Y H:i' }}{% else %}—{% endif %}">
                 </div>
                 {% endif %}
-                <div class="col-12">
-                    <div class="form-check form-switch ps-0">
+                <div class="col-12 col-md-6 col-lg-3 d-flex align-items-end">
+                    <div class="form-check form-switch ps-0 mb-2">
                         {{ form.track_by_serial }}
-                        <label class="form-check-label" for="{{ form.track_by_serial.id_for_label }}">Track by model / serial number</label>
+                        <label class="form-check-label" for="{{ form.track_by_serial.id_for_label }}">Track by serial</label>
                     </div>
-                    <small class="text-muted d-block mt-1">
-                        When enabled, enter one model number per unit on
-                        <strong>Purchase → Purchase Orders → Receive items</strong> when goods arrive.
-                        {% if form.instance.pk %}
-                        <a href="{% url 'inventory:item_detail' form.instance.pk %}">View registered serials on item detail</a>.
-                        {% endif %}
-                    </small>
-                    {% if form.track_by_serial.errors %}<div class="text-danger small mt-1">{{ form.track_by_serial.errors|join:", " }}</div>{% endif %}
+                    {% if form.track_by_serial.errors %}<div class="text-danger small">{{ form.track_by_serial.errors|join:", " }}</div>{% endif %}
                 </div>
             </div>
         </div>
     </div>
 
     {% if form.instance.pk and form.instance.track_by_serial %}
-    <div id="serial-tracking-panel" class="card mb-4">
+    <div id="serial-tracking-panel" class="card mb-4 border-0 shadow-sm">
         <div class="card-header">
-            <h6 class="mb-0 fw-semibold"><i class="fas fa-barcode me-2"></i>Serial / model numbers</h6>
+            <h6 class="mb-0 fw-semibold"><i class="fas fa-barcode me-2 text-secondary"></i>Serial numbers</h6>
         </div>
         <div class="card-body">
-            <div class="alert alert-info py-2 small mb-3 mb-md-0">
-                <i class="fas fa-info-circle me-1"></i>
-                Serial numbers are <strong>not entered here</strong>. Receive stock on a purchase order and enter model numbers on the
-                <strong>Receive goods</strong> screen (one per unit).
-            </div>
+            <p class="text-muted small mb-3">Register serials when receiving stock on a purchase order.</p>
             {% if item_serial_numbers %}
             <div class="mt-3 border-top pt-3">
                 <h6 class="small fw-semibold text-muted mb-2">Already registered</h6>
@@ -238,45 +250,51 @@
     </div>
     {% endif %}
 
-    <div class="card mb-4">
-        <div class="card-header"><h6 class="mb-0 fw-semibold">Storage &amp; identification</h6></div>
+    <div class="card mb-4 border-0 shadow-sm">
+        <div class="card-header"><h6 class="mb-0 fw-semibold"><i class="fas fa-warehouse me-2 text-secondary"></i>Storage &amp; warranty</h6></div>
         <div class="card-body">
-            <div class="row g-3">
-                <div class="col-md-4">
-                    <label class="form-label">Storage location master</label>
-                    <div class="input-group">
+            <div class="row g-3 item-form-grid">
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Location preset</label>
+                    <div class="input-group input-group-sm">
                         {{ form.storage_location_master }}
                         <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addLocationModal" title="Add location" aria-label="Add location">
                             <i class="fas fa-plus"></i>
                         </button>
                     </div>
-                    <small class="text-muted">Optional preset from the locations master list</small>
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Storage location</label>
                     {{ form.storage_location }}
-                    <small class="text-muted">Free-text shelf or rack when no preset is selected</small>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label">Barcode / Asset Code</label>
-                    <div class="input-group">
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Barcode / asset code</label>
+                    <div class="input-group input-group-sm">
                         {{ form.barcode }}
-                        <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#barcodeScanModal">
-                            <i class="fas fa-camera me-1"></i>Scan
+                        <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#barcodeScanModal" title="Scan">
+                            <i class="fas fa-camera"></i>
                         </button>
                     </div>
-                    <small class="text-muted">Manual entry, camera scan (when supported), or a USB scanner (keyboard wedge).</small>
+                </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Serial / batch no.</label>
+                    {{ form.serial_batch_number }}
+                </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Purchase date</label>
+                    {{ form.purchase_date }}
+                </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Warranty expiry</label>
+                    {{ form.warranty_expiry }}
                 </div>
                 {% if form.instance.pk %}
-                <div class="col-md-4">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">QR code</label>
                     {% if form.instance.qr_code %}
-                    <div class="d-flex align-items-center gap-3">
-                        <img src="{{ form.instance.qr_code.url }}" alt="QR code" class="border rounded p-1 bg-white" style="max-width:120px;">
-                        <small class="text-muted">Generated automatically when the item is saved.</small>
-                    </div>
+                    <img src="{{ form.instance.qr_code.url }}" alt="QR code" class="border rounded p-1 bg-white d-block" style="max-width:96px;">
                     {% else %}
-                    <input type="text" class="form-control bg-light" value="Generated on save" readonly>
+                    <input type="text" class="form-control bg-light form-control-sm" value="On save" readonly>
                     {% endif %}
                 </div>
                 {% endif %}
@@ -284,33 +302,10 @@
         </div>
     </div>
 
-    <div class="card mb-4">
-        <div class="card-header"><h6 class="mb-0 fw-semibold">Warranty / batch</h6></div>
-        <div class="card-body">
-            <div class="row g-3">
-                <div class="col-md-4">
-                    <label class="form-label">Brand <span class="text-danger">*</span></label>
-                    {{ form.brand }}
-                    {% if form.brand.errors %}<div class="text-danger small">{{ form.brand.errors|join:", " }}</div>{% endif %}
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Serial / Batch No</label>
-                    {{ form.serial_batch_number }}
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Purchase date</label>
-                    {{ form.purchase_date }}
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label">Warranty expiry</label>
-                    {{ form.warranty_expiry }}
-                </div>
-            </div>
-        </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary"><i class="fas fa-save me-2"></i>Save</button>
+        <a href="{% url 'inventory:item_list' %}" class="btn btn-light">Cancel</a>
     </div>
-    
-    <button type="submit" class="btn btn-primary"><i class="fas fa-save me-2"></i>Save</button>
-    <a href="{% url 'inventory:item_list' %}" class="btn btn-light">Cancel</a>
 </form>
 
 <div class="modal fade" id="addLocationModal" tabindex="-1" aria-labelledby="addLocationModalLabel" aria-hidden="true">
