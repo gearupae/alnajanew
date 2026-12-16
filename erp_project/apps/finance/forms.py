@@ -172,24 +172,62 @@ class JournalEntryLineForm(forms.ModelForm):
         self.fields['account'].widget.attrs['class'] = 'form-select'
         for field_name in ['description', 'debit', 'credit']:
             self.fields[field_name].widget.attrs['class'] = 'form-control'
-    
+        # Amounts are optional on the form; a blank side is coerced to 0 below.
+        # This lets a line carry just a debit or just a credit without the other
+        # field raising "This field is required".
+        self.fields['debit'].required = False
+        self.fields['credit'].required = False
+
+    @staticmethod
+    def _is_blank_amount(raw):
+        from decimal import Decimal, InvalidOperation
+
+        if raw in (None, ''):
+            return True
+        try:
+            return Decimal(str(raw)) == 0
+        except (InvalidOperation, ValueError, TypeError):
+            return False
+
+    def has_changed(self):
+        """Treat a completely empty line (no account, no debit, no credit) as
+        untouched so leftover/extra blank rows are ignored instead of raising
+        validation errors. Rows with any real input are validated normally."""
+        def _raw(name):
+            return self.fields[name].widget.value_from_datadict(
+                self.data, self.files, self.add_prefix(name)
+            )
+
+        account = _raw('account')
+        if not account and self._is_blank_amount(_raw('debit')) and self._is_blank_amount(_raw('credit')):
+            return False
+        return super().has_changed()
+
     def clean_account(self):
         account = self.cleaned_data['account']
         if account and not account.is_leaf:
             raise ValidationError(f"Cannot post to parent account '{account.code}'. Only leaf accounts allowed.")
         return account
-    
+
+    def clean_debit(self):
+        from decimal import Decimal
+        return self.cleaned_data.get('debit') or Decimal('0.00')
+
+    def clean_credit(self):
+        from decimal import Decimal
+        return self.cleaned_data.get('credit') or Decimal('0.00')
+
     def clean(self):
         cleaned_data = super().clean()
         debit = cleaned_data.get('debit', 0) or 0
         credit = cleaned_data.get('credit', 0) or 0
-        
+
         if debit > 0 and credit > 0:
             raise ValidationError("A line cannot have both debit and credit amounts.")
-        
+
         if debit == 0 and credit == 0:
             raise ValidationError("Either debit or credit must be greater than zero.")
-        
+
         return cleaned_data
 
 
