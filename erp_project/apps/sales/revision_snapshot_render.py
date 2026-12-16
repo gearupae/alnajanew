@@ -53,7 +53,9 @@ def group_snapshot_items_for_display(items_data: list) -> list[dict]:
             groups_by_name[name] = {'name': name, 'items': []}
         groups_by_name[name]['items'].append(snapshot_item_from_dict(row))
 
-    return [groups_by_name[name] for name in group_order]
+    from .estimate_pdf_groups import assign_estimate_group_band_indices
+
+    return assign_estimate_group_band_indices([groups_by_name[name] for name in group_order])
 
 
 class SnapshotEstimateProxy:

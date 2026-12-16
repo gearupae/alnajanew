@@ -75,7 +75,7 @@
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table mb-0 table-sm align-middle">
+                    <table class="table mb-0 table-sm align-middle estimate-detail-items-table">
                         <thead class="table-light">
                             <tr>
                                 <th>Description</th>
@@ -90,12 +90,12 @@
                         <tbody>
                             {% for group in item_groups %}
                             {% if group.name %}
-                            <tr class="table-secondary">
-                                <td colspan="7" class="fw-semibold small text-uppercase">{{ group.name }}</td>
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
+                                <td colspan="7" class="fw-semibold small">{{ group.name }}</td>
                             </tr>
                             {% endif %}
                             {% for item in group.items %}
-                            <tr>
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
                                 <td>
                                     {{ item.description }}
                                     {% if item.inventory_item %}<br><small class="text-muted">{{ item.inventory_item.item_code }}</small>{% endif %}

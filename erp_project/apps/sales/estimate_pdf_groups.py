@@ -202,6 +202,13 @@ def build_pdf_item_groups(estimate):
     return _build_consecutive_groups(items, hide_by_name, apply_hide_items=True)
 
 
+def assign_estimate_group_band_indices(groups):
+    """Cycle band_index 0–5 for on-screen group striping (create/edit/detail views)."""
+    for i, group in enumerate(groups):
+        group['band_index'] = i % 6
+    return groups
+
+
 def build_item_groups_for_estimate_detail(estimate):
     """
     Item grouping for the *on-screen* estimate detail page.
@@ -210,7 +217,8 @@ def build_item_groups_for_estimate_detail(estimate):
     """
     items = list(estimate.items.select_related('inventory_item').order_by('sort_order', 'id'))
     # No need to query ItemGroup.hide_items_on_pdf for the on-screen view.
-    return _build_consecutive_groups(items, {}, apply_hide_items=False)
+    groups = _build_consecutive_groups(items, {}, apply_hide_items=False)
+    return assign_estimate_group_band_indices(groups)
 
 
 def build_pdf_item_groups_for_line_items(line_items):

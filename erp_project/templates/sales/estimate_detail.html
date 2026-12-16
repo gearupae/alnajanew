@@ -49,6 +49,20 @@
     margin-top: 0.75rem;
     padding-top: 0.75rem;
 }
+.estimate-detail-items-table thead th {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-transform: lowercase;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+}
+.estimate-detail-items-table tr.estimate-group-band-0 > td { background-color: #f8fafc; }
+.estimate-detail-items-table tr.estimate-group-band-1 > td { background-color: #eef2ff; }
+.estimate-detail-items-table tr.estimate-group-band-2 > td { background-color: #f0fdf4; }
+.estimate-detail-items-table tr.estimate-group-band-3 > td { background-color: #fff7ed; }
+.estimate-detail-items-table tr.estimate-group-band-4 > td { background-color: #fdf4ff; }
+.estimate-detail-items-table tr.estimate-group-band-5 > td { background-color: #ecfeff; }
 </style>
 {% endblock %}
 
@@ -269,14 +283,14 @@
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table mb-0 table-sm align-middle">
+                    <table class="table mb-0 table-sm align-middle estimate-detail-items-table">
                         <thead class="table-light">
                             <tr>
                                 <th>Description</th>
                                 <th class="text-center">Qty</th>
                                 <th class="text-end">Base</th>
                                 <th class="text-center">Profit</th>
-                                <th class="text-end">{% if estimate.prices_include_vat %}Rate (Incl. VAT){% else %}Rate{% endif %}</th>
+                                <th class="text-end">{% if estimate.prices_include_vat %}Rate (incl. VAT){% else %}Rate{% endif %}</th>
                                 <th class="text-end">Taxable</th>
                                 <th class="text-center">VAT %</th>
                                 <th class="text-end">VAT</th>
@@ -286,13 +300,13 @@
                         <tbody>
                             {% for group in item_groups %}
                             {% if group.name %}
-                            <tr class="table-secondary">
-                                <td colspan="9" class="fw-semibold small text-uppercase">{{ group.name }}</td>
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
+                                <td colspan="9" class="fw-semibold small">{{ group.name }}</td>
                             </tr>
                             {% endif %}
                             {% for row in group.items %}
                             {% with item=row.item %}
-                            <tr>
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
                                 <td>
                                     {{ item.description }}
                                     {% if item.inventory_item %}<br><small class="text-muted">{{ item.inventory_item.item_code }}</small>{% endif %}
@@ -311,7 +325,7 @@
                             {% endwith %}
                             {% endfor %}
                             {% if group.name %}
-                            <tr class="table-light">
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
                                 <td colspan="8" class="text-end fw-semibold small">{{ group.name }} total</td>
                                 <td class="text-end fw-semibold">AED {{ group.line_total|floatformat:2 }}</td>
                             </tr>
