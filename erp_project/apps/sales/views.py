@@ -3005,6 +3005,8 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
         has_permission = self.request.user.is_superuser or PermissionChecker.has_permission(
             self.request.user, 'sales', 'edit'
         )
+        from apps.advances.pending import invoice_advance_context
+        context.update(invoice_advance_context(self.object, has_permission))
         from .invoice_approval_rules import (
             user_can_act_on_invoice,
             user_can_edit_invoice,

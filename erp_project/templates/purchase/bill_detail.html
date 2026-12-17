@@ -194,6 +194,60 @@
             </div>
         </div>
 
+        {% if advance_applied or advance_available %}
+        <div class="card mb-4">
+            <div class="card-header bg-transparent py-3">
+                <h6 class="mb-0 fw-semibold"><i class="fas fa-hand-holding-usd me-2 text-dark"></i>Vendor advance payments</h6>
+            </div>
+            <div class="card-body">
+                {% if advance_applied %}
+                <div class="mb-3">
+                    <div class="overview-label mb-2">Applied to this bill</div>
+                    <ul class="list-unstyled mb-0">
+                        {% for app in advance_applied %}
+                        <li class="d-flex justify-content-between border-bottom py-1 small">
+                            <span>{{ app.advance.advance_number }} <span class="text-muted">({{ app.date|date:"d/m/Y" }})</span></span>
+                            <span class="fw-medium tabular-nums">AED {{ app.amount_applied|floatformat:2 }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+                {% if can_apply_advance %}
+                <div class="overview-label mb-2">Available advances for {{ bill.vendor.name }}</div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-1">
+                        <thead class="table-light">
+                            <tr><th>Advance</th><th>Date</th><th>Method</th><th class="text-end">Balance</th><th style="width:220px;"></th></tr>
+                        </thead>
+                        <tbody>
+                        {% for adv in advance_available %}
+                            <tr>
+                                <td>{{ adv.number }}</td>
+                                <td>{{ adv.date }}</td>
+                                <td class="small">{{ adv.method }}{% if adv.cheque_number %} · chq {{ adv.cheque_number }}{% endif %}</td>
+                                <td class="text-end tabular-nums">AED {{ adv.balance }}</td>
+                                <td>
+                                    <form method="post" action="{% url 'advances:apply_advance_to_bill' bill.pk %}" class="d-flex gap-1 justify-content-end">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="advance_id" value="{{ adv.id }}">
+                                        <input type="number" step="0.01" min="0.01" max="{{ adv.balance }}" name="amount" value="{{ adv.suggested }}" class="form-control form-control-sm text-end" style="width:110px;">
+                                        <button type="submit" class="btn btn-sm btn-primary">Apply</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-text">Applying moves Accounts Payable against Advance to Vendor. Vendor advances carry no VAT, so there is no double VAT or double posting. Balance due: AED {{ advance_balance_due|floatformat:2 }}.</div>
+                {% elif advance_available %}
+                <div class="small text-muted">{{ advance_available|length }} advance(s) available for this vendor. {% if bill.status == 'draft' %}Post the bill to apply them.{% elif advance_balance_due <= 0 %}This bill is fully settled.{% endif %}</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
         {% if bill.purchase_order and po_sibling_bills %}
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">

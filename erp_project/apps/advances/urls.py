@@ -120,5 +120,15 @@ urlpatterns = [
         views.available_vendor_advances_api,
         name='available_vendor_advances',
     ),
+    path(
+        'apply-to-invoice/<int:invoice_pk>/',
+        views.apply_advance_to_invoice,
+        name='apply_advance_to_invoice',
+    ),
+    path(
+        'apply-to-bill/<int:bill_pk>/',
+        views.apply_advance_to_bill,
+        name='apply_advance_to_bill',
+    ),
     path('api/vat-calc/', views.customer_advance_vat_api, name='vat_calc'),
 ]

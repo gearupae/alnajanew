@@ -313,6 +313,61 @@
         </div>
         {% endif %}
 
+        {% if advance_applied or advance_available %}
+        <div class="card mt-4">
+            <div class="card-header bg-transparent">
+                <h6 class="mb-0 fw-semibold"><i class="fas fa-hand-holding-usd me-2"></i>Apply advance payment</h6>
+            </div>
+            <div class="card-body">
+                {% if advance_applied %}
+                <div class="mb-3">
+                    <div class="text-muted small mb-2">Applied to this invoice</div>
+                    <ul class="list-unstyled mb-0">
+                        {% for app in advance_applied %}
+                        <li class="d-flex justify-content-between border-bottom py-1 small">
+                            <span>{{ app.advance.advance_number }} <span class="text-muted">({{ app.date|date:"d/m/Y" }})</span></span>
+                            <span class="fw-medium tabular-nums">AED {{ app.amount_applied|floatformat:2 }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+                {% if can_apply_advance %}
+                <div class="text-muted small mb-2">Available advances for {{ invoice.customer.name }}</div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-1">
+                        <thead class="table-light">
+                            <tr><th>Advance</th><th>Date</th><th>Method</th><th class="text-end">Balance (excl. VAT)</th><th class="text-end">VAT</th><th style="width:220px;"></th></tr>
+                        </thead>
+                        <tbody>
+                        {% for adv in advance_available %}
+                            <tr>
+                                <td>{{ adv.number }}</td>
+                                <td>{{ adv.date }}</td>
+                                <td class="small">{{ adv.method }}{% if adv.cheque_number %} · chq {{ adv.cheque_number }}{% endif %}</td>
+                                <td class="text-end tabular-nums">AED {{ adv.net_balance }}</td>
+                                <td class="text-end tabular-nums">AED {{ adv.vat_balance }}</td>
+                                <td>
+                                    <form method="post" action="{% url 'advances:apply_advance_to_invoice' invoice.pk %}" class="d-flex gap-1 justify-content-end">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="advance_id" value="{{ adv.id }}">
+                                        <input type="number" step="0.01" min="0.01" max="{{ adv.net_balance }}" name="amount" value="{{ adv.suggested }}" class="form-control form-control-sm text-end" style="width:110px;">
+                                        <button type="submit" class="btn btn-sm btn-primary">Apply</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-text">Enter the amount excl. VAT to apply. The advance's VAT already declared on receipt is reversed on application, so VAT is never charged twice. Balance due: AED {{ advance_balance_due|floatformat:2 }}.</div>
+                {% elif advance_available %}
+                <div class="small text-muted">{{ advance_available|length }} advance(s) available for this customer. {% if invoice.status == 'draft' %}Post the invoice to apply them.{% elif advance_balance_due <= 0 %}This invoice is fully settled.{% endif %}</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
         <div class="card mt-4">
             <div class="card-body">
                 {% include 'advances/_customer_advance_tab.html' with customer=invoice.customer advances=customer_advances form=advance_form can_create=can_create_advance can_edit=can_edit_advance advance_form_action=advance_form_action %}

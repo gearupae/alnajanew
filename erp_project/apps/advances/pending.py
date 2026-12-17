@@ -207,3 +207,73 @@ def apply_pending_vendor_applications(bill, user=None):
         except Exception as exc:
             errors.append(f'{app.advance.advance_number}: {exc}')
     return applied, errors
+
+
+# ---------------------------------------------------------------------------
+# Detail-page context: available + applied advances for a bill / invoice
+# ---------------------------------------------------------------------------
+from decimal import ROUND_DOWN  # noqa: E402
+
+_INVOICE_APPLYABLE = ('posted', 'sent', 'partial', 'overdue')
+_BILL_APPLYABLE = ('posted', 'pending', 'partial', 'overdue')
+
+
+def invoice_advance_context(invoice, has_permission):
+    """Context for the 'advance payments' card on the invoice overview."""
+    from .models import CustomerAdvanceApplication
+
+    balance_due = (
+        (invoice.total_amount or Decimal('0.00')) - (invoice.paid_amount or Decimal('0.00'))
+    ).quantize(Q2)
+    available = available_customer_advances(invoice.customer) if invoice.customer_id else []
+    for a in available:
+        net_bal = Decimal(a['net_balance'])
+        vat_bal = Decimal(a['vat_balance'])
+        ratio = Decimal('1')
+        if net_bal > 0 and vat_bal > 0:
+            ratio = (net_bal + vat_bal) / net_bal
+        max_net = (balance_due / ratio).quantize(Q2, rounding=ROUND_DOWN) if balance_due > 0 else Decimal('0.00')
+        suggested = min(net_bal, max_net) if max_net > 0 else Decimal('0.00')
+        a['suggested'] = f'{suggested:.2f}'
+    applied = (
+        CustomerAdvanceApplication.objects
+        .filter(invoice=invoice, journal_entry__isnull=False)
+        .select_related('advance').order_by('date', 'pk')
+    )
+    return {
+        'advance_balance_due': balance_due,
+        'advance_available': available,
+        'advance_applied': applied,
+        'can_apply_advance': bool(
+            has_permission and invoice.status in _INVOICE_APPLYABLE
+            and balance_due > 0 and available
+        ),
+    }
+
+
+def bill_advance_context(bill, has_permission):
+    """Context for the 'advance payments' card on the bill overview."""
+    from .models import VendorAdvanceApplication
+
+    balance_due = (
+        (bill.total_amount or Decimal('0.00')) - (bill.paid_amount or Decimal('0.00'))
+    ).quantize(Q2)
+    available = available_vendor_advances(bill.vendor) if bill.vendor_id else []
+    for a in available:
+        bal = Decimal(a['balance'])
+        suggested = min(bal, balance_due) if balance_due > 0 else Decimal('0.00')
+        a['suggested'] = f'{suggested:.2f}'
+    applied = (
+        VendorAdvanceApplication.objects
+        .filter(bill=bill, journal_entry__isnull=False)
+        .select_related('advance').order_by('date', 'pk')
+    )
+    return {
+        'advance_balance_due': balance_due,
+        'advance_available': available,
+        'advance_applied': applied,
+        'can_apply_advance': bool(
+            has_permission and bill.status in _BILL_APPLYABLE
+            and balance_due > 0 and available
+        ),
+    }

@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import JsonResponse
@@ -837,3 +838,114 @@ def available_vendor_advances_api(request, vendor_pk):
         return JsonResponse({'advances': []}, status=403)
     vendor = Vendor.objects.filter(pk=vendor_pk).first()
     return JsonResponse({'advances': available_vendor_advances(vendor)})
+
+
+# ===========================================================================
+# Apply an advance to a specific bill / invoice, from the document overview
+# ===========================================================================
+
+@login_required
+@require_POST
+def apply_advance_to_invoice(request, invoice_pk):
+    """Apply a chosen posted customer advance to this invoice (VAT-safe)."""
+    from decimal import Decimal, ROUND_DOWN
+    from datetime import date as _date
+    from apps.sales.models import Invoice
+
+    invoice = get_object_or_404(Invoice, pk=invoice_pk)
+    if not _can(request.user, 'sales', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('sales:invoice_detail', pk=invoice_pk)
+
+    advance = CustomerAdvance.objects.filter(
+        pk=request.POST.get('advance_id'), customer_id=invoice.customer_id,
+        status='posted', is_active=True,
+    ).first()
+    if not advance:
+        messages.error(request, 'Select a valid posted advance for this customer.')
+        return redirect('sales:invoice_detail', pk=invoice_pk)
+
+    try:
+        net = Decimal(str(request.POST.get('amount') or '0')).quantize(Decimal('0.01'))
+    except Exception:
+        net = Decimal('0.00')
+    bal = advance.balance
+    if net <= 0 or net > bal:
+        net = bal
+    # Cap so the gross (net + proportional VAT) never exceeds the balance due.
+    inv_balance = (invoice.total_amount - invoice.paid_amount).quantize(Decimal('0.01'))
+    ratio = Decimal('1')
+    if advance.amount > 0 and advance.vat_amount > 0:
+        ratio = Decimal('1') + advance.vat_amount / advance.amount
+    max_net = (inv_balance / ratio).quantize(Decimal('0.01'), rounding=ROUND_DOWN)
+    if net > max_net:
+        net = max_net
+    if net <= 0:
+        messages.error(request, 'Nothing to apply — the invoice has no balance due.')
+        return redirect('sales:invoice_detail', pk=invoice_pk)
+
+    app = CustomerAdvanceApplication.objects.create(
+        advance=advance, invoice=invoice, date=_date.today(),
+        amount_applied=net, notes='Applied from invoice overview.',
+    )
+    try:
+        app.apply(user=request.user)
+        messages.success(
+            request,
+            f'Advance {advance.advance_number}: AED {net:,.2f} applied to {invoice.invoice_number}.',
+        )
+    except (ValidationError, Exception) as exc:
+        app.delete()
+        messages.error(request, f'Could not apply advance: {exc}')
+    return redirect('sales:invoice_detail', pk=invoice_pk)
+
+
+@login_required
+@require_POST
+def apply_advance_to_bill(request, bill_pk):
+    """Apply a chosen posted vendor advance to this bill (no VAT on vendor advances)."""
+    from decimal import Decimal
+    from datetime import date as _date
+    from apps.purchase.models import VendorBill
+
+    bill = get_object_or_404(VendorBill, pk=bill_pk)
+    if not _can(request.user, 'purchase', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('purchase:bill_detail', pk=bill_pk)
+
+    advance = VendorAdvance.objects.filter(
+        pk=request.POST.get('advance_id'), vendor_id=bill.vendor_id,
+        status='posted', is_active=True,
+    ).first()
+    if not advance:
+        messages.error(request, 'Select a valid posted advance for this vendor.')
+        return redirect('purchase:bill_detail', pk=bill_pk)
+
+    try:
+        amt = Decimal(str(request.POST.get('amount') or '0')).quantize(Decimal('0.01'))
+    except Exception:
+        amt = Decimal('0.00')
+    bal = advance.balance
+    if amt <= 0 or amt > bal:
+        amt = bal
+    bill_balance = (bill.total_amount - bill.paid_amount).quantize(Decimal('0.01'))
+    if amt > bill_balance:
+        amt = bill_balance
+    if amt <= 0:
+        messages.error(request, 'Nothing to apply — the bill has no balance due.')
+        return redirect('purchase:bill_detail', pk=bill_pk)
+
+    app = VendorAdvanceApplication.objects.create(
+        advance=advance, bill=bill, date=_date.today(),
+        amount_applied=amt, notes='Applied from bill overview.',
+    )
+    try:
+        app.apply(user=request.user)
+        messages.success(
+            request,
+            f'Advance {advance.advance_number}: AED {amt:,.2f} applied to {bill.bill_number}.',
+        )
+    except (ValidationError, Exception) as exc:
+        app.delete()
+        messages.error(request, f'Could not apply advance: {exc}')
+    return redirect('purchase:bill_detail', pk=bill_pk)

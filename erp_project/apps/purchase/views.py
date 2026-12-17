@@ -2034,6 +2034,8 @@ class VendorBillDetailView(PermissionRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         context['title'] = f'Bill: {self.object.bill_number}'
         has_permission = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
+        from apps.advances.pending import bill_advance_context
+        context.update(bill_advance_context(self.object, has_permission))
         # Only allow editing draft bills
         context['can_edit'] = has_permission and self.object.status == 'draft'
         context['can_change_project'] = has_permission and self.object.status != 'draft'
