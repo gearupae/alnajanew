@@ -68,6 +68,7 @@ urlpatterns = [
     path('bills/<int:pk>/reverse/', views.bill_reverse, name='bill_reverse'),
     path('bills/<int:pk>/project/', views.bill_update_project, name='bill_update_project'),
     path('bills/<int:pk>/pay/', views.bill_make_payment, name='bill_pay'),
+    path('bills/<int:bill_pk>/payments/<int:payment_pk>/voucher/', views.bill_payment_voucher_pdf, name='bill_payment_voucher_pdf'),
     path('bills/bulk-pay/prepare/', views.bill_bulk_pay_prepare, name='bill_bulk_pay_prepare'),
     path('bills/bulk-pay/', views.bill_bulk_pay, name='bill_bulk_pay'),
     path('api/vendor-picker-search/', views.vendor_picker_search, name='vendor_picker_search'),

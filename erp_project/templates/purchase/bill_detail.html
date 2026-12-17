@@ -248,6 +248,62 @@
         </div>
         {% endif %}
 
+        {% if show_payment_vouchers %}
+        <div class="card mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                <h6 class="mb-0 text-muted"><i class="fas fa-receipt me-2"></i>Payment vouchers</h6>
+                {% if can_make_payment %}
+                <a href="{% url 'purchase:bill_pay' bill.pk %}" class="btn btn-sm btn-danger">
+                    <i class="fas fa-plus me-1"></i>Make payment
+                </a>
+                {% endif %}
+            </div>
+            <div class="card-body p-0">
+                {% if bill_payments %}
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Voucher #</th>
+                                <th>Date</th>
+                                <th class="text-end">Amount</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in bill_payments %}
+                            <tr>
+                                <td class="fw-medium">{{ p.payment_number }}</td>
+                                <td>{{ p.payment_date|date:"d/m/Y" }}</td>
+                                <td class="text-end text-danger">AED {{ p.amount|floatformat:2 }}</td>
+                                <td class="text-end text-nowrap">
+                                    <a href="{% url 'purchase:bill_payment_voucher_pdf' bill.pk p.pk %}?format=pdf"
+                                       class="btn btn-sm btn-outline-danger"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       title="Download payment voucher PDF">
+                                        <i class="fas fa-file-pdf me-1"></i>PDF
+                                    </a>
+                                    <a href="{% url 'purchase:bill_payment_voucher_pdf' bill.pk p.pk %}"
+                                       class="btn btn-sm btn-outline-secondary"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       title="Print / preview">
+                                        <i class="fas fa-print"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted small mb-0 p-3">No payments recorded yet. Use <strong>Make payment</strong> to record a payment and print the voucher.</p>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
         {% if bill.purchase_order and po_sibling_bills %}
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">

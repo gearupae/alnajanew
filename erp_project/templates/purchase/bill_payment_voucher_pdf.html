@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment voucher — {{ payment.payment_number }}</title>
+    {% include 'sales/includes/invoice_pdf_styles.html' %}
+</head>
+<body>
+    <div class="print-actions no-print">
+        <a href="{% url 'purchase:bill_detail' bill.pk %}" class="print-btn print-btn-secondary print-btn-back" title="Back to bill" aria-label="Back to bill">
+            {% include 'pdf/includes/icon_back.html' %}
+            <span>Back</span>
+        </a>
+        <button type="button" class="print-btn" onclick="window.print()">Print voucher</button>
+        <a href="?format=pdf" class="print-btn print-btn-secondary print-btn-icon" title="Download PDF" aria-label="Download PDF">
+            {% include 'pdf/includes/icon_download.html' %}
+        </a>
+    </div>
+
+    <div class="estimate-container pdf-with-letterhead{% if pdf_show_watermark and pdf_watermark_url %} pdf-has-watermark{% endif %}">
+        {% include 'pdf/includes/estimate_quotation_header.html' %}
+
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th style="width: 30px;">#</th>
+                    <th>Description</th>
+                    <th class="text-right" style="width: 140px;">Amount (AED)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="item-number">1</td>
+                    <td class="item-description">Payment made against vendor bill {{ bill.bill_number }} (bill total AED {{ bill.total_amount|floatformat:2 }})</td>
+                    <td class="text-right">{{ payment.amount|floatformat:2 }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="totals-section">
+            <div class="totals-table">
+                <div class="totals-row total">
+                    <span class="totals-label">Amount paid</span>
+                    <span class="totals-value">AED {{ payment.amount|floatformat:2 }}</span>
+                </div>
+                <div class="totals-row">
+                    <span class="totals-label">Bill balance after payment</span>
+                    <span class="totals-value">AED {{ balance_after|floatformat:2 }}</span>
+                </div>
+            </div>
+        </div>
+
+        {% if amount_words %}
+        <div class="amount-words">
+            <div class="amount-words-label">Amount in words</div>
+            <div>{{ amount_words }}</div>
+        </div>
+        {% endif %}
+
+        {% if payment.notes %}
+        <div class="notes-section">
+            <div class="notes-title">Notes</div>
+            <div class="notes-content">{{ payment.notes|linebreaks }}</div>
+        </div>
+        {% endif %}
+
+        <div class="notes-section">
+            <div class="notes-title">Payment acknowledgement</div>
+            <div class="notes-content">
+                Payment made to {{ bill.vendor.name }} in settlement of (part of) {{ bill.bill_number }}.
+                <strong>Currency:</strong> UAE Dirham (AED).
+                {% if company.email %}<br><strong>Queries:</strong> {{ company.email }}{% endif %}
+            </div>
+        </div>
+
+        <p style="margin-top:12px;font-size:8px;line-height:1.5;color:#737373;">
+            Payment voucher for monies paid against a vendor bill. Computer-generated document.
+        </p>
+        {% include 'pdf/includes/letterhead_footer.html' %}
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('print') === '1') {
+            window.onload = function() { window.print(); };
+        }
+    </script>
+</body>
+</html>

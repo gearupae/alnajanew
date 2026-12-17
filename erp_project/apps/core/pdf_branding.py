@@ -288,6 +288,33 @@ def compact_pdf_header_for_payment_receipt(invoice, payment) -> dict:
     )
 
 
+def compact_pdf_header_for_bill_payment(bill, payment) -> dict:
+    rows = [
+        pdf_meta_row('Payment date', pdf_fmt_date(payment.payment_date)),
+        pdf_meta_row('Payment method', payment.get_payment_method_display()),
+    ]
+    if payment.bank_account_id:
+        rows.append(pdf_meta_row('Bank / account', payment.bank_account.name))
+    if payment.cheque_number:
+        rows.append(pdf_meta_row('Cheque #', payment.cheque_number))
+    rows.append(pdf_meta_row('Against bill', bill.bill_number))
+    if getattr(bill, 'vendor_invoice_number', ''):
+        rows.append(pdf_meta_row('Vendor invoice', bill.vendor_invoice_number))
+    if payment.reference:
+        rows.append(pdf_meta_row('Reference', payment.reference))
+    rows.append(pdf_meta_row('Status', payment.get_status_display()))
+    if payment.journal_entry_id:
+        rows.append(pdf_meta_row('Journal entry', payment.journal_entry.entry_number))
+    return compact_pdf_header_context(
+        heading='PAYMENT VOUCHER',
+        number=payment.payment_number,
+        party=bill.vendor,
+        to_label='Paid to',
+        details_heading='Payment details',
+        meta_rows=rows,
+    )
+
+
 def compact_pdf_header_for_purchase_order(po) -> dict:
     rows = [
         pdf_meta_row('Order date', pdf_fmt_date(po.order_date)),

@@ -2059,6 +2059,27 @@ class VendorBillDetailView(PermissionRequiredMixin, DetailView):
         )
         context['debit_notes'] = self.object.debit_notes.filter(is_active=True).order_by('-created_at')
         context['debit_notes_total'] = DebitNote.posted_total_for_bill(self.object)
+
+        from apps.finance.models import Payment
+        context['bill_payments'] = (
+            Payment.objects.filter(
+                bill=self.object,
+                payment_type='made',
+                status='confirmed',
+            )
+            .select_related('bank_account', 'journal_entry')
+            .order_by('-payment_date', '-pk')
+        )
+        context['can_make_payment'] = (
+            has_permission
+            and self.object.status != 'draft'
+            and self.object.balance > 0
+        )
+        context['show_payment_vouchers'] = (
+            self.object.status != 'draft'
+            and (context['bill_payments'] or context['can_make_payment'])
+        )
+
         context['audit_history'] = get_entity_audit_history('Bill', self.object.pk)
         if self.object.purchase_order_id:
             from .po_billing import vendor_bills_for_po
@@ -2977,6 +2998,106 @@ def bill_make_payment(request, pk):
         'today': date.today().strftime('%Y-%m-%d'),
     }
     return render(request, 'purchase/bill_make_payment.html', context)
+
+
+def bill_payment_voucher_pdf(request, bill_pk, payment_pk):
+    """Printable payment voucher for a payment made against a vendor bill."""
+    from django.template.loader import get_template
+    from apps.finance.models import Payment
+    from apps.core.pdf_branding import (
+        compact_pdf_header_for_bill_payment,
+        merge_pdf_branding_with_compact_header,
+    )
+
+    bill = get_object_or_404(
+        VendorBill.objects.select_related('vendor'),
+        pk=bill_pk,
+    )
+    payment = get_object_or_404(
+        Payment.objects.select_related('bank_account', 'journal_entry'),
+        pk=payment_pk,
+        bill_id=bill.pk,
+        payment_type='made',
+    )
+
+    if payment.status == 'cancelled':
+        messages.error(request, 'This payment was cancelled.')
+        return redirect('purchase:bill_detail', pk=bill_pk)
+
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'purchase', 'view')):
+        messages.error(request, 'Permission denied.')
+        return redirect('purchase:bill_detail', pk=bill_pk)
+
+    def number_to_words(n):
+        ones = [
+            '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+            'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+            'Seventeen', 'Eighteen', 'Nineteen',
+        ]
+        tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
+        if n < 20:
+            return ones[n]
+        if n < 100:
+            return tens[n // 10] + ('' if n % 10 == 0 else ' ' + ones[n % 10])
+        if n < 1000:
+            return ones[n // 100] + ' Hundred' + ('' if n % 100 == 0 else ' and ' + number_to_words(n % 100))
+        if n < 1000000:
+            return number_to_words(n // 1000) + ' Thousand' + ('' if n % 1000 == 0 else ' ' + number_to_words(n % 1000))
+        if n < 1000000000:
+            return number_to_words(n // 1000000) + ' Million' + ('' if n % 1000000 == 0 else ' ' + number_to_words(n % 1000000))
+        return str(n)
+
+    try:
+        amount_whole = int(payment.amount)
+        amount_decimal = int((payment.amount - amount_whole) * 100)
+        amount_words = number_to_words(amount_whole)
+        if amount_decimal > 0:
+            amount_words += f' and {amount_decimal}/100'
+        amount_words += ' Dirhams Only'
+    except (TypeError, ValueError, OverflowError):
+        amount_words = ''
+
+    balance_after = bill.total_amount
+    for p in Payment.objects.filter(
+        bill=bill,
+        payment_type='made',
+        status='confirmed',
+    ).order_by('payment_date', 'pk'):
+        balance_after -= p.amount
+        if p.pk == payment.pk:
+            break
+
+    output_format = request.GET.get('format', 'html')
+    context = merge_pdf_branding_with_compact_header(
+        request,
+        {
+            'bill': bill,
+            'payment': payment,
+            'amount_words': amount_words,
+            'balance_after': balance_after,
+            'is_pdf': True,
+        },
+        compact_pdf_header_for_bill_payment(bill, payment),
+        for_weasyprint=output_format == 'pdf',
+    )
+
+    if output_format == 'pdf':
+        try:
+            from apps.core.pdf_branding import write_weasyprint_pdf
+
+            template = get_template('purchase/bill_payment_voucher_pdf.html')
+            html_string = template.render(context)
+            pdf = write_weasyprint_pdf(html_string, request.build_absolute_uri('/'))
+            response = HttpResponse(pdf, content_type='application/pdf')
+            safe_ref = payment.payment_number.replace('/', '-')
+            response['Content-Disposition'] = f'inline; filename="PaymentVoucher_{safe_ref}.pdf"'
+            return response
+        except ImportError:
+            messages.info(request, 'PDF generation requires WeasyPrint. Showing printable HTML version.')
+        except Exception as exc:
+            messages.warning(request, f'PDF generation failed ({exc}). Showing printable HTML version.')
+
+    return render(request, 'purchase/bill_payment_voucher_pdf.html', context)
 
 
 @login_required
