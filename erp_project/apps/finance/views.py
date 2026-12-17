@@ -505,8 +505,15 @@ class PaymentListView(PermissionRequiredMixin, ListView):
         payment_type = self.request.GET.get('type')
         if payment_type:
             queryset = queryset.filter(payment_type=payment_type)
-        
-        return queryset
+
+        # Dedicated customer / vendor (party) name filter.
+        party = (self.request.GET.get('party') or '').strip()
+        if party:
+            queryset = queryset.filter(party_name__icontains=party)
+
+        # Last-entered first (by entry order, not payment date), so a newly
+        # recorded payment always appears at the top regardless of its date.
+        return queryset.order_by('-created_at', '-id')
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
