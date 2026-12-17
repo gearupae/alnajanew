@@ -217,7 +217,9 @@ class ItemForm(forms.ModelForm):
             attrs={'class': 'form-control', 'placeholder': 'Shelf, rack, or free-text location'}
         )
         self.fields['barcode'].required = False
-        self.fields['brand'].required = True
+        # Brand is mandatory only for products; services may leave it blank.
+        # Enforced conditionally in clean() based on item_type.
+        self.fields['brand'].required = False
         self.fields['serial_batch_number'].required = False
         self.fields['purchase_date'].required = False
         self.fields['warranty_expiry'].required = False
@@ -272,10 +274,8 @@ class ItemForm(forms.ModelForm):
         return barcode
 
     def clean_brand(self):
-        brand = (self.cleaned_data.get('brand') or '').strip()
-        if not brand:
-            raise forms.ValidationError('Brand is required.')
-        return brand
+        # Requirement depends on item_type, so enforce in clean(); here just normalise.
+        return (self.cleaned_data.get('brand') or '').strip()
 
     def clean_purchase_price(self):
         val = self.cleaned_data.get('purchase_price')
@@ -315,6 +315,9 @@ class ItemForm(forms.ModelForm):
         item_type = cleaned.get('item_type')
         if track and item_type == 'service':
             self.add_error('track_by_serial', 'Services cannot be tracked by model number.')
+        # Brand is mandatory for products, optional for services.
+        if item_type == 'product' and not (cleaned.get('brand') or '').strip():
+            self.add_error('brand', 'Brand is required for products.')
         instance = self.instance
         if instance.pk:
             from .models import ItemSerialNumber

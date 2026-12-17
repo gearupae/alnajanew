@@ -107,7 +107,7 @@
                     {{ form.item_type }}
                 </div>
                 <div class="col-12 col-md-6 col-lg-3">
-                    <label class="form-label">Brand <span class="text-danger">*</span></label>
+                    <label class="form-label">Brand <span class="text-danger" id="brandRequiredMark">*</span></label>
                     {{ form.brand }}
                     {% if form.brand.errors %}<div class="text-danger small">{{ form.brand.errors|join:", " }}</div>{% endif %}
                 </div>
@@ -666,6 +666,28 @@ $(function () {
         document.getElementById('barcode-video-panel').classList.add('d-none');
         stopScanner();
     });
+})();
+</script>
+<script>
+// Brand is required only for products; hide the required marker for services.
+(function () {
+    const typeEl = document.getElementById('id_item_type');
+    const mark = document.getElementById('brandRequiredMark');
+    const brandEl = document.getElementById('id_brand');
+    if (!typeEl) return;
+    function sync() {
+        const isProduct = (typeEl.value || '') === 'product';
+        if (mark) mark.style.display = isProduct ? '' : 'none';
+        if (brandEl) {
+            if (isProduct) {
+                brandEl.setAttribute('required', 'required');
+            } else {
+                brandEl.removeAttribute('required');
+            }
+        }
+    }
+    typeEl.addEventListener('change', sync);
+    sync();
 })();
 </script>
 {% endblock %}
