@@ -992,6 +992,49 @@ class Invoice(BaseModel):
             'subtotal', 'vat_amount', 'total_amount', 'discount_applied',
         ])
     
+    def _income_credit_lines(self, default_sales, fold_vat_into_default=False):
+        """Split net sales across each line's chosen revenue account.
+
+        Lines with no account fall back to ``default_sales``. Round-off (and, if
+        there is no VAT account, the VAT amount) is added to the default
+        account's bucket. Returns ``(account, description, credit_amount)``
+        summing to net sales (plus VAT when folded in) so the journal balances.
+        """
+        from collections import OrderedDict
+
+        items = list(self.items.select_related('account').all())
+        line_amounts, _subtotal, _discount = self.discounted_line_amounts(items)
+
+        buckets = OrderedDict()  # account_pk -> [account, amount]
+        for item, (line_net, _line_vat) in zip(items, line_amounts):
+            acc = item.account or default_sales
+            if acc.pk not in buckets:
+                buckets[acc.pk] = [acc, Decimal('0.00')]
+            buckets[acc.pk][1] += line_net
+
+        round_off = self.round_off if self.round_off is not None else Decimal('0.00')
+        extra = round_off + (self.vat_amount if fold_vat_into_default else Decimal('0.00'))
+        if extra:
+            if default_sales.pk not in buckets:
+                buckets[default_sales.pk] = [default_sales, Decimal('0.00')]
+            buckets[default_sales.pk][1] += extra
+
+        result = []
+        for acc, amount in buckets.values():
+            amount = amount.quantize(Decimal('0.01'))
+            if amount == 0:
+                continue
+            label = 'Sales' if acc.pk == default_sales.pk else acc.name
+            result.append((acc, f"{label} - {self.invoice_number}", amount))
+
+        if not result:
+            net_sales = (
+                self.subtotal - self.discount_applied
+                + (self.round_off if self.round_off is not None else Decimal('0.00'))
+            ).quantize(Decimal('0.01'))
+            result.append((default_sales, f"Sales - {self.invoice_number}", net_sales))
+        return result
+
     def post_to_accounting(self, user=None):
         """
         Post invoice to accounting - creates journal entry.
@@ -1095,18 +1138,21 @@ class Invoice(BaseModel):
             credit=Decimal('0.00'),
         )
         
-        # Credit Sales Revenue (net of discount, incl. round-off)
-        net_sales = (
-            self.subtotal - self.discount_applied + self.round_off
-        ).quantize(Decimal('0.01'))
-        JournalEntryLine.objects.create(
-            journal_entry=journal,
-            account=sales_account,
-            description=f"Sales - {self.invoice_number}",
-            debit=Decimal('0.00'),
-            credit=net_sales,
-        )
-        
+        # Credit Sales Revenue — one credit per distinct income account chosen
+        # on the lines (blank lines fall back to the default sales account).
+        # Net of discount, incl. round-off (added to the default bucket).
+        fold_vat_into_default = self.vat_amount > 0 and not vat_payable_account
+        for _acc, _desc, _amt in self._income_credit_lines(
+            sales_account, fold_vat_into_default=fold_vat_into_default
+        ):
+            JournalEntryLine.objects.create(
+                journal_entry=journal,
+                account=_acc,
+                description=_desc,
+                debit=Decimal('0.00'),
+                credit=_amt,
+            )
+
         # Credit VAT Payable (if VAT exists and account found)
         if self.vat_amount > 0 and vat_payable_account:
             JournalEntryLine.objects.create(
@@ -1115,12 +1161,6 @@ class Invoice(BaseModel):
                 description=f"Output VAT - {self.invoice_number}",
                 debit=Decimal('0.00'),
                 credit=self.vat_amount,
-            )
-        elif self.vat_amount > 0 and not vat_payable_account:
-            # If VAT amount exists but no VAT account, add to sales
-            # This ensures journal balances
-            journal.lines.filter(account=sales_account).update(
-                credit=self.subtotal + self.vat_amount
             )
         
         journal.calculate_totals()
@@ -1177,7 +1217,18 @@ class InvoiceItem(models.Model):
         related_name='invoice_items',
         help_text='Tax Code determines VAT rate. No selection = Out of Scope (0%)'
     )
-    
+
+    # Income/GL account this line posts to. Blank = fall back to the mapped
+    # default (sales_invoice_revenue) at posting time.
+    account = models.ForeignKey(
+        'finance.Account',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='invoice_items',
+        help_text='Revenue account this line is booked to. Leave blank to use the default sales account.',
+    )
+
     # Computed VAT rate from tax_code (read-only, for display/reporting)
     vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.00'))
     is_vat_inclusive = models.BooleanField(default=False, help_text='If true, unit_price includes VAT')

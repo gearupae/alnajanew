@@ -2559,6 +2559,24 @@ def _invoice_stamp_context():
     }
 
 
+def _invoice_income_accounts():
+    """Leaf GL accounts for the per-line revenue picker, plus the mapped
+    default sales-revenue account id (pre-selected on new lines)."""
+    from apps.finance.models import Account, AccountMapping
+    parent_ids = (
+        Account.objects.filter(is_active=True, parent__isnull=False)
+        .values_list('parent_id', flat=True)
+    )
+    accounts = list(
+        Account.objects.filter(is_active=True)
+        .exclude(pk__in=list(parent_ids))
+        .order_by('code')
+        .values('id', 'code', 'name')
+    )
+    default = AccountMapping.get_account('sales_invoice_revenue', raise_error=False)
+    return accounts, (default.pk if default else None)
+
+
 class InvoiceListView(PermissionRequiredMixin, ListView):
     """List all invoices."""
     model = Invoice
@@ -2729,6 +2747,7 @@ class InvoiceCreateView(CreatePermissionMixin, CreateView):
         # Tax Codes for VAT selection (SAP/Oracle Standard)
         context['tax_codes'] = TaxCode.objects.filter(is_active=True).order_by('code')
         context['default_tax_code'] = get_default_estimate_csv_tax_code()
+        context['income_accounts'], context['default_income_account_id'] = _invoice_income_accounts()
         prefill_rows = []
         billing_caps = None
         project_pk = self._project_pk_from_request()
@@ -2898,6 +2917,7 @@ class InvoiceUpdateView(UpdatePermissionMixin, UpdateView):
         # Tax Codes for VAT selection (SAP/Oracle Standard)
         context['tax_codes'] = TaxCode.objects.filter(is_active=True).order_by('code')
         context['default_tax_code'] = get_default_estimate_csv_tax_code()
+        context['income_accounts'], context['default_income_account_id'] = _invoice_income_accounts()
         if 'items_formset' not in kwargs:
             if self.request.POST:
                 context['items_formset'] = InvoiceItemFormSet(self.request.POST, instance=self.object)

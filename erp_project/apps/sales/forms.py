@@ -636,7 +636,7 @@ class InvoiceItemForm(forms.ModelForm):
     class Meta:
         model = InvoiceItem
         fields = [
-            'inventory_item', 'description', 'quantity', 'unit_price', 'tax_code', 'is_vat_inclusive',
+            'inventory_item', 'description', 'quantity', 'unit_price', 'tax_code', 'is_vat_inclusive', 'account',
         ]
         widgets = {
             'inventory_item': forms.HiddenInput(attrs={'class': 'invoice-inventory-id-input'}),
@@ -660,6 +660,28 @@ class InvoiceItemForm(forms.ModelForm):
         self.fields['tax_code'].queryset = TaxCode.objects.filter(is_active=True)
         self.fields['tax_code'].required = False
         self.fields['tax_code'].empty_label = "-- No Tax (Out of Scope) --"
+
+        # Per-line revenue account: leaf accounts only, default to the mapped
+        # sales-revenue account, user-changeable.
+        from apps.finance.models import Account, AccountMapping
+        parent_ids = (
+            Account.objects.filter(is_active=True, parent__isnull=False)
+            .values_list('parent_id', flat=True)
+        )
+        leaf_qs = Account.objects.filter(is_active=True).exclude(pk__in=list(parent_ids))
+        current_acc_id = getattr(self.instance, 'account_id', None)
+        if current_acc_id and not leaf_qs.filter(pk=current_acc_id).exists():
+            from django.db.models import Q
+            leaf_qs = Account.objects.filter(is_active=True).filter(
+                Q(pk__in=leaf_qs.values('pk')) | Q(pk=current_acc_id)
+            )
+        self.fields['account'].queryset = leaf_qs.order_by('code')
+        self.fields['account'].required = False
+        self.fields['account'].empty_label = '-- Default sales account --'
+        if not current_acc_id:
+            default_sales = AccountMapping.get_account('sales_invoice_revenue', raise_error=False)
+            if default_sales:
+                self.fields['account'].initial = default_sales.pk
 
         qty = self.initial.get('quantity')
         if qty is None and getattr(self.instance, 'quantity', None) is not None:

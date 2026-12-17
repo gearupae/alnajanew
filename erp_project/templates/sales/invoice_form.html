@@ -355,7 +355,8 @@
                 <table class="table mb-0" id="itemsTable">
                     <thead>
                         <tr>
-                            <th style="width: 35%">Description</th>
+                            <th style="width: 24%">Description</th>
+                            <th style="width: 13%">Account</th>
                             <th style="width: 10%">Qty</th>
                             <th style="width: 12%" id="unitPriceColHeader">Unit Price</th>
                             <th style="width: 18%">Tax Code</th>
@@ -378,6 +379,17 @@
                                        class="form-control form-control-sm invoice-description-input"
                                        value="{{ item_form.description.value|default:'' }}"
                                        placeholder="Type service description…">
+                            </td>
+                            <td>
+                                <select name="{{ item_form.prefix }}-account" class="form-select form-select-sm item-account" aria-label="Revenue account">
+                                    <option value="">-- Default sales account --</option>
+                                    {% for acc in income_accounts %}
+                                    <option value="{{ acc.id }}"
+                                            {% if item_form.account.value == acc.id|stringformat:"s" or item_form.instance.account_id == acc.id %}selected{% endif %}>
+                                        {{ acc.code }} - {{ acc.name }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
                             </td>
                             <td>
                                 <input type="number" name="{{ item_form.prefix }}-quantity" class="form-control form-control-sm item-qty" 
@@ -419,43 +431,43 @@
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="4" class="text-end fw-medium"><span id="subtotalLabel">Subtotal (excl. VAT)</span>:</td>
+                            <td colspan="5" class="text-end fw-medium"><span id="subtotalLabel">Subtotal (excl. VAT)</span>:</td>
                             <td class="text-end fw-medium" id="subtotal">0.00</td>
                             <td colspan="2"></td>
                         </tr>
                         <tr id="discountRow" class="d-none">
-                            <td colspan="4" class="text-end fw-medium text-danger">Discount:</td>
+                            <td colspan="5" class="text-end fw-medium text-danger">Discount:</td>
                             <td class="text-end fw-medium text-danger" id="discountDisplay">0.00</td>
                             <td colspan="2"></td>
                         </tr>
                         <tr>
-                            <td colspan="4" class="text-end fw-medium"><span id="vatLabel">VAT amount</span>:</td>
+                            <td colspan="5" class="text-end fw-medium"><span id="vatLabel">VAT amount</span>:</td>
                             <td class="text-end fw-medium" id="vatTotal">0.00</td>
                             <td colspan="2"></td>
                         </tr>
                         <tr id="roundOffRow" class="d-none">
-                            <td colspan="4" class="text-end fw-medium">Round-off:</td>
+                            <td colspan="5" class="text-end fw-medium">Round-off:</td>
                             <td class="text-end fw-medium" id="roundOffDisplay">0.00</td>
                             <td colspan="2"></td>
                         </tr>
                         <tr>
-                            <td colspan="4" class="text-end fw-bold"><span id="grandLabel">Total amount</span>:</td>
+                            <td colspan="5" class="text-end fw-bold"><span id="grandLabel">Total amount</span>:</td>
                             <td class="text-end fw-bold" id="grandTotal">0.00</td>
                             <td colspan="2"></td>
                         </tr>
                         <tr>
-                            <td colspan="4" class="text-end fw-medium text-success">Paid amount:</td>
+                            <td colspan="5" class="text-end fw-medium text-success">Paid amount:</td>
                             <td class="text-end fw-medium text-success" id="paidAmountDisplay">{% if object %}{{ object.paid_amount|floatformat:2 }}{% else %}0.00{% endif %}</td>
                             <td colspan="2"></td>
                         </tr>
                         <tr>
-                            <td colspan="4" class="text-end fw-bold">Balance due:</td>
+                            <td colspan="5" class="text-end fw-bold">Balance due:</td>
                             <td class="text-end fw-bold text-danger" id="balanceDisplay">{% if object %}{{ object.balance|floatformat:2 }}{% else %}0.00{% endif %}</td>
                             <td colspan="2"></td>
                         </tr>
                         {% if invoice_project_billing_caps and not object %}
                         <tr id="invoiceUnbilledCapRow">
-                            <td colspan="4" class="text-end small text-muted">Unbilled contract balance (cap):</td>
+                            <td colspan="5" class="text-end small text-muted">Unbilled contract balance (cap):</td>
                             <td class="text-end small fw-semibold text-muted" id="unbilledCapDisplay">{{ invoice_project_billing_caps.remaining_to_bill|floatformat:2 }}</td>
                             <td colspan="2"></td>
                         </tr>
@@ -541,6 +553,20 @@ const taxCodes = [
     {% endfor %}
 ];
 const defaultTaxCodeId = {% if default_tax_code %}{{ default_tax_code.id }}{% else %}null{% endif %};
+const incomeAccounts = [
+    {% for acc in income_accounts %}
+    {id: {{ acc.id }}, code: '{{ acc.code|escapejs }}', name: '{{ acc.name|escapejs }}'},
+    {% endfor %}
+];
+const defaultIncomeAccountId = {% if default_income_account_id %}{{ default_income_account_id }}{% else %}null{% endif %};
+function getIncomeAccountOptions(selectedId) {
+    let options = '<option value="">-- Default sales account --</option>';
+    incomeAccounts.forEach(acc => {
+        const selected = selectedId && parseInt(selectedId) === acc.id ? 'selected' : '';
+        options += `<option value="${acc.id}" ${selected}>${acc.code} - ${acc.name}</option>`;
+    });
+    return options;
+}
 const invoicePaidAmount = {% if object %}{{ object.paid_amount|default:0 }}{% else %}0{% endif %};
 const INVOICE_INVENTORY_ITEMS = {{ invoice_inventory_items_json|default:"[]"|safe }};
 const INVOICE_ITEM_SEARCH_URL = '{% url "inventory:item_picker_search" %}';
@@ -1073,6 +1099,7 @@ function addItemRow(lineType) {
     row.dataset.lineType = lineType === 'service' ? 'service' : 'inventory';
     row.innerHTML = `
         <td class="invoice-item-cell"><input type="hidden" name="items-${idx}-inventory_item" class="invoice-inventory-id-input" value=""><div class="invoice-line-type-row"><span class="invoice-line-type-badge"></span></div><select class="form-select form-select-sm invoice-inventory-select d-none" aria-label="Search inventory catalog"></select><input type="text" name="items-${idx}-description" class="form-control form-control-sm invoice-description-input" value="" placeholder="Type service description…"></td>
+        <td><select name="items-${idx}-account" class="form-select form-select-sm item-account" aria-label="Revenue account">${getIncomeAccountOptions(defaultIncomeAccountId)}</select></td>
         <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="1" step="1" min="1" onchange="calculateRowTotal(this)"></td>
         <td><input type="number" name="items-${idx}-unit_price" class="form-control form-control-sm item-price" value="0" step="0.01" min="0" onchange="calculateRowTotal(this)"></td>
         <td>
