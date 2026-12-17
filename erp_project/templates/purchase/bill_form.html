@@ -228,7 +228,8 @@
                 <table class="table mb-0" id="billItemsTable">
                     <thead>
                         <tr>
-                            <th style="min-width:28%">Item</th>
+                            <th style="min-width:22%">Item</th>
+                            <th style="width:14%">Account</th>
                             <th class="text-center text-nowrap po-qty-col" style="width:7%">Received</th>
                             <th class="text-center text-nowrap bill-qty-col" style="width:8%">Qty</th>
                             <th class="text-center text-nowrap po-qty-col" style="width:8%">Total billed</th>
@@ -255,6 +256,17 @@
                                        value="{{ line_meta.inventory_id }}">
                                 <input type="hidden" name="{{ item_form.prefix }}-description" class="bill-description-input"
                                        value="{{ item_form.description.value|default:'' }}">
+                            </td>
+                            <td>
+                                <select name="{{ item_form.prefix }}-account" class="form-select form-select-sm item-account" aria-label="GL account">
+                                    <option value="">-- Default expense account --</option>
+                                    {% for acc in expense_accounts %}
+                                    <option value="{{ acc.id }}"
+                                            {% if item_form.account.value == acc.id|stringformat:"s" or item_form.instance.account_id == acc.id %}selected{% endif %}>
+                                        {{ acc.code }} - {{ acc.name }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
                             </td>
                             <td class="text-center po-qty-col"><span class="item-received-qty text-muted">—</span></td>
                             <td class="bill-qty-col">
@@ -296,27 +308,27 @@
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="5" class="text-end bill-footer-label">Subtotal (live):</td>
+                            <td colspan="6" class="text-end bill-footer-label">Subtotal (live):</td>
                             <td class="text-end fw-medium" id="subtotal">0.00</td>
                             <td></td>
                         </tr>
                         <tr id="discountRow" class="d-none">
-                            <td colspan="5" class="text-end bill-footer-label text-danger">Discount (live):</td>
+                            <td colspan="6" class="text-end bill-footer-label text-danger">Discount (live):</td>
                             <td class="text-end fw-medium text-danger" id="discountTotal">0.00</td>
                             <td></td>
                         </tr>
                         <tr>
-                            <td colspan="5" class="text-end bill-footer-label">VAT amount (live):</td>
+                            <td colspan="6" class="text-end bill-footer-label">VAT amount (live):</td>
                             <td class="text-end fw-medium" id="vatTotal">0.00</td>
                             <td></td>
                         </tr>
                         <tr id="roundOffRow" class="d-none">
-                            <td colspan="5" class="text-end bill-footer-label">Round-off (live):</td>
+                            <td colspan="6" class="text-end bill-footer-label">Round-off (live):</td>
                             <td class="text-end fw-medium" id="roundOffTotal">0.00</td>
                             <td></td>
                         </tr>
                         <tr>
-                            <td colspan="5" class="text-end bill-footer-label fw-bold">Total amount (live):</td>
+                            <td colspan="6" class="text-end bill-footer-label fw-bold">Total amount (live):</td>
                             <td class="text-end fw-bold" id="grandTotal">0.00</td>
                             <td></td>
                         </tr>
@@ -396,6 +408,20 @@ const taxCodes = [
     {% endfor %}
 ];
 const defaultTaxCodeId = {% if default_tax_code %}{{ default_tax_code.id }}{% else %}null{% endif %};
+const expenseAccounts = [
+    {% for acc in expense_accounts %}
+    {id: {{ acc.id }}, code: "{{ acc.code|escapejs }}", name: "{{ acc.name|escapejs }}"},
+    {% endfor %}
+];
+const defaultExpenseAccountId = {% if default_expense_account_id %}{{ default_expense_account_id }}{% else %}null{% endif %};
+function getExpenseAccountOptions(selectedId) {
+    let options = '<option value="">-- Default expense account --</option>';
+    expenseAccounts.forEach(acc => {
+        const selected = selectedId && parseInt(selectedId) === acc.id ? 'selected' : '';
+        options += `<option value="${acc.id}" ${selected}>${acc.code} - ${acc.name}</option>`;
+    });
+    return options;
+}
 const preselectPoId = {% if preselect_po %}'{{ preselect_po }}'{% else %}null{% endif %};
 const billExcludeBillId = {% if object.pk %}{{ object.pk }}{% else %}null{% endif %};
 const billReceivedMode = {% if bill_received_mode != '0' %}true{% else %}false{% endif %};
@@ -922,6 +948,7 @@ function addItemRow(description = '', quantity = '1', unitPrice = '0', taxCodeId
     const safeDesc = escapeHtml(description).replace(/"/g, '&quot;');
     newRow.innerHTML = `
         <td class="bill-item-cell">${poItemField}<input type="hidden" name="items-${formCount}-is_vat_inclusive" value=""><select class="form-select form-select-sm bill-inventory-select" aria-label="Search inventory item"></select><input type="hidden" name="items-${formCount}-inventory_picker" class="bill-inventory-picker-id" value="${inventoryItemId || ''}"><input type="hidden" name="items-${formCount}-description" class="bill-description-input" value="${safeDesc}"></td>
+        <td><select name="items-${formCount}-account" class="form-select form-select-sm item-account" aria-label="GL account">${getExpenseAccountOptions(defaultExpenseAccountId)}</select></td>
         <td class="text-center po-qty-col"><span class="item-received-qty text-muted">${receivedDisplay}</span></td>
         <td class="bill-qty-col"><input type="number" name="items-${formCount}-quantity" class="form-control form-control-sm item-qty text-center" value="${quantity}" step="${qtyStep}" min="${qtyMin}" inputmode="${qtyInputMode}"${qtyMaxAttr} onchange="calculateRowTotal(this)" onblur="clampBillQtyInput(this); calculateRowTotal(this);">${billableHint}</td>
         <td class="text-center po-qty-col"><span class="item-total-billed-qty text-muted">${billedDisplay}</span></td>

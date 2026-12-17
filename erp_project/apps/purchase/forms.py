@@ -712,8 +712,8 @@ class VendorBillItemForm(forms.ModelForm):
 
     class Meta:
         model = VendorBillItem
-        fields = ['description', 'quantity', 'unit_price', 'tax_code', 'is_vat_inclusive', 'purchase_order_item']
-    
+        fields = ['description', 'quantity', 'unit_price', 'tax_code', 'is_vat_inclusive', 'purchase_order_item', 'account']
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.empty_permitted = True
@@ -722,6 +722,28 @@ class VendorBillItemForm(forms.ModelForm):
         self.fields['unit_price'].required = False
         self.fields['purchase_order_item'].required = False
         self.fields['purchase_order_item'].widget = forms.HiddenInput()
+
+        # GL account per line: offer leaf accounts only (parents can't be posted
+        # to), default to the mapped vendor-bill expense account, user-changeable.
+        from apps.finance.models import Account, AccountMapping
+        parent_ids = (
+            Account.objects.filter(is_active=True, parent__isnull=False)
+            .values_list('parent_id', flat=True)
+        )
+        leaf_qs = Account.objects.filter(is_active=True).exclude(pk__in=list(parent_ids))
+        current_acc_id = getattr(self.instance, 'account_id', None)
+        if current_acc_id and not leaf_qs.filter(pk=current_acc_id).exists():
+            from django.db.models import Q
+            leaf_qs = Account.objects.filter(is_active=True).filter(
+                Q(pk__in=leaf_qs.values('pk')) | Q(pk=current_acc_id)
+            )
+        self.fields['account'].queryset = leaf_qs.order_by('code')
+        self.fields['account'].required = False
+        self.fields['account'].empty_label = '-- Default expense account --'
+        if not current_acc_id:
+            default_expense = AccountMapping.require_account('vendor_bill_expense')
+            if default_expense:
+                self.fields['account'].initial = default_expense.pk
         for field_name, field in self.fields.items():
             if field_name in ['tax_code']:
                 field.widget.attrs['class'] = 'form-select'

@@ -745,6 +745,47 @@ class VendorBill(BaseModel):
             'subtotal', 'vat_amount', 'total_amount', 'discount_applied',
         ])
     
+    def _expense_debit_lines(self, default_expense):
+        """Split the net expense across each line's chosen GL account.
+
+        Lines with no account fall back to ``default_expense``. The bill-level
+        round-off is added to the default account's bucket. Returns a list of
+        ``(account, description, debit_amount)`` that sums to
+        ``net_expense_amount()`` so the journal balances.
+        """
+        from collections import OrderedDict
+
+        items = list(self.items.select_related('account').all())
+        line_amounts, _subtotal, _discount = self.discounted_line_amounts(items)
+
+        buckets = OrderedDict()  # account_pk -> [account, amount]
+        for item, (line_net, _line_vat) in zip(items, line_amounts):
+            acc = item.account or default_expense
+            if acc.pk not in buckets:
+                buckets[acc.pk] = [acc, Decimal('0.00')]
+            buckets[acc.pk][1] += line_net
+
+        round_off = self.round_off if self.round_off is not None else Decimal('0.00')
+        if round_off:
+            if default_expense.pk not in buckets:
+                buckets[default_expense.pk] = [default_expense, Decimal('0.00')]
+            buckets[default_expense.pk][1] += round_off
+
+        result = []
+        for acc, amount in buckets.values():
+            amount = amount.quantize(Decimal('0.01'))
+            if amount == 0:
+                continue
+            label = 'Expense' if acc.pk == default_expense.pk else acc.name
+            result.append((acc, f"{label} - {self.bill_number}", amount))
+
+        if not result:
+            # Safety net (e.g. a zero-value edge): keep the original single line.
+            result.append(
+                (default_expense, f"Expense - {self.bill_number}", self.net_expense_amount())
+            )
+        return result
+
     def post_to_accounting(self, user=None):
         """
         Post bill to accounting — creates journal entry.
@@ -791,20 +832,24 @@ class VendorBill(BaseModel):
         )
 
         if self.goods_received:
-            # GRN-matched bill: Dr GRN Clearing, Cr AP (closes GRN liability from stock-in)
-            debit_account = AccountMapping.require_account(
+            # GRN-matched bill: Dr GRN Clearing, Cr AP (closes GRN liability from stock-in).
+            # Per-line accounts do not apply here — inventory value sits in GRN Clearing.
+            grn_account = AccountMapping.require_account(
                 'inventory_grn_clearing',
                 not_configured_message=AccountMapping.GRN_CLEARING_NOT_CONFIGURED,
             )
-            debit_label = "GRN Clearing"
+            debit_lines = [
+                (grn_account, f"GRN Clearing - {self.bill_number}", self.net_expense_amount())
+            ]
         else:
-            debit_account = AccountMapping.require_account('vendor_bill_expense')
-            if not debit_account:
+            default_expense = AccountMapping.require_account('vendor_bill_expense')
+            if not default_expense:
                 raise ValidationError(
                     "Expense account not configured. "
                     "Expected account 5000 or set up 'vendor_bill_expense' in Finance → Account Mapping."
                 )
-            debit_label = "Expense"
+            # One debit per distinct GL account chosen on the lines (blank = default).
+            debit_lines = self._expense_debit_lines(default_expense)
 
         vat_account = AccountMapping.require_account('vendor_bill_vat')
 
@@ -816,14 +861,14 @@ class VendorBill(BaseModel):
             source_module='purchase',
         )
 
-        net_expense = self.net_expense_amount()
-        JournalEntryLine.objects.create(
-            journal_entry=journal,
-            account=debit_account,
-            description=f"{debit_label} - {self.bill_number}",
-            debit=net_expense,
-            credit=Decimal('0.00'),
-        )
+        for _acc, _desc, _amt in debit_lines:
+            JournalEntryLine.objects.create(
+                journal_entry=journal,
+                account=_acc,
+                description=_desc,
+                debit=_amt,
+                credit=Decimal('0.00'),
+            )
 
         if self.vat_amount > 0:
             if not vat_account:
@@ -1044,6 +1089,18 @@ class VendorBillItem(models.Model):
         blank=True,
         related_name='vendor_bill_items',
         help_text='Tax Code determines VAT rate. No selection = Out of Scope (0%)'
+    )
+
+    # Expense/GL account this line posts to. Blank = fall back to the mapped
+    # default (vendor_bill_expense) at posting time. Ignored for goods-received
+    # (GRN) bills, which post to GRN Clearing regardless.
+    account = models.ForeignKey(
+        'finance.Account',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='vendor_bill_items',
+        help_text='GL account this line is booked to. Leave blank to use the default expense account.',
     )
     
     # Computed VAT rate from tax_code (read-only, for display/reporting)

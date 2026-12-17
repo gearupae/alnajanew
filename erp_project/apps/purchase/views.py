@@ -137,10 +137,32 @@ def _bill_line_meta(form):
     }
 
 
+def _bill_expense_accounts():
+    """Leaf GL accounts offered in the per-line account picker, plus the
+    mapped default expense account id (pre-selected on new lines)."""
+    from apps.finance.models import Account, AccountMapping
+
+    parent_ids = (
+        Account.objects.filter(is_active=True, parent__isnull=False)
+        .values_list('parent_id', flat=True)
+    )
+    accounts = list(
+        Account.objects.filter(is_active=True)
+        .exclude(pk__in=list(parent_ids))
+        .order_by('code')
+        .values('id', 'code', 'name')
+    )
+    default = AccountMapping.require_account('vendor_bill_expense')
+    return accounts, (default.pk if default else None)
+
+
 def _bill_formset_context(items_formset):
+    expense_accounts, default_expense_account_id = _bill_expense_accounts()
     return {
         'items_formset': items_formset,
         'bill_lines': [(form, _bill_line_meta(form)) for form in items_formset.forms],
+        'expense_accounts': expense_accounts,
+        'default_expense_account_id': default_expense_account_id,
     }
 
 
