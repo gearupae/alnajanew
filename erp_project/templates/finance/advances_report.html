@@ -52,6 +52,7 @@
                     <th>Recorded by</th>
                     <th>Applied to {% if is_customer %}invoice{% else %}bill{% endif %}</th>
                     <th>Status</th>
+                    <th class="text-end">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -93,9 +94,18 @@
                             <span class="badge bg-warning text-dark">Open</span>
                         {% endif %}
                     </td>
+                    <td class="text-end">
+                        {% if r.posted and r.balance > 0 %}
+                            <a href="{{ r.detail_url }}" class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-file-invoice me-1"></i>Convert to {% if is_customer %}invoice{% else %}bill{% endif %}
+                            </a>
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="{% if is_customer %}11{% else %}8{% endif %}" class="text-center text-muted py-4">No advances recorded.</td></tr>
+                <tr><td colspan="{% if is_customer %}12{% else %}9{% endif %}" class="text-center text-muted py-4">No advances recorded.</td></tr>
                 {% endfor %}
             </tbody>
             {% if rows %}
@@ -109,7 +119,7 @@
                     {% endif %}
                     <td class="text-end">{{ totals.applied|floatformat:2|intcomma }}</td>
                     <td class="text-end">{{ totals.balance|floatformat:2|intcomma }}</td>
-                    <td colspan="3"></td>
+                    <td colspan="4"></td>
                 </tr>
             </tfoot>
             {% endif %}
