@@ -858,11 +858,22 @@ class JournalEntry(BaseModel):
             'sales', 'adjustment', 'credit_note', 'system', 'opening_balance',
             'property', 'bank_reconciliation', 'sales_credit_note', 'pdc',
         })
+        # Only TRADE / operating revenue is locked to the invoice workflow.
+        # Non-trade income (rebates, cashback, interest, FX gains, discounts
+        # received, gains on disposal) has no customer or invoice and is booked
+        # by manual journals or payments, so it is allowed direct posting.
+        # Trade vs non-trade is decided by account_category (config, set per
+        # chart of accounts) — never by hardcoded codes — mirroring the VAT
+        # guard above. An income account is locked unless it is explicitly
+        # classified as non-trade income (fail-safe: unclassified income stays
+        # locked).
+        _DIRECT_POSTABLE_INCOME_CATS = frozenset({'other_income'})
         if not is_reversal and self.source_module not in _REV_ALLOWED_SOURCES:
             lines_list = lines if 'lines' in dir() else list(self.lines.all())
             rev_touched = [
                 l for l in lines_list
                 if l.account.account_type == AccountType.INCOME
+                and l.account.account_category not in _DIRECT_POSTABLE_INCOME_CATS
             ]
             if rev_touched:
                 rev_names = ', '.join(
