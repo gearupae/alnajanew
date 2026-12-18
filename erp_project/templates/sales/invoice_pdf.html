@@ -77,10 +77,12 @@
                     <span class="totals-value">AED {{ amounts.vat|floatformat:2 }}</span>
                 </div>
                 {% endfor %}
+                {% if vat_summary|length > 1 %}
                 <div class="totals-row">
                     <span class="totals-label">Total VAT (AED)</span>
                     <span class="totals-value">AED {{ invoice.vat_amount|floatformat:2 }}</span>
                 </div>
+                {% endif %}
                 {% if invoice.round_off %}
                 <div class="totals-row">
                     <span class="totals-label">Round-off</span>
