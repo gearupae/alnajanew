@@ -30,9 +30,17 @@
 {% if is_customer %}
 <div class="alert alert-info small">
     <i class="fas fa-info-circle me-1"></i>
-    A customer advance posts VAT when received; that VAT is reversed when the advance is applied to the invoice.
+    A customer advance posts output VAT when received; that VAT is reversed when the advance is applied to the invoice.
     Advances marked <span class="badge bg-warning text-dark">Not applied</span> below still carry their VAT —
     apply them to the invoice (don't raise a separate un-linked invoice) to avoid counting VAT twice.
+    Use <span class="badge bg-outline-danger text-danger border border-danger">Reverse</span> to back out a posted advance entirely (VAT and allocations included).
+</div>
+{% else %}
+<div class="alert alert-info small">
+    <i class="fas fa-info-circle me-1"></i>
+    A vendor advance posts recoverable input VAT when paid; that VAT is reversed when the advance is applied to the bill,
+    so input VAT is claimed once. Use <span class="badge bg-outline-danger text-danger border border-danger">Reverse</span>
+    to back out a posted advance entirely (VAT and allocations included).
 </div>
 {% endif %}
 
@@ -46,7 +54,8 @@
                     <th>{% if is_customer %}Customer{% else %}Vendor{% endif %}</th>
                     {% if is_customer %}<th>Project</th>{% endif %}
                     <th class="text-end">Amount</th>
-                    {% if is_customer %}<th class="text-end">VAT</th><th class="text-end">Total</th>{% endif %}
+                    <th class="text-end">VAT</th>
+                    <th class="text-end">Total</th>
                     <th class="text-end">Applied</th>
                     <th class="text-end">Unapplied</th>
                     <th>Recorded by</th>
@@ -63,10 +72,8 @@
                     <td><a href="{{ r.party_url }}" class="text-decoration-none">{{ r.party }}</a></td>
                     {% if is_customer %}<td>{% if r.project %}{{ r.project.project_code }}{% else %}<span class="text-muted">—</span>{% endif %}</td>{% endif %}
                     <td class="text-end">AED {{ r.amount|floatformat:2|intcomma }}</td>
-                    {% if is_customer %}
                     <td class="text-end">{{ r.vat|floatformat:2|intcomma }}</td>
                     <td class="text-end fw-semibold">AED {{ r.total|floatformat:2|intcomma }}</td>
-                    {% endif %}
                     <td class="text-end">{{ r.applied|floatformat:2|intcomma }}</td>
                     <td class="text-end fw-semibold">{{ r.balance|floatformat:2|intcomma }}</td>
                     <td class="small text-muted">{% if r.created_by %}{{ r.created_by.get_full_name|default:r.created_by.username }}{% else %}—{% endif %}</td>
@@ -84,7 +91,9 @@
                         {% endif %}
                     </td>
                     <td>
-                        {% if not r.posted %}
+                        {% if r.reversed %}
+                            <span class="badge bg-dark">Reversed</span>
+                        {% elif not r.posted %}
                             <span class="badge bg-secondary">{{ r.status }}</span>
                         {% elif r.fully_applied %}
                             <span class="badge bg-success">Fully applied</span>
@@ -94,18 +103,27 @@
                             <span class="badge bg-warning text-dark">Open</span>
                         {% endif %}
                     </td>
-                    <td class="text-end">
-                        {% if r.posted and r.balance > 0 %}
+                    <td class="text-end text-nowrap">
+                        {% if r.posted %}
+                            {% if r.balance > 0 %}
                             <a href="{{ r.detail_url }}" class="btn btn-sm btn-outline-primary">
                                 <i class="fas fa-file-invoice me-1"></i>Convert to {% if is_customer %}invoice{% else %}bill{% endif %}
                             </a>
+                            {% endif %}
+                            <form method="post" action="{{ r.reverse_url }}" class="d-inline"
+                                  onsubmit="return confirm('Reverse advance {{ r.number }}? This un-applies every allocation, backs out the VAT, and marks it reversed. The original entries are kept for audit.');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="fas fa-rotate-left me-1"></i>Reverse
+                                </button>
+                            </form>
                         {% else %}
                             <span class="text-muted">—</span>
                         {% endif %}
                     </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="{% if is_customer %}12{% else %}9{% endif %}" class="text-center text-muted py-4">No advances recorded.</td></tr>
+                <tr><td colspan="{% if is_customer %}13{% else %}12{% endif %}" class="text-center text-muted py-4">No advances recorded.</td></tr>
                 {% endfor %}
             </tbody>
             {% if rows %}
@@ -113,10 +131,8 @@
                 <tr>
                     <td colspan="{% if is_customer %}4{% else %}3{% endif %}" class="text-end">Totals</td>
                     <td class="text-end">AED {{ totals.amount|floatformat:2|intcomma }}</td>
-                    {% if is_customer %}
                     <td class="text-end">{{ totals.vat|floatformat:2|intcomma }}</td>
                     <td class="text-end">AED {{ totals.total|floatformat:2|intcomma }}</td>
-                    {% endif %}
                     <td class="text-end">{{ totals.applied|floatformat:2|intcomma }}</td>
                     <td class="text-end">{{ totals.balance|floatformat:2|intcomma }}</td>
                     <td colspan="4"></td>

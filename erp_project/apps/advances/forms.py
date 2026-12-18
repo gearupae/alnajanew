@@ -10,6 +10,7 @@ from .models import (
     VendorAdvance,
     VendorAdvanceApplication,
     SecurityChequeOutward,
+    split_amount_vat,
 )
 
 
@@ -50,7 +51,8 @@ class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
     class Meta:
         model = CustomerAdvance
         fields = ['date', 'project', 'reference', 'payment_method', 'bank_account', 'cash_account',
-                  'cheque_number', 'cheque_bank', 'cheque_date', 'amount', 'vat_amount', 'notes']
+                  'cheque_number', 'cheque_bank', 'cheque_date', 'prices_include_vat',
+                  'amount', 'vat_amount', 'notes']
         widgets = {
             'date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
             'cheque_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
@@ -75,6 +77,10 @@ class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
         self.fields['vat_amount'].help_text = 'Auto-calculated at 5% — you may override.'
         self.fields['amount'].widget.attrs['id'] = 'id_ca_amount'
         self.fields['vat_amount'].widget.attrs['id'] = 'id_ca_vat_amount'
+        self.fields['prices_include_vat'].required = False
+        self.fields['prices_include_vat'].label = 'Amount is VAT-inclusive'
+        self.fields['prices_include_vat'].widget.attrs['id'] = 'id_ca_prices_include_vat'
+        self.fields['amount'].label = 'Amount'
 
         project_qs = Project.objects.none()
         if customer:
@@ -95,12 +101,18 @@ class CustomerAdvanceForm(_BootstrapMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        amount = cleaned.get('amount') or Decimal('0.00')
-        vat = cleaned.get('vat_amount') or Decimal('0.00')
-        if amount <= 0:
+        entered = cleaned.get('amount') or Decimal('0.00')
+        if entered <= 0:
             self.add_error('amount', 'Amount must be greater than zero.')
-        if vat < 0:
-            self.add_error('vat_amount', 'VAT amount cannot be negative.')
+        elif cleaned.get('prices_include_vat'):
+            # Entered figure is gross — back-calculate net + VAT at 5%.
+            net, vat = split_amount_vat(entered, True)
+            cleaned['amount'] = net
+            cleaned['vat_amount'] = vat
+        else:
+            vat = cleaned.get('vat_amount') or Decimal('0.00')
+            if vat < 0:
+                self.add_error('vat_amount', 'VAT amount cannot be negative.')
 
         method = cleaned.get('payment_method')
         if method == 'cash':
@@ -208,7 +220,8 @@ class VendorAdvanceForm(_BootstrapMixin, forms.ModelForm):
     class Meta:
         model = VendorAdvance
         fields = ['date', 'reference', 'payment_method', 'bank_account', 'cash_account',
-                  'credit_card', 'cheque_number', 'cheque_bank', 'cheque_date', 'amount', 'notes']
+                  'credit_card', 'cheque_number', 'cheque_bank', 'cheque_date',
+                  'prices_include_vat', 'amount', 'vat_amount', 'notes']
         widgets = {
             'date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
             'cheque_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
@@ -231,6 +244,13 @@ class VendorAdvanceForm(_BootstrapMixin, forms.ModelForm):
         self.fields['credit_card'].empty_label = 'Select credit card…'
         for f in ('cheque_number', 'cheque_bank', 'cheque_date'):
             self.fields[f].required = False
+        self.fields['vat_amount'].required = False
+        self.fields['vat_amount'].help_text = 'Input VAT — auto-calculated at 5%, you may override.'
+        self.fields['vat_amount'].widget.attrs['id'] = 'id_va_vat_amount'
+        self.fields['amount'].widget.attrs['id'] = 'id_va_amount'
+        self.fields['prices_include_vat'].required = False
+        self.fields['prices_include_vat'].label = 'Amount is VAT-inclusive'
+        self.fields['prices_include_vat'].widget.attrs['id'] = 'id_va_prices_include_vat'
 
     def clean_amount(self):
         amount = self.cleaned_data.get('amount')
@@ -240,6 +260,17 @@ class VendorAdvanceForm(_BootstrapMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        entered = cleaned.get('amount') or Decimal('0.00')
+        if entered > 0:
+            if cleaned.get('prices_include_vat'):
+                net, vat = split_amount_vat(entered, True)
+                cleaned['amount'] = net
+                cleaned['vat_amount'] = vat
+            else:
+                vat = cleaned.get('vat_amount') or Decimal('0.00')
+                if vat < 0:
+                    self.add_error('vat_amount', 'VAT amount cannot be negative.')
+                cleaned['vat_amount'] = vat
         method = cleaned.get('payment_method')
         if method == 'card':
             if not cleaned.get('credit_card'):

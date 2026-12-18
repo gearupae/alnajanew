@@ -62,17 +62,22 @@
                 <div class="form-text">Optional</div>
             </div>
             <div class="col-md-3">
-                <label class="form-label">Amount (excl. VAT) <span class="text-danger">*</span></label>
+                <label class="form-label"><span id="ca_amount_label">Amount (excl. VAT)</span> <span class="text-danger">*</span></label>
                 {{ form.amount }}
+                <div class="form-check mt-2">
+                    {{ form.prices_include_vat }}
+                    <label class="form-check-label small" for="id_ca_prices_include_vat">Amount is VAT-inclusive</label>
+                </div>
             </div>
             <div class="col-md-3">
                 <label class="form-label">VAT (5%)</label>
                 {{ form.vat_amount }}
-                <div class="form-text">Auto-calculated · editable</div>
+                <div class="form-text" id="ca_vat_hint">Auto-calculated · editable</div>
             </div>
             <div class="col-md-3">
                 <label class="form-label text-muted">Total (incl. VAT)</label>
                 <input type="text" id="ca_total_display" class="form-control bg-light" readonly placeholder="0.00">
+                <div class="form-text" id="ca_net_hint"></div>
             </div>
             <div class="col-md-6">
                 <label class="form-label">Reference / Note</label>
@@ -184,28 +189,59 @@ document.addEventListener('DOMContentLoaded', function () {
     var amtInput = document.getElementById('id_ca_amount');
     var vatInput = document.getElementById('id_ca_vat_amount');
     var totalDisplay = document.getElementById('ca_total_display');
+    var inclToggle = document.getElementById('id_ca_prices_include_vat');
+    var amtLabel = document.getElementById('ca_amount_label');
+    var vatHint = document.getElementById('ca_vat_hint');
+    var netHint = document.getElementById('ca_net_hint');
+    var RATE = 0.05;
+
+    function fmt(n) {
+        return 'AED ' + (n || 0).toLocaleString('en-AE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
 
     function calcVatTotal() {
         var amt = parseFloat(amtInput ? amtInput.value : 0) || 0;
-        var vat = parseFloat(vatInput ? vatInput.value : '');
-        if (isNaN(vat)) {
-            vat = parseFloat((amt * 0.05).toFixed(2));
-            if (vatInput) vatInput.value = vat.toFixed(2);
+        var incl = inclToggle && inclToggle.checked;
+        var net, vat, total;
+        if (incl) {
+            net = amt / (1 + RATE); vat = amt - net; total = amt;
+            if (vatInput) { vatInput.value = vat.toFixed(2); vatInput.readOnly = true; }
+            if (amtLabel) amtLabel.textContent = 'Amount (incl. VAT)';
+            if (vatHint) vatHint.textContent = 'Back-calculated from the VAT-inclusive amount';
+            if (netHint) netHint.textContent = 'Net (excl. VAT): ' + fmt(net);
+        } else {
+            net = amt;
+            var typed = parseFloat(vatInput ? vatInput.value : '');
+            vat = isNaN(typed) ? parseFloat((amt * RATE).toFixed(2)) : typed;
+            total = net + vat;
+            if (vatInput) vatInput.readOnly = false;
+            if (amtLabel) amtLabel.textContent = 'Amount (excl. VAT)';
+            if (vatHint) vatHint.textContent = 'Auto-calculated · editable';
+            if (netHint) netHint.textContent = '';
         }
-        if (totalDisplay) {
-            totalDisplay.value = 'AED ' + (amt + vat).toLocaleString('en-AE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        }
+        if (totalDisplay) totalDisplay.value = fmt(total);
     }
 
     if (amtInput) {
         amtInput.addEventListener('input', function () {
-            var amt = parseFloat(this.value) || 0;
-            if (vatInput) vatInput.value = (amt * 0.05).toFixed(2);
+            if (!(inclToggle && inclToggle.checked) && vatInput) {
+                vatInput.value = ((parseFloat(this.value) || 0) * RATE).toFixed(2);
+            }
             calcVatTotal();
         });
     }
     if (vatInput) {
-        vatInput.addEventListener('input', calcVatTotal);
+        vatInput.addEventListener('input', function () {
+            if (!(inclToggle && inclToggle.checked)) calcVatTotal();
+        });
+    }
+    if (inclToggle) {
+        inclToggle.addEventListener('change', function () {
+            if (vatInput && !this.checked) {
+                vatInput.value = ((parseFloat(amtInput ? amtInput.value : 0) || 0) * RATE).toFixed(2);
+            }
+            calcVatTotal();
+        });
     }
     calcVatTotal();
 

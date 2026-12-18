@@ -29,9 +29,24 @@
                     {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors|join:", " }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="{{ form.amount.id_for_label }}">Amount (AED) <span class="text-danger">*</span></label>
+                    <label class="form-label" for="{{ form.amount.id_for_label }}"><span id="va_amount_label">Amount excl. VAT (AED)</span> <span class="text-danger">*</span></label>
                     {{ form.amount }}
                     {% if form.amount.errors %}<div class="text-danger small">{{ form.amount.errors|join:", " }}</div>{% endif %}
+                    <div class="form-check mt-2">
+                        {{ form.prices_include_vat }}
+                        <label class="form-check-label small" for="id_va_prices_include_vat">Amount is VAT-inclusive</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.vat_amount.id_for_label }}">Input VAT (5%)</label>
+                    {{ form.vat_amount }}
+                    <div class="form-text" id="va_vat_hint">Auto-calculated · editable</div>
+                    {% if form.vat_amount.errors %}<div class="text-danger small">{{ form.vat_amount.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label text-muted">Total (incl. VAT)</label>
+                    <input type="text" id="va_total_display" class="form-control bg-light" readonly placeholder="0.00">
+                    <div class="form-text" id="va_net_hint"></div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="{{ form.payment_method.id_for_label }}">Payment Method <span class="text-danger">*</span></label>
@@ -106,6 +121,63 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     method.addEventListener('change', sync);
     sync();
+
+    // VAT (inclusive/exclusive) live calculation.
+    var amtInput = document.getElementById('id_va_amount');
+    var vatInput = document.getElementById('id_va_vat_amount');
+    var inclToggle = document.getElementById('id_va_prices_include_vat');
+    var totalDisplay = document.getElementById('va_total_display');
+    var amtLabel = document.getElementById('va_amount_label');
+    var vatHint = document.getElementById('va_vat_hint');
+    var netHint = document.getElementById('va_net_hint');
+    var RATE = 0.05;
+    function fmt(n) {
+        return 'AED ' + (n || 0).toLocaleString('en-AE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+    function calc() {
+        var amt = parseFloat(amtInput ? amtInput.value : 0) || 0;
+        var incl = inclToggle && inclToggle.checked;
+        var net, vat, total;
+        if (incl) {
+            net = amt / (1 + RATE); vat = amt - net; total = amt;
+            if (vatInput) { vatInput.value = vat.toFixed(2); vatInput.readOnly = true; }
+            if (amtLabel) amtLabel.textContent = 'Amount incl. VAT (AED)';
+            if (vatHint) vatHint.textContent = 'Back-calculated from the VAT-inclusive amount';
+            if (netHint) netHint.textContent = 'Net (excl. VAT): ' + fmt(net);
+        } else {
+            net = amt;
+            var typed = parseFloat(vatInput ? vatInput.value : '');
+            vat = isNaN(typed) ? parseFloat((amt * RATE).toFixed(2)) : typed;
+            total = net + vat;
+            if (vatInput) vatInput.readOnly = false;
+            if (amtLabel) amtLabel.textContent = 'Amount excl. VAT (AED)';
+            if (vatHint) vatHint.textContent = 'Auto-calculated · editable';
+            if (netHint) netHint.textContent = '';
+        }
+        if (totalDisplay) totalDisplay.value = fmt(total);
+    }
+    if (amtInput) {
+        amtInput.addEventListener('input', function () {
+            if (!(inclToggle && inclToggle.checked) && vatInput) {
+                vatInput.value = ((parseFloat(this.value) || 0) * RATE).toFixed(2);
+            }
+            calc();
+        });
+    }
+    if (vatInput) {
+        vatInput.addEventListener('input', function () {
+            if (!(inclToggle && inclToggle.checked)) calc();
+        });
+    }
+    if (inclToggle) {
+        inclToggle.addEventListener('change', function () {
+            if (vatInput && !this.checked) {
+                vatInput.value = ((parseFloat(amtInput ? amtInput.value : 0) || 0) * RATE).toFixed(2);
+            }
+            calc();
+        });
+    }
+    calc();
 });
 </script>
 {% endblock %}

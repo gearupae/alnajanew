@@ -320,6 +320,30 @@ def customer_advance_clear_cheque(request, pk):
 
 @login_required
 @require_POST
+def customer_advance_reverse(request, pk):
+    """Reverse a posted customer advance: un-apply all invoice allocations,
+    back out VAT, and mark it reversed."""
+    advance = get_object_or_404(CustomerAdvance, pk=pk, is_active=True)
+    if not _can(request.user, 'crm', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:customer_advance_detail', pk=pk)
+    reason = (request.POST.get('reason') or '').strip()
+    try:
+        advance.reverse(user=request.user, reason=reason)
+        messages.success(
+            request,
+            f'Advance {advance.advance_number} reversed. Any invoice allocations were '
+            f'un-applied and the VAT backed out.',
+        )
+    except ValidationError as exc:
+        messages.error(request, '; '.join(getattr(exc, 'messages', [str(exc)])))
+    except Exception as exc:
+        messages.error(request, f'Error reversing advance: {exc}')
+    return redirect('advances:customer_advance_detail', pk=pk)
+
+
+@login_required
+@require_POST
 def customer_advance_attachment_add(request, pk):
     advance = get_object_or_404(CustomerAdvance, pk=pk, is_active=True)
     if not _can(request.user, 'crm', 'edit'):
@@ -671,6 +695,30 @@ def vendor_advance_clear_cheque(request, pk):
 
 @login_required
 @require_POST
+def vendor_advance_reverse(request, pk):
+    """Reverse a posted vendor advance: un-apply all bill allocations,
+    back out input VAT, and mark it reversed."""
+    advance = get_object_or_404(VendorAdvance, pk=pk, is_active=True)
+    if not _can(request.user, 'purchase', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:vendor_advance_detail', pk=pk)
+    reason = (request.POST.get('reason') or '').strip()
+    try:
+        advance.reverse(user=request.user, reason=reason)
+        messages.success(
+            request,
+            f'Advance {advance.advance_number} reversed. Any bill allocations were '
+            f'un-applied and the input VAT backed out.',
+        )
+    except ValidationError as exc:
+        messages.error(request, '; '.join(getattr(exc, 'messages', [str(exc)])))
+    except Exception as exc:
+        messages.error(request, f'Error reversing advance: {exc}')
+    return redirect('advances:vendor_advance_detail', pk=pk)
+
+
+@login_required
+@require_POST
 def vendor_advance_attachment_add(request, pk):
     advance = get_object_or_404(VendorAdvance, pk=pk, is_active=True)
     if not _can(request.user, 'purchase', 'edit'):
@@ -907,16 +955,22 @@ def security_cheque_return(request, pk):
 @login_required
 def customer_advance_vat_api(request):
     """
-    Quick JSON endpoint: given amount, return VAT (5%) and total.
-    Called from the advance form via JavaScript.
+    Quick JSON endpoint: given an entered amount and whether it is VAT-inclusive,
+    return net, VAT (5%) and total. Called from the advance forms via JavaScript.
+
+    exclusive (inclusive != '1'): entered amount is net; vat = 5% of net.
+    inclusive (inclusive == '1'): entered amount is gross; net/vat back-calculated.
     """
+    from .models import split_amount_vat
+
     try:
-        amount = Decimal(str(request.GET.get('amount', '0')))
-        vat = (amount * Decimal('0.05')).quantize(Decimal('0.01'))
-        total = amount + vat
-        return JsonResponse({'vat': str(vat), 'total': str(total)})
+        entered = Decimal(str(request.GET.get('amount', '0')))
+        inclusive = request.GET.get('inclusive') in ('1', 'true', 'True', 'on')
+        net, vat = split_amount_vat(entered, inclusive)
+        total = (net + vat).quantize(Decimal('0.01'))
+        return JsonResponse({'net': str(net), 'vat': str(vat), 'total': str(total)})
     except Exception:
-        return JsonResponse({'vat': '0.00', 'total': '0.00'})
+        return JsonResponse({'net': '0.00', 'vat': '0.00', 'total': '0.00'})
 
 
 # ===========================================================================

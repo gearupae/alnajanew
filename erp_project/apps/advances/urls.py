@@ -39,6 +39,11 @@ urlpatterns = [
         name='customer_advance_apply',
     ),
     path(
+        'customer-advances/<int:pk>/reverse/',
+        views.customer_advance_reverse,
+        name='customer_advance_reverse',
+    ),
+    path(
         'customer-advances/<int:pk>/clear-cheque/',
         views.customer_advance_clear_cheque,
         name='customer_advance_clear_cheque',
@@ -91,6 +96,11 @@ urlpatterns = [
         'vendor-advances/<int:pk>/apply/',
         views.vendor_advance_apply,
         name='vendor_advance_apply',
+    ),
+    path(
+        'vendor-advances/<int:pk>/reverse/',
+        views.vendor_advance_reverse,
+        name='vendor_advance_reverse',
     ),
     path(
         'vendor-advances/<int:pk>/clear-cheque/',

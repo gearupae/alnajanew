@@ -14,6 +14,33 @@ from apps.core.models import BaseModel
 from apps.core.utils import generate_number
 
 
+# Standard UAE VAT rate used for advances. Advances carry a single rate; the
+# user may still override the computed VAT amount or record a zero-VAT advance.
+ADVANCE_VAT_RATE = Decimal('5')
+
+
+def split_amount_vat(entered, prices_include_vat, rate=ADVANCE_VAT_RATE):
+    """Return (net, vat) from a single entered figure.
+
+    exclusive: entered is the net amount; vat = net × rate%.
+    inclusive: entered is the gross amount; net = gross / (1 + rate%),
+    vat = gross − net.
+    """
+    from decimal import ROUND_HALF_UP
+
+    amt = entered if isinstance(entered, Decimal) else Decimal(str(entered or '0'))
+    q = Decimal('0.01')
+    if amt <= 0:
+        return Decimal('0.00'), Decimal('0.00')
+    if prices_include_vat:
+        net = (amt / (Decimal('1') + rate / Decimal('100'))).quantize(q, rounding=ROUND_HALF_UP)
+        vat = (amt - net).quantize(q, rounding=ROUND_HALF_UP)
+    else:
+        net = amt.quantize(q, rounding=ROUND_HALF_UP)
+        vat = (net * rate / Decimal('100')).quantize(q, rounding=ROUND_HALF_UP)
+    return net, vat
+
+
 # ---------------------------------------------------------------------------
 # MODULE 1 — Customer Advance
 # ---------------------------------------------------------------------------
@@ -35,6 +62,7 @@ class CustomerAdvance(BaseModel):
     STATUS_CHOICES = [
         ('draft', 'Draft'),
         ('posted', 'Posted'),
+        ('reversed', 'Reversed'),
     ]
 
     advance_number = models.CharField(max_length=60, unique=True, editable=False)
@@ -106,6 +134,10 @@ class CustomerAdvance(BaseModel):
         default=Decimal('0.00'),
         help_text='VAT 5% — auto-calculated but editable',
     )
+    prices_include_vat = models.BooleanField(
+        default=False,
+        help_text='If true, the entered amount is VAT-inclusive (gross); net and VAT are back-calculated.',
+    )
     total_amount = models.DecimalField(
         max_digits=15, decimal_places=2,
         default=Decimal('0.00'),
@@ -126,6 +158,22 @@ class CustomerAdvance(BaseModel):
         null=True, blank=True,
         related_name='customer_advance_receipts',
     )
+
+    # Reversal audit (set when the advance is reversed/cancelled).
+    reversal_journal = models.ForeignKey(
+        'finance.JournalEntry',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
+    )
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
+    )
+    reversal_reason = models.TextField(blank=True, default='')
 
     class Meta:
         ordering = ['-date', '-created_at']
@@ -303,6 +351,86 @@ class CustomerAdvance(BaseModel):
         self.save(update_fields=['cheque_cleared', 'cheque_clear_date', 'cheque_clearing_journal'])
         return journal
 
+    def reverse(self, user=None, reason=''):
+        """Reverse (cancel) this customer advance in full.
+
+        Un-applies every invoice allocation (restoring each invoice's balance),
+        reverses the cheque-clearing entry if any, then reverses the receipt
+        journal (backing out the advance VAT). Marks the advance reversed.
+        All work happens in one transaction.
+        """
+        from django.db import transaction
+        from django.db.models import F
+        from django.utils import timezone
+        from apps.sales.models import Invoice
+
+        if self.status != 'posted':
+            raise ValidationError('Only posted advances can be reversed.')
+
+        with transaction.atomic():
+            advance = CustomerAdvance.objects.select_for_update().get(pk=self.pk)
+            if advance.status != 'posted':
+                raise ValidationError('Only posted advances can be reversed.')
+
+            # 1. Un-apply every active application.
+            apps_qs = advance.applications.select_related('invoice').filter(is_active=True)
+            for app in apps_qs:
+                net_applied = (app.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'))
+                if advance.amount > 0 and advance.vat_amount > 0:
+                    vat_applied = (
+                        net_applied * advance.vat_amount / advance.amount
+                    ).quantize(Decimal('0.01'))
+                else:
+                    vat_applied = Decimal('0.00')
+                gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'))
+
+                if app.journal_entry_id and app.journal_entry.status == 'posted':
+                    app.journal_entry.reverse(user, reason=f'Reverse advance {advance.advance_number}')
+
+                invoice = Invoice.objects.select_for_update().get(pk=app.invoice_id)
+                new_paid = (invoice.paid_amount - gross_applied).quantize(Decimal('0.01'))
+                if new_paid < 0:
+                    new_paid = Decimal('0.00')
+                if new_paid >= invoice.total_amount and invoice.total_amount > 0:
+                    new_status = 'paid'
+                elif new_paid > 0:
+                    new_status = 'partial'
+                else:
+                    new_status = 'posted'
+                Invoice.objects.filter(pk=invoice.pk).update(
+                    paid_amount=new_paid, status=new_status,
+                )
+                app.is_active = False
+                app.save(update_fields=['is_active'])
+
+            # Reset in memory; written together with the audit fields below so a
+            # single save() can't resurrect the stale pre-reversal applied amount.
+            advance.applied_amount = Decimal('0.00')
+
+            # 2. Reverse the cheque-clearing journal (if the cheque was cleared).
+            if advance.cheque_clearing_journal_id and advance.cheque_clearing_journal.status == 'posted':
+                advance.cheque_clearing_journal.reverse(user, reason=f'Reverse advance {advance.advance_number}')
+
+            # 3. Reverse the receipt journal (backs out bank/VAT/advance legs).
+            reversal = None
+            if advance.journal_entry_id and advance.journal_entry.status == 'posted':
+                reversal = advance.journal_entry.reverse(
+                    user, reason=reason or f'Reversal of advance {advance.advance_number}',
+                )
+
+            advance.status = 'reversed'
+            advance.reversal_journal = reversal
+            advance.reversed_at = timezone.now()
+            advance.reversed_by = user
+            advance.reversal_reason = reason or ''
+            advance.save(update_fields=[
+                'status', 'reversal_journal', 'reversed_at', 'reversed_by', 'reversal_reason',
+                'applied_amount',
+            ])
+
+        self.refresh_from_db()
+        return reversal
+
 
 class CustomerAdvanceAttachment(BaseModel):
     """Files linked to a customer advance (e.g. cheque scan, receipt)."""
@@ -478,18 +606,20 @@ class VendorAdvance(BaseModel):
     Advance paid to a vendor before goods/services are billed.
 
     On POST:
-        Dr Advance to Vendor 1300  → amount
-        Cr Bank                    → amount
-        (NO VAT)
+        Dr Advance to Vendor 1300  → amount (net)
+        Dr Input VAT Recoverable   → vat_amount   (when vat_amount > 0)
+        Cr Bank                    → total_amount (gross)
 
-    On Apply to Bill:
-        Dr Accounts Payable 2000   → amount_applied
-        Cr Advance to Vendor 1300  → amount_applied
+    On Apply to Bill (proportional input VAT reversed so VAT is counted once):
+        Dr Accounts Payable 2000   → gross_applied
+        Cr Advance to Vendor 1300  → net_applied
+        Cr Input VAT Recoverable   → vat_applied
     """
 
     STATUS_CHOICES = [
         ('draft', 'Draft'),
         ('posted', 'Posted'),
+        ('reversed', 'Reversed'),
     ]
 
     advance_number = models.CharField(max_length=60, unique=True, editable=False)
@@ -556,7 +686,21 @@ class VendorAdvance(BaseModel):
         related_name='+',
     )
 
-    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    amount = models.DecimalField(max_digits=15, decimal_places=2, help_text='Amount excluding VAT')
+    vat_amount = models.DecimalField(
+        max_digits=15, decimal_places=2,
+        default=Decimal('0.00'),
+        help_text='Input VAT 5% — auto-calculated but editable',
+    )
+    prices_include_vat = models.BooleanField(
+        default=False,
+        help_text='If true, the entered amount is VAT-inclusive (gross); net and VAT are back-calculated.',
+    )
+    total_amount = models.DecimalField(
+        max_digits=15, decimal_places=2,
+        default=Decimal('0.00'),
+        help_text='amount + vat_amount (calculated)',
+    )
     applied_amount = models.DecimalField(
         max_digits=15, decimal_places=2,
         default=Decimal('0.00'),
@@ -571,6 +715,22 @@ class VendorAdvance(BaseModel):
         null=True, blank=True,
         related_name='vendor_advance_payments',
     )
+
+    # Reversal audit (set when the advance is reversed/cancelled).
+    reversal_journal = models.ForeignKey(
+        'finance.JournalEntry',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
+    )
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
+    )
+    reversal_reason = models.TextField(blank=True, default='')
 
     class Meta:
         ordering = ['-date', '-created_at']
@@ -587,12 +747,14 @@ class VendorAdvance(BaseModel):
     def save(self, *args, **kwargs):
         if not self.advance_number:
             self.advance_number = generate_number('VENDOR_ADVANCE', VendorAdvance, 'advance_number')
+        self.total_amount = (self.amount + self.vat_amount).quantize(Decimal('0.01'))
         super().save(*args, **kwargs)
 
     def post_to_accounting(self, user=None):
         """
-        Dr Advance to Vendor 1300  → amount
-        Cr Bank / Credit Card      → amount
+        Dr Advance to Vendor 1300  → amount (net)
+        Dr Input VAT Recoverable   → vat_amount   (only when vat_amount > 0)
+        Cr Bank / Credit Card      → total_amount (gross)
 
         For a credit-card advance the funds leg CREDITS the card's LIABILITY GL
         account (the company now owes the card issuer) instead of a bank/cash asset.
@@ -605,6 +767,8 @@ class VendorAdvance(BaseModel):
             raise ValidationError('Only draft advances can be posted.')
         if self.amount <= 0:
             raise ValidationError('Amount must be greater than zero.')
+        if self.vat_amount < 0:
+            raise ValidationError('VAT amount cannot be negative.')
 
         if self.payment_method == 'card':
             if not self.credit_card:
@@ -643,10 +807,20 @@ class VendorAdvance(BaseModel):
                 'Configure vendor_advance_asset in Finance → Account Mapping.'
             ),
         )
+        vat_account = None
+        if self.vat_amount > 0:
+            vat_account = AccountMapping.require_account(
+                'vendor_bill_vat',
+                not_configured_message=(
+                    'Input VAT (vendor_bill_vat) account is not mapped. '
+                    'Configure vendor_bill_vat in Finance → Account Mapping.'
+                ),
+            )
 
         Account.ensure_accounts_leaf_for_posting([
             ('funds account', funds_gl),
             ('vendor advance asset', adv_account),
+            ('input VAT', vat_account),
         ])
 
         journal = JournalEntry.objects.create(
@@ -665,12 +839,20 @@ class VendorAdvance(BaseModel):
             debit=self.amount,
             credit=Decimal('0.00'),
         )
+        if self.vat_amount > 0 and vat_account:
+            JournalEntryLine.objects.create(
+                journal_entry=journal,
+                account=vat_account,
+                description=f'Input VAT — {self.advance_number}',
+                debit=self.vat_amount,
+                credit=Decimal('0.00'),
+            )
         JournalEntryLine.objects.create(
             journal_entry=journal,
             account=funds_gl,
             description=funds_desc,
             debit=Decimal('0.00'),
-            credit=self.amount,
+            credit=self.total_amount,
         )
 
         journal.calculate_totals()
@@ -683,8 +865,8 @@ class VendorAdvance(BaseModel):
 
     def clear_cheque(self, clear_date, user=None):
         """Move a cleared (presented) cheque from the clearing account to the bank.
-            Dr PDC Issued (clearing) → amount
-            Cr Bank                  → amount
+            Dr PDC Issued (clearing) → total_amount (gross)
+            Cr Bank                  → total_amount (gross)
         """
         from apps.finance.models import (
             Account, JournalEntry, JournalEntryLine, AccountMapping, FiscalYear,
@@ -721,12 +903,12 @@ class VendorAdvance(BaseModel):
         JournalEntryLine.objects.create(
             journal_entry=journal, account=clearing_account,
             description=f'Clear cheque {self.cheque_number} — {self.vendor.name}',
-            debit=self.amount, credit=Decimal('0.00'),
+            debit=self.total_amount, credit=Decimal('0.00'),
         )
         JournalEntryLine.objects.create(
             journal_entry=journal, account=bank_gl,
             description=f'Cheque {self.cheque_number} presented from {self.bank_account.name}',
-            debit=Decimal('0.00'), credit=self.amount,
+            debit=Decimal('0.00'), credit=self.total_amount,
         )
         journal.calculate_totals()
         journal.post(user)
@@ -736,6 +918,84 @@ class VendorAdvance(BaseModel):
         self.cheque_clearing_journal = journal
         self.save(update_fields=['cheque_cleared', 'cheque_clear_date', 'cheque_clearing_journal'])
         return journal
+
+    def reverse(self, user=None, reason=''):
+        """Reverse (cancel) this vendor advance in full.
+
+        Un-applies every bill allocation (restoring each bill's balance),
+        reverses the cheque-clearing entry if any, then reverses the payment
+        journal (backing out the input VAT). Marks the advance reversed.
+        """
+        from django.db import transaction
+        from django.utils import timezone
+        from apps.purchase.models import VendorBill
+
+        if self.status != 'posted':
+            raise ValidationError('Only posted advances can be reversed.')
+
+        with transaction.atomic():
+            advance = VendorAdvance.objects.select_for_update().get(pk=self.pk)
+            if advance.status != 'posted':
+                raise ValidationError('Only posted advances can be reversed.')
+
+            # 1. Un-apply every active application.
+            apps_qs = advance.applications.select_related('bill').filter(is_active=True)
+            for app in apps_qs:
+                net_applied = (app.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'))
+                if advance.amount > 0 and advance.vat_amount > 0:
+                    vat_applied = (
+                        net_applied * advance.vat_amount / advance.amount
+                    ).quantize(Decimal('0.01'))
+                else:
+                    vat_applied = Decimal('0.00')
+                gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'))
+
+                if app.journal_entry_id and app.journal_entry.status == 'posted':
+                    app.journal_entry.reverse(user, reason=f'Reverse advance {advance.advance_number}')
+
+                bill = VendorBill.objects.select_for_update().get(pk=app.bill_id)
+                new_paid = (bill.paid_amount - gross_applied).quantize(Decimal('0.01'))
+                if new_paid < 0:
+                    new_paid = Decimal('0.00')
+                if new_paid >= bill.total_amount and bill.total_amount > 0:
+                    new_status = 'paid'
+                elif new_paid > 0:
+                    new_status = 'partial'
+                else:
+                    new_status = 'posted'
+                VendorBill.objects.filter(pk=bill.pk).update(
+                    paid_amount=new_paid, status=new_status,
+                )
+                app.is_active = False
+                app.save(update_fields=['is_active'])
+
+            # Reset in memory; written together with the audit fields below so a
+            # single save() can't resurrect the stale pre-reversal applied amount.
+            advance.applied_amount = Decimal('0.00')
+
+            # 2. Reverse the cheque-clearing journal (if the cheque was cleared).
+            if advance.cheque_clearing_journal_id and advance.cheque_clearing_journal.status == 'posted':
+                advance.cheque_clearing_journal.reverse(user, reason=f'Reverse advance {advance.advance_number}')
+
+            # 3. Reverse the payment journal (backs out funds/VAT/advance legs).
+            reversal = None
+            if advance.journal_entry_id and advance.journal_entry.status == 'posted':
+                reversal = advance.journal_entry.reverse(
+                    user, reason=reason or f'Reversal of advance {advance.advance_number}',
+                )
+
+            advance.status = 'reversed'
+            advance.reversal_journal = reversal
+            advance.reversed_at = timezone.now()
+            advance.reversed_by = user
+            advance.reversal_reason = reason or ''
+            advance.save(update_fields=[
+                'status', 'reversal_journal', 'reversed_at', 'reversed_by', 'reversal_reason',
+                'applied_amount',
+            ])
+
+        self.refresh_from_db()
+        return reversal
 
 
 class VendorAdvanceAttachment(BaseModel):
@@ -757,9 +1017,10 @@ class VendorAdvanceApplication(BaseModel):
     """
     Application of vendor advance against a posted vendor bill.
 
-    Journal:
-        Dr Accounts Payable 2000   → amount_applied
-        Cr Advance to Vendor 1300  → amount_applied
+    Journal (net N applied, proportional input VAT V = N × advance.vat/advance.amount):
+        Dr Accounts Payable 2000   → N + V (gross)
+        Cr Advance to Vendor 1300  → N
+        Cr Input VAT Recoverable   → V  (reverses advance input VAT; the bill re-claims it)
     """
     advance = models.ForeignKey(
         VendorAdvance,
@@ -820,23 +1081,32 @@ class VendorAdvanceApplication(BaseModel):
                     f'Amount exceeds advance balance (AED {advance_balance:,.2f}).'
                 )
 
+            net_applied = app.amount_applied.quantize(Decimal('0.01'))
+            if advance.amount > 0 and advance.vat_amount > 0:
+                vat_applied = (
+                    net_applied * advance.vat_amount / advance.amount
+                ).quantize(Decimal('0.01'))
+            else:
+                vat_applied = Decimal('0.00')
+            gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'))
+
             bill_balance = (bill.total_amount - bill.paid_amount).quantize(Decimal('0.01'))
-            if app.amount_applied > bill_balance:
+            if gross_applied > bill_balance:
                 raise ValidationError(
-                    f'Amount exceeds bill balance due (AED {bill_balance:,.2f}).'
+                    f'Application total AED {gross_applied:,.2f} (incl. VAT) exceeds '
+                    f'bill balance due (AED {bill_balance:,.2f}).'
                 )
 
             FiscalYear.validate_posting_allowed(app.date)
 
             ap_account = AccountMapping.require_account('vendor_bill_payable')
             adv_account = AccountMapping.require_account('vendor_advance_asset')
+            vat_account = AccountMapping.require_account('vendor_bill_vat') if vat_applied > 0 else None
 
             if not ap_account:
                 raise ValidationError('Accounts Payable (2000) account not configured.')
             if not adv_account:
                 raise ValidationError('Advance to Vendor (1320) account not configured.')
-
-            amount_applied = app.amount_applied.quantize(Decimal('0.01'))
 
             journal = JournalEntry.objects.create(
                 date=app.date,
@@ -854,7 +1124,7 @@ class VendorAdvanceApplication(BaseModel):
                 journal_entry=journal,
                 account=ap_account,
                 description=f'AP clearing — {bill.bill_number}',
-                debit=amount_applied,
+                debit=gross_applied,
                 credit=Decimal('0.00'),
             )
             JournalEntryLine.objects.create(
@@ -862,8 +1132,16 @@ class VendorAdvanceApplication(BaseModel):
                 account=adv_account,
                 description=f'Apply vendor advance {advance.advance_number}',
                 debit=Decimal('0.00'),
-                credit=amount_applied,
+                credit=net_applied,
             )
+            if vat_applied > 0 and vat_account:
+                JournalEntryLine.objects.create(
+                    journal_entry=journal,
+                    account=vat_account,
+                    description=f'Reverse advance input VAT — {advance.advance_number}',
+                    debit=Decimal('0.00'),
+                    credit=vat_applied,
+                )
 
             journal.calculate_totals()
             journal.post(user)
@@ -872,12 +1150,12 @@ class VendorAdvanceApplication(BaseModel):
             app.save(update_fields=['journal_entry'])
 
             VendorAdvance.objects.filter(pk=advance.pk).update(
-                applied_amount=F('applied_amount') + amount_applied,
+                applied_amount=F('applied_amount') + net_applied,
             )
-            new_paid = (bill.paid_amount + amount_applied).quantize(Decimal('0.01'))
+            new_paid = (bill.paid_amount + gross_applied).quantize(Decimal('0.01'))
             new_status = 'paid' if new_paid >= bill.total_amount else 'partial'
             VendorBill.objects.filter(pk=bill.pk).update(
-                paid_amount=F('paid_amount') + amount_applied,
+                paid_amount=F('paid_amount') + gross_applied,
                 status=new_status,
             )
 

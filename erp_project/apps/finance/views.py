@@ -4879,6 +4879,8 @@ def advances_report(request):
                 'balance': adv.balance,
                 'status': adv.get_status_display(),
                 'posted': adv.status == 'posted',
+                'reversed': adv.status == 'reversed',
+                'reverse_url': reverse('advances:customer_advance_reverse', args=[adv.pk]),
                 'created_by': adv.created_by,
                 'links': links,
                 'converted': adv.applied_amount > 0,
@@ -4914,19 +4916,22 @@ def advances_report(request):
                 'party_url': reverse('advances:vendor_detail', args=[adv.vendor_id]),
                 'project': None,
                 'amount': adv.amount,
-                'vat': Decimal('0.00'),
-                'total': adv.amount,
+                'vat': adv.vat_amount,
+                'total': adv.total_amount,
                 'applied': adv.applied_amount,
                 'balance': adv.balance,
                 'status': adv.get_status_display(),
                 'posted': adv.status == 'posted',
+                'reversed': adv.status == 'reversed',
+                'reverse_url': reverse('advances:vendor_advance_reverse', args=[adv.pk]),
                 'created_by': adv.created_by,
                 'links': links,
                 'converted': adv.applied_amount > 0,
                 'fully_applied': adv.balance <= 0 and adv.applied_amount > 0,
             })
             totals['amount'] += adv.amount
-            totals['total'] += adv.amount
+            totals['vat'] += adv.vat_amount
+            totals['total'] += adv.total_amount
             totals['applied'] += adv.applied_amount
             totals['balance'] += adv.balance
 

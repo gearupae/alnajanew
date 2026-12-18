@@ -18,7 +18,7 @@
             <span class="text-muted">Customer Advance — {{ advance.customer.name }}</span>
         </div>
         <div class="d-flex gap-2">
-            {% if can_edit %}
+            {% if can_edit and advance.status != 'reversed' %}
             <a href="{% url 'advances:customer_advance_edit' advance.pk %}" class="btn btn-outline-secondary">
                 <i class="fas fa-edit me-2"></i>Edit
             </a>
@@ -41,12 +41,59 @@
                 <i class="fas fa-stamp me-2"></i>Clear cheque
             </button>
             {% endif %}
+            {% if can_edit and advance.status == 'posted' %}
+            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reverseModal">
+                <i class="fas fa-rotate-left me-2"></i>Reverse
+            </button>
+            {% endif %}
             <a href="{% url 'crm:customer_detail' advance.customer.pk %}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left me-1"></i>Back
             </a>
         </div>
     </div>
+    {% if advance.status == 'reversed' %}
+    <div class="alert alert-secondary mt-3 mb-0 py-2 small">
+        <i class="fas fa-rotate-left me-1"></i>This advance has been <strong>reversed</strong>
+        {% if advance.reversed_at %}on {{ advance.reversed_at|date:"d/m/Y H:i" }}{% endif %}.
+        {% if advance.reversal_journal %}
+        Reversal journal:
+        <a href="{% url 'finance:journal_detail' advance.reversal_journal.pk %}" class="text-decoration-none">{{ advance.reversal_journal.entry_number }}</a>.
+        {% endif %}
+        All invoice allocations were un-applied and the VAT backed out.
+        {% if advance.reversal_reason %}<br>Reason: {{ advance.reversal_reason }}{% endif %}
+    </div>
+    {% endif %}
 </div>
+
+{% if can_edit and advance.status == 'posted' %}
+<div class="modal fade" id="reverseModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" action="{% url 'advances:customer_advance_reverse' advance.pk %}">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title">Reverse advance {{ advance.advance_number }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-muted small mb-2">
+            This reverses the receipt journal (backing out the VAT), un-applies every invoice
+            allocation (each invoice becomes outstanding again), and marks the advance
+            <strong>reversed</strong>. The original entries are kept and locked for audit.
+            To change amounts, reverse and create a new advance.
+          </p>
+          <label class="form-label">Reason (optional)</label>
+          <input type="text" name="reason" class="form-control" maxlength="200" placeholder="e.g. recorded in error">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger">Reverse advance</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 {% if can_edit and advance.payment_method == 'cheque' and advance.status == 'posted' and not advance.cheque_cleared %}
 <div class="modal fade" id="clearChequeModal" tabindex="-1" aria-hidden="true">
