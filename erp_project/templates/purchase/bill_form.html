@@ -807,6 +807,22 @@ function initAllBillInventorySelect2() {
     });
 }
 
+function initAccountSelect2(selectEl) {
+    if (!selectEl || typeof $ === 'undefined' || !$.fn.select2) return;
+    const $el = $(selectEl);
+    if ($el.data('select2')) return;
+    $el.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        placeholder: 'Default expense account',
+        dropdownCssClass: 'bill-header-select2-dropdown',
+    });
+}
+
+function initAllAccountSelect2() {
+    document.querySelectorAll('#itemsBody .item-account').forEach(initAccountSelect2);
+}
+
 function getTaxCodeOptions(selectedId) {
     let options = '<option value="">-- No Tax (Out of Scope) --</option>';
     taxCodes.forEach(tc => {
@@ -966,6 +982,8 @@ function addItemRow(description = '', quantity = '1', unitPrice = '0', taxCodeId
     }
     tbody.appendChild(newRow);
     initBillRowInventorySelect(newRow, inventoryItemId);
+    const accSel = newRow.querySelector('.item-account');
+    if (accSel) initAccountSelect2(accSel);
     formCount++;
     document.getElementById('id_items-TOTAL_FORMS').value = formCount;
     const qtyInput = newRow.querySelector('.item-qty');
@@ -1604,6 +1622,7 @@ document.addEventListener('DOMContentLoaded', function() {
     initBillHeaderSelect2();
     setTimeout(loadBillAdvances, 400);
     initAllBillInventorySelect2();
+    initAllAccountSelect2();
     document.querySelectorAll('.item-row').forEach(row => {
         const qty = row.querySelector('.item-qty');
         if (qty) {
