@@ -226,6 +226,7 @@
                                 <th>Date</th>
                                 <th>Reference #</th>
                                 <th>Note</th>
+                                <th>Method</th>
                                 <th class="text-end">Amount</th>
                                 <th class="text-end">Balance</th>
                                 <th>Status</th>
@@ -242,6 +243,10 @@
                                     </a>
                                 </td>
                                 <td class="text-muted">{{ adv.reference|default:"—" }}</td>
+                                <td>
+                                    {{ adv.get_payment_method_display }}
+                                    {% if adv.payment_method == 'cheque' and adv.cheque_number %}<div class="small text-muted">Chq {{ adv.cheque_number }}</div>{% endif %}
+                                </td>
                                 <td class="text-end">AED {{ adv.amount|floatformat:2|intcomma }}</td>
                                 <td class="text-end fw-semibold">AED {{ adv.balance|floatformat:2|intcomma }}</td>
                                 <td>
