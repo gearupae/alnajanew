@@ -30,12 +30,42 @@
                 </button>
             </form>
             {% endif %}
+            {% if can_edit and advance.payment_method == 'cheque' and advance.status == 'posted' and not advance.cheque_cleared %}
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#clearChequeModal">
+                <i class="fas fa-stamp me-2"></i>Clear cheque
+            </button>
+            {% endif %}
             <a href="{% url 'advances:vendor_detail' advance.vendor.pk %}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left me-1"></i>Back
             </a>
         </div>
     </div>
 </div>
+
+{% if can_edit and advance.payment_method == 'cheque' and advance.status == 'posted' and not advance.cheque_cleared %}
+<div class="modal fade" id="clearChequeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" action="{% url 'advances:vendor_advance_clear_cheque' advance.pk %}">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title">Clear cheque {{ advance.cheque_number }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-muted small">Records the date the cheque was presented/cleared and moves it from <strong>PDC Issued</strong> into the bank account. No VAT or double posting — this is a balance-sheet reclassification only.</p>
+          <label class="form-label">Cleared on <span class="text-danger">*</span></label>
+          <input type="date" name="clear_date" class="form-control" value="{{ today }}" required>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Clear cheque</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <div class="row g-4">
     <div class="col-lg-8">
@@ -87,6 +117,21 @@
                     <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Cheque Date</div>
     <div class="overview-value">{{ advance.cheque_date|date:"d/m/Y"|default:"—" }}</div>
+</div>
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque Status</div>
+    <div class="overview-value">
+        {% if advance.cheque_cleared %}
+            <span class="badge bg-success">Cleared {{ advance.cheque_clear_date|date:"d/m/Y" }}</span>
+            {% if advance.cheque_clearing_journal %}
+            <a href="{% url 'finance:journal_detail' advance.cheque_clearing_journal.pk %}" class="small text-decoration-none ms-1">{{ advance.cheque_clearing_journal.entry_number }}</a>
+            {% endif %}
+        {% elif advance.status == 'posted' %}
+            <span class="badge bg-warning text-dark">Uncleared</span>
+        {% else %}
+            <span class="text-muted">—</span>
+        {% endif %}
+    </div>
 </div>
                     {% endif %}
                     <div class="col-6 col-md-4 col-xl-3">
@@ -199,6 +244,44 @@
                     No applications yet.
                     {% endif %}
                 </p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Attachments -->
+        <div class="card border-0 shadow-sm mt-4">
+            <div class="card-header bg-transparent py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-semibold"><i class="fas fa-paperclip me-2 text-primary"></i>Attachments</h6>
+            </div>
+            <div class="card-body">
+                {% if advance.attachments.all %}
+                <ul class="list-group list-group-flush mb-3">
+                    {% for att in advance.attachments.all %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <a href="{{ att.file.url }}" target="_blank" rel="noopener" class="text-decoration-none text-truncate">
+                            <i class="fas fa-file me-2"></i>{{ att.filename|default:att.file.name }}
+                        </a>
+                        <span class="text-nowrap">
+                            <span class="text-muted small me-2">{{ att.created_at|date:"d/m/Y" }}</span>
+                            {% if can_edit %}
+                            <form method="post" action="{% url 'advances:vendor_advance_attachment_delete' advance.pk att.pk %}" class="d-inline" onsubmit="return confirm('Remove this attachment?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Remove"><i class="fas fa-trash"></i></button>
+                            </form>
+                            {% endif %}
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted small mb-3">No attachments yet.</p>
+                {% endif %}
+                {% if can_edit %}
+                <form method="post" action="{% url 'advances:vendor_advance_attachment_add' advance.pk %}" enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
+                    {% csrf_token %}
+                    <input type="file" name="files" class="form-control form-control-sm" multiple required>
+                    <button type="submit" class="btn btn-sm btn-primary text-nowrap"><i class="fas fa-upload me-1"></i>Upload</button>
+                </form>
                 {% endif %}
             </div>
         </div>

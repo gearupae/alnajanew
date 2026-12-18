@@ -1751,6 +1751,18 @@ class ExpenseClaim(BaseModel):
     cheque_bank = models.CharField(max_length=200, blank=True, default='')
     cheque_date = models.DateField(null=True, blank=True)
 
+    # Cheque clearing (post-now-clear-later): a cheque payment posts to a
+    # clearing account (PDC Issued) on the payment date, then a separate
+    # clearing entry moves it to the bank when the cheque is presented/cleared.
+    cheque_cleared = models.BooleanField(default=False)
+    cheque_clear_date = models.DateField(null=True, blank=True)
+    cheque_clearing_journal = models.ForeignKey(
+        'finance.JournalEntry',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
+    )
+
     # Reversal tracking (set when a paid claim is reversed/voided)
     reversed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1929,8 +1941,16 @@ class ExpenseClaim(BaseModel):
         else:
             if not bank_account.gl_account:
                 raise ValidationError("Bank account has no linked GL account.")
-            funds_account = bank_account.gl_account
-            funds_label = f"Payment to {self.employee.get_full_name()}"
+            if cheque_number:
+                # Cheque issued: hold in a clearing account (PDC Issued) until
+                # the cheque is presented/cleared against the bank.
+                funds_account = AccountMapping.get_account_or_default('cheque_clearing_outbound', '2050')
+                if not funds_account:
+                    raise ValidationError('Cheque clearing account (PDC Issued, 2050) is not configured.')
+                funds_label = f"Cheque {cheque_number} issued to {self.employee.get_full_name()} (pending clearing)"
+            else:
+                funds_account = bank_account.gl_account
+                funds_label = f"Payment to {self.employee.get_full_name()}"
 
         # Clear the same payable that was credited on approval.
         employee_payable = AccountMapping.get_account('expense_claim_clear', raise_error=False)
@@ -1990,6 +2010,66 @@ class ExpenseClaim(BaseModel):
             'cheque_number', 'cheque_bank', 'cheque_date',
         ])
 
+        return journal
+
+    @property
+    def paid_by_cheque(self):
+        return bool(self.cheque_number and self.paid_from_bank_id)
+
+    def clear_cheque(self, clear_date, user=None):
+        """Move a cleared (presented) cheque from the clearing account to the bank.
+            Dr PDC Issued (clearing) → total_amount
+            Cr Bank                  → total_amount
+        """
+        from apps.finance.models import (
+            Account, JournalEntry, JournalEntryLine, AccountMapping, FiscalYear,
+        )
+        if not self.paid_by_cheque:
+            raise ValidationError('Only cheque payments can be cleared.')
+        if self.status != 'paid':
+            raise ValidationError('Pay the claim before clearing the cheque.')
+        if self.cheque_cleared:
+            raise ValidationError('This cheque has already been cleared.')
+        if not clear_date:
+            raise ValidationError('Select the date the cheque cleared.')
+        if not self.paid_from_bank or not self.paid_from_bank.gl_account:
+            raise ValidationError('The payment bank account has no linked GL account.')
+
+        FiscalYear.validate_posting_allowed(clear_date)
+        clearing_account = AccountMapping.get_account_or_default('cheque_clearing_outbound', '2050')
+        if not clearing_account:
+            raise ValidationError('Cheque clearing account (PDC Issued, 2050) is not configured.')
+        bank_gl = self.paid_from_bank.gl_account
+        Account.ensure_accounts_leaf_for_posting([
+            ('cheque clearing', clearing_account),
+            ('bank account', bank_gl),
+        ])
+
+        journal = JournalEntry.objects.create(
+            date=clear_date,
+            reference=f'CLR-{self.claim_number}',
+            description=f'Cheque cleared: {self.cheque_number} — {self.employee.get_full_name()}',
+            entry_type='standard',
+            source_module='payment',
+            source_id=self.pk,
+        )
+        JournalEntryLine.objects.create(
+            journal_entry=journal, account=clearing_account,
+            description=f'Clear cheque {self.cheque_number} — {self.employee.get_full_name()}',
+            debit=self.total_amount, credit=Decimal('0.00'),
+        )
+        JournalEntryLine.objects.create(
+            journal_entry=journal, account=bank_gl,
+            description=f'Cheque {self.cheque_number} presented from {self.paid_from_bank.name}',
+            debit=Decimal('0.00'), credit=self.total_amount,
+        )
+        journal.calculate_totals()
+        journal.post(user)
+
+        self.cheque_cleared = True
+        self.cheque_clear_date = clear_date
+        self.cheque_clearing_journal = journal
+        self.save(update_fields=['cheque_cleared', 'cheque_clear_date', 'cheque_clearing_journal'])
         return journal
 
     def reverse_claim(self, user=None, reason=''):

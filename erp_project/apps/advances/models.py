@@ -87,6 +87,18 @@ class CustomerAdvance(BaseModel):
     )
     cheque_date = models.DateField(null=True, blank=True)
 
+    # Cheque clearing (post-now-clear-later): a cheque advance posts to a
+    # clearing account (PDC / Cheques in Hand) on the document date, then a
+    # separate clearing entry moves it to the bank when the cheque clears.
+    cheque_cleared = models.BooleanField(default=False)
+    cheque_clear_date = models.DateField(null=True, blank=True)
+    cheque_clearing_journal = models.ForeignKey(
+        'finance.JournalEntry',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
+    )
+
     # Amounts
     amount = models.DecimalField(max_digits=15, decimal_places=2, help_text='Amount excluding VAT')
     vat_amount = models.DecimalField(
@@ -165,8 +177,15 @@ class CustomerAdvance(BaseModel):
                 raise ValidationError('Select the bank account the advance was received into.')
             if not self.bank_account.gl_account:
                 raise ValidationError('Bank account has no linked GL account. Configure in Finance → Bank Accounts.')
-            funds_gl = self.bank_account.gl_account
-            funds_desc = f'Advance from {self.customer.name}'
+            if self.payment_method == 'cheque':
+                # Cheque received: hold in a clearing account until it clears.
+                funds_gl = AccountMapping.get_account_or_default('cheque_clearing_inbound', '1050')
+                if not funds_gl:
+                    raise ValidationError('Cheque clearing account (PDC / Cheques in Hand, 1050) is not configured.')
+                funds_desc = f'Cheque {self.cheque_number} received from {self.customer.name} (pending clearing)'
+            else:
+                funds_gl = self.bank_account.gl_account
+                funds_desc = f'Advance from {self.customer.name}'
 
         FiscalYear.validate_posting_allowed(self.date)
 
@@ -227,6 +246,77 @@ class CustomerAdvance(BaseModel):
         self.status = 'posted'
         self.save(update_fields=['journal_entry', 'status'])
         return journal
+
+    def clear_cheque(self, clear_date, user=None):
+        """Move a cleared cheque from the clearing account into the bank.
+            Dr Bank                            → total_amount
+            Cr PDC / Cheques in Hand (clearing) → total_amount
+        """
+        from apps.finance.models import (
+            Account, JournalEntry, JournalEntryLine, AccountMapping, FiscalYear,
+        )
+        if self.payment_method != 'cheque':
+            raise ValidationError('Only cheque advances can be cleared.')
+        if self.status != 'posted':
+            raise ValidationError('Post the advance before clearing the cheque.')
+        if self.cheque_cleared:
+            raise ValidationError('This cheque has already been cleared.')
+        if not clear_date:
+            raise ValidationError('Select the date the cheque cleared.')
+        if not self.bank_account or not self.bank_account.gl_account:
+            raise ValidationError('Select the bank account (with a linked GL account) before clearing.')
+
+        FiscalYear.validate_posting_allowed(clear_date)
+        clearing_account = AccountMapping.get_account_or_default('cheque_clearing_inbound', '1050')
+        if not clearing_account:
+            raise ValidationError('Cheque clearing account (PDC / Cheques in Hand, 1050) is not configured.')
+        bank_gl = self.bank_account.gl_account
+        Account.ensure_accounts_leaf_for_posting([
+            ('bank account', bank_gl),
+            ('cheque clearing', clearing_account),
+        ])
+
+        journal = JournalEntry.objects.create(
+            date=clear_date,
+            reference=f'CLR-{self.advance_number}',
+            description=f'Cheque cleared: {self.cheque_number} — {self.customer.name}',
+            entry_type='standard',
+            source_module='sales',
+            source_id=self.pk,
+        )
+        JournalEntryLine.objects.create(
+            journal_entry=journal, account=bank_gl,
+            description=f'Cheque {self.cheque_number} cleared into {self.bank_account.name}',
+            debit=self.total_amount, credit=Decimal('0.00'),
+        )
+        JournalEntryLine.objects.create(
+            journal_entry=journal, account=clearing_account,
+            description=f'Clear cheque {self.cheque_number} — {self.customer.name}',
+            debit=Decimal('0.00'), credit=self.total_amount,
+        )
+        journal.calculate_totals()
+        journal.post(user)
+
+        self.cheque_cleared = True
+        self.cheque_clear_date = clear_date
+        self.cheque_clearing_journal = journal
+        self.save(update_fields=['cheque_cleared', 'cheque_clear_date', 'cheque_clearing_journal'])
+        return journal
+
+
+class CustomerAdvanceAttachment(BaseModel):
+    """Files linked to a customer advance (e.g. cheque scan, receipt)."""
+    advance = models.ForeignKey(
+        CustomerAdvance, on_delete=models.CASCADE, related_name='attachments',
+    )
+    file = models.FileField(upload_to='customer_advance_attachments/%Y/%m/')
+    filename = models.CharField(max_length=255, blank=True, help_text='Original filename for display')
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return self.filename or (self.file.name if self.file else str(self.pk))
 
 
 class CustomerAdvanceApplication(BaseModel):
@@ -454,6 +544,18 @@ class VendorAdvance(BaseModel):
     )
     cheque_date = models.DateField(null=True, blank=True)
 
+    # Cheque clearing (post-now-clear-later): a cheque advance posts to a
+    # clearing account (PDC Issued) on the document date, then a separate
+    # clearing entry moves it to the bank when the cheque is presented/cleared.
+    cheque_cleared = models.BooleanField(default=False)
+    cheque_clear_date = models.DateField(null=True, blank=True)
+    cheque_clearing_journal = models.ForeignKey(
+        'finance.JournalEntry',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
+    )
+
     amount = models.DecimalField(max_digits=15, decimal_places=2)
     applied_amount = models.DecimalField(
         max_digits=15, decimal_places=2,
@@ -521,8 +623,16 @@ class VendorAdvance(BaseModel):
                 raise ValidationError('Select the bank account the advance was paid from.')
             if not self.bank_account.gl_account:
                 raise ValidationError('Bank account has no linked GL account.')
-            funds_gl = self.bank_account.gl_account
-            funds_desc = f'Payment for advance {self.advance_number}'
+            if self.payment_method == 'cheque':
+                # Cheque issued: hold in a clearing account (PDC Issued) until
+                # the cheque is presented/cleared against the bank.
+                funds_gl = AccountMapping.get_account_or_default('cheque_clearing_outbound', '2050')
+                if not funds_gl:
+                    raise ValidationError('Cheque clearing account (PDC Issued, 2050) is not configured.')
+                funds_desc = f'Cheque {self.cheque_number} issued to {self.vendor.name} (pending clearing)'
+            else:
+                funds_gl = self.bank_account.gl_account
+                funds_desc = f'Payment for advance {self.advance_number}'
 
         FiscalYear.validate_posting_allowed(self.date)
 
@@ -570,6 +680,77 @@ class VendorAdvance(BaseModel):
         self.status = 'posted'
         self.save(update_fields=['journal_entry', 'status'])
         return journal
+
+    def clear_cheque(self, clear_date, user=None):
+        """Move a cleared (presented) cheque from the clearing account to the bank.
+            Dr PDC Issued (clearing) → amount
+            Cr Bank                  → amount
+        """
+        from apps.finance.models import (
+            Account, JournalEntry, JournalEntryLine, AccountMapping, FiscalYear,
+        )
+        if self.payment_method != 'cheque':
+            raise ValidationError('Only cheque advances can be cleared.')
+        if self.status != 'posted':
+            raise ValidationError('Post the advance before clearing the cheque.')
+        if self.cheque_cleared:
+            raise ValidationError('This cheque has already been cleared.')
+        if not clear_date:
+            raise ValidationError('Select the date the cheque cleared.')
+        if not self.bank_account or not self.bank_account.gl_account:
+            raise ValidationError('Select the bank account (with a linked GL account) before clearing.')
+
+        FiscalYear.validate_posting_allowed(clear_date)
+        clearing_account = AccountMapping.get_account_or_default('cheque_clearing_outbound', '2050')
+        if not clearing_account:
+            raise ValidationError('Cheque clearing account (PDC Issued, 2050) is not configured.')
+        bank_gl = self.bank_account.gl_account
+        Account.ensure_accounts_leaf_for_posting([
+            ('cheque clearing', clearing_account),
+            ('bank account', bank_gl),
+        ])
+
+        journal = JournalEntry.objects.create(
+            date=clear_date,
+            reference=f'CLR-{self.advance_number}',
+            description=f'Cheque cleared: {self.cheque_number} — {self.vendor.name}',
+            entry_type='standard',
+            source_module='purchase',
+            source_id=self.pk,
+        )
+        JournalEntryLine.objects.create(
+            journal_entry=journal, account=clearing_account,
+            description=f'Clear cheque {self.cheque_number} — {self.vendor.name}',
+            debit=self.amount, credit=Decimal('0.00'),
+        )
+        JournalEntryLine.objects.create(
+            journal_entry=journal, account=bank_gl,
+            description=f'Cheque {self.cheque_number} presented from {self.bank_account.name}',
+            debit=Decimal('0.00'), credit=self.amount,
+        )
+        journal.calculate_totals()
+        journal.post(user)
+
+        self.cheque_cleared = True
+        self.cheque_clear_date = clear_date
+        self.cheque_clearing_journal = journal
+        self.save(update_fields=['cheque_cleared', 'cheque_clear_date', 'cheque_clearing_journal'])
+        return journal
+
+
+class VendorAdvanceAttachment(BaseModel):
+    """Files linked to a vendor advance (e.g. cheque scan, payment proof)."""
+    advance = models.ForeignKey(
+        VendorAdvance, on_delete=models.CASCADE, related_name='attachments',
+    )
+    file = models.FileField(upload_to='vendor_advance_attachments/%Y/%m/')
+    filename = models.CharField(max_length=255, blank=True, help_text='Original filename for display')
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return self.filename or (self.file.name if self.file else str(self.pk))
 
 
 class VendorAdvanceApplication(BaseModel):

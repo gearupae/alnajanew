@@ -28,10 +28,13 @@ from .forms import (
 from .models import (
     CustomerAdvance,
     CustomerAdvanceApplication,
+    CustomerAdvanceAttachment,
     SecurityChequeOutward,
     VendorAdvance,
     VendorAdvanceApplication,
+    VendorAdvanceAttachment,
 )
+from django.utils.dateparse import parse_date
 
 
 def _can(user, module, ptype):
@@ -294,6 +297,58 @@ def customer_advance_post(request, pk):
             messages.error(request, f'Error posting: {detail}')
         except Exception as exc:
             messages.error(request, f'Error posting: {exc}')
+    return redirect('advances:customer_advance_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def customer_advance_clear_cheque(request, pk):
+    advance = get_object_or_404(CustomerAdvance, pk=pk, is_active=True)
+    if not _can(request.user, 'crm', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:customer_advance_detail', pk=pk)
+    clear_date = parse_date(request.POST.get('clear_date') or '')
+    try:
+        journal = advance.clear_cheque(clear_date, user=request.user)
+        messages.success(request, f'Cheque cleared. Journal: {journal.entry_number}')
+    except ValidationError as exc:
+        messages.error(request, '; '.join(getattr(exc, 'messages', [str(exc)])))
+    except Exception as exc:
+        messages.error(request, f'Error clearing cheque: {exc}')
+    return redirect('advances:customer_advance_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def customer_advance_attachment_add(request, pk):
+    advance = get_object_or_404(CustomerAdvance, pk=pk, is_active=True)
+    if not _can(request.user, 'crm', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:customer_advance_detail', pk=pk)
+    files = request.FILES.getlist('files') or request.FILES.getlist('file')
+    count = 0
+    for f in files:
+        CustomerAdvanceAttachment.objects.create(
+            advance=advance, file=f, filename=f.name, created_by=request.user,
+        )
+        count += 1
+    if count:
+        messages.success(request, f'{count} attachment(s) uploaded.')
+    else:
+        messages.error(request, 'No file selected.')
+    return redirect('advances:customer_advance_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def customer_advance_attachment_delete(request, pk, att_pk):
+    advance = get_object_or_404(CustomerAdvance, pk=pk, is_active=True)
+    if not _can(request.user, 'crm', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:customer_advance_detail', pk=pk)
+    att = get_object_or_404(CustomerAdvanceAttachment, pk=att_pk, advance=advance)
+    att.delete()
+    messages.success(request, 'Attachment removed.')
     return redirect('advances:customer_advance_detail', pk=pk)
 
 
@@ -593,6 +648,58 @@ def vendor_advance_post(request, pk):
             messages.success(request, f'Advance {advance.advance_number} posted to accounting.')
         except (ValidationError, Exception) as exc:
             messages.error(request, f'Error posting: {exc}')
+    return redirect('advances:vendor_advance_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def vendor_advance_clear_cheque(request, pk):
+    advance = get_object_or_404(VendorAdvance, pk=pk, is_active=True)
+    if not _can(request.user, 'purchase', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:vendor_advance_detail', pk=pk)
+    clear_date = parse_date(request.POST.get('clear_date') or '')
+    try:
+        journal = advance.clear_cheque(clear_date, user=request.user)
+        messages.success(request, f'Cheque cleared. Journal: {journal.entry_number}')
+    except ValidationError as exc:
+        messages.error(request, '; '.join(getattr(exc, 'messages', [str(exc)])))
+    except Exception as exc:
+        messages.error(request, f'Error clearing cheque: {exc}')
+    return redirect('advances:vendor_advance_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def vendor_advance_attachment_add(request, pk):
+    advance = get_object_or_404(VendorAdvance, pk=pk, is_active=True)
+    if not _can(request.user, 'purchase', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:vendor_advance_detail', pk=pk)
+    files = request.FILES.getlist('files') or request.FILES.getlist('file')
+    count = 0
+    for f in files:
+        VendorAdvanceAttachment.objects.create(
+            advance=advance, file=f, filename=f.name, created_by=request.user,
+        )
+        count += 1
+    if count:
+        messages.success(request, f'{count} attachment(s) uploaded.')
+    else:
+        messages.error(request, 'No file selected.')
+    return redirect('advances:vendor_advance_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def vendor_advance_attachment_delete(request, pk, att_pk):
+    advance = get_object_or_404(VendorAdvance, pk=pk, is_active=True)
+    if not _can(request.user, 'purchase', 'edit'):
+        messages.error(request, 'Permission denied.')
+        return redirect('advances:vendor_advance_detail', pk=pk)
+    att = get_object_or_404(VendorAdvanceAttachment, pk=att_pk, advance=advance)
+    att.delete()
+    messages.success(request, 'Attachment removed.')
     return redirect('advances:vendor_advance_detail', pk=pk)
 
 

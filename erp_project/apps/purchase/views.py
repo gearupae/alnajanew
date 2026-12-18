@@ -2421,7 +2421,12 @@ class ExpenseClaimDetailView(PermissionRequiredMixin, DetailView):
         context['can_reject'] = can_approve and self.object.status == 'submitted'
         context['can_pay'] = has_permission and self.object.status == 'approved'
         context['can_reverse'] = can_approve and self.object.status == 'paid'
-        
+        context['can_clear_cheque'] = (
+            has_permission and self.object.status == 'paid'
+            and self.object.paid_by_cheque and not self.object.cheque_cleared
+        )
+        context['today'] = date.today().isoformat()
+
         # Payment form for approved claims
         if self.object.status == 'approved':
             context['payment_form'] = ExpenseClaimPaymentForm(initial={'payment_date': date.today()})
@@ -2555,7 +2560,26 @@ def expenseclaim_pay(request, pk):
             for field, errors in form.errors.items():
                 for error in errors:
                     messages.error(request, f'{field}: {error}')
-    
+
+    return redirect('purchase:expenseclaim_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def expenseclaim_clear_cheque(request, pk):
+    """Clear a cheque-paid expense claim (move from clearing account to bank)."""
+    claim = get_object_or_404(ExpenseClaim, pk=pk)
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'purchase', 'edit')):
+        messages.error(request, 'Permission denied.')
+        return redirect('purchase:expenseclaim_detail', pk=pk)
+    clear_date = parse_date(request.POST.get('clear_date') or '')
+    try:
+        journal = claim.clear_cheque(clear_date, user=request.user)
+        messages.success(request, f'Cheque cleared. Journal: {journal.entry_number}')
+    except ValidationError as exc:
+        messages.error(request, '; '.join(getattr(exc, 'messages', [str(exc)])))
+    except Exception as exc:
+        messages.error(request, f'Error clearing cheque: {exc}')
     return redirect('purchase:expenseclaim_detail', pk=pk)
 
 

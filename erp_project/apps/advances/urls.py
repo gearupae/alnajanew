@@ -39,6 +39,21 @@ urlpatterns = [
         name='customer_advance_apply',
     ),
     path(
+        'customer-advances/<int:pk>/clear-cheque/',
+        views.customer_advance_clear_cheque,
+        name='customer_advance_clear_cheque',
+    ),
+    path(
+        'customer-advances/<int:pk>/attachments/add/',
+        views.customer_advance_attachment_add,
+        name='customer_advance_attachment_add',
+    ),
+    path(
+        'customer-advances/<int:pk>/attachments/<int:att_pk>/delete/',
+        views.customer_advance_attachment_delete,
+        name='customer_advance_attachment_delete',
+    ),
+    path(
         'customer-advances/<int:pk>/receipt/',
         views.customer_advance_receipt_pdf,
         name='customer_advance_receipt_pdf',
@@ -76,6 +91,21 @@ urlpatterns = [
         'vendor-advances/<int:pk>/apply/',
         views.vendor_advance_apply,
         name='vendor_advance_apply',
+    ),
+    path(
+        'vendor-advances/<int:pk>/clear-cheque/',
+        views.vendor_advance_clear_cheque,
+        name='vendor_advance_clear_cheque',
+    ),
+    path(
+        'vendor-advances/<int:pk>/attachments/add/',
+        views.vendor_advance_attachment_add,
+        name='vendor_advance_attachment_add',
+    ),
+    path(
+        'vendor-advances/<int:pk>/attachments/<int:att_pk>/delete/',
+        views.vendor_advance_attachment_delete,
+        name='vendor_advance_attachment_delete',
     ),
 
     # -----------------------------------------------------------------------

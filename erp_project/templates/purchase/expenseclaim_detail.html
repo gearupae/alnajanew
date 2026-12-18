@@ -33,6 +33,11 @@
             <i class="fas fa-times me-2"></i>Reject
         </button>
         {% endif %}
+        {% if can_clear_cheque %}
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#clearChequeModal">
+            <i class="fas fa-stamp me-2"></i>Clear cheque
+        </button>
+        {% endif %}
         {% if can_reverse %}
         <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#reverseModal">
             <i class="fas fa-undo me-2"></i>Reverse Claim
@@ -40,6 +45,31 @@
         {% endif %}
     </div>
 </div>
+
+{% if can_clear_cheque %}
+<div class="modal fade" id="clearChequeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" action="{% url 'purchase:expenseclaim_clear_cheque' claim.pk %}">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title">Clear cheque {{ claim.cheque_number }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-muted small">Records the date the cheque was presented/cleared and moves it from <strong>PDC Issued</strong> into the bank account. No VAT or double posting — this is a balance-sheet reclassification only.</p>
+          <label class="form-label">Cleared on <span class="text-danger">*</span></label>
+          <input type="date" name="clear_date" class="form-control" value="{{ today }}" required>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Clear cheque</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <div class="row">
     <div class="col-md-8">
@@ -361,6 +391,19 @@
                     <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Cheque date</div>
     <div class="overview-value">{{ claim.cheque_date|date:"d/m/Y"|default:"—" }}</div>
+</div>
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Cheque status</div>
+    <div class="overview-value">
+        {% if claim.cheque_cleared %}
+            <span class="badge bg-success">Cleared {{ claim.cheque_clear_date|date:"d/m/Y" }}</span>
+            {% if claim.cheque_clearing_journal %}
+            <a href="{% url 'finance:journal_detail' claim.cheque_clearing_journal.pk %}" class="small text-decoration-none ms-1">{{ claim.cheque_clearing_journal.entry_number }}</a>
+            {% endif %}
+        {% else %}
+            <span class="badge bg-warning text-dark">Uncleared</span>
+        {% endif %}
+    </div>
 </div>
                     {% endif %}
                     <div class="col-6 col-md-4 col-xl-3">

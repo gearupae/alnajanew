@@ -98,6 +98,7 @@ urlpatterns = [
     path('expense-claims/<int:pk>/approve/', views.expenseclaim_approve, name='expenseclaim_approve'),
     path('expense-claims/<int:pk>/reject/', views.expenseclaim_reject, name='expenseclaim_reject'),
     path('expense-claims/<int:pk>/pay/', views.expenseclaim_pay, name='expenseclaim_pay'),
+    path('expense-claims/<int:pk>/clear-cheque/', views.expenseclaim_clear_cheque, name='expenseclaim_clear_cheque'),
     path('expense-claims/<int:pk>/reverse/', views.expenseclaim_reverse, name='expenseclaim_reverse'),
     
     # Recurring Expenses (NEW)
