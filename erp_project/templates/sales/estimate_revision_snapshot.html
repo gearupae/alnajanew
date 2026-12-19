@@ -84,7 +84,7 @@
             </div>
         </div>
 
-        <div class="card mb-4">
+        <div class="card mb-4 estimate-line-items-section">
             <div class="card-header bg-transparent py-3">
                 <h6 class="mb-0 fw-semibold"><i class="fas fa-list-ul me-2 text-dark"></i>Line items</h6>
             </div>
@@ -110,7 +110,7 @@
                             </tr>
                             {% endif %}
                             {% for item in group.items %}
-                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}{% if forloop.last %} estimate-group-end{% endif %}">
                                 <td>
                                     {{ item.description }}
                                     {% if item.inventory_item %}<br><small class="text-muted">{{ item.inventory_item.item_code }}</small>{% endif %}
@@ -125,6 +125,9 @@
                                 <td class="text-end fw-medium">{{ item.total|add:item.vat_amount|floatformat:2 }}</td>
                             </tr>
                             {% endfor %}
+                            {% if not forloop.last %}
+                            <tr class="estimate-group-spacer" aria-hidden="true"><td colspan="7"></td></tr>
+                            {% endif %}
                             {% empty %}
                             <tr>
                                 <td colspan="7" class="text-center text-muted py-4">No items in this revision</td>

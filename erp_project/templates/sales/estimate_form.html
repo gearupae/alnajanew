@@ -722,7 +722,7 @@
     </div>
 
     <!-- Line Items -->
-    <div class="card mb-4">
+    <div class="card mb-4 estimate-line-items-section">
         <div id="lineItemsCardHeader" class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h6 class="mb-0 fw-semibold"><i class="fas fa-list me-2"></i>Line items</h6>
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -2583,12 +2583,14 @@ function clearEstimateGroupBandClasses(row) {
     for (let i = 0; i < ESTIMATE_GROUP_BAND_COUNT; i++) {
         row.classList.remove(ESTIMATE_GROUP_BAND_PREFIX + i);
     }
+    row.classList.remove('estimate-group-end');
 }
 
 function applyEstimateGroupRowBands() {
     const rows = getVisibleEstimateRows();
     let prevGroup = null;
     let bandIdx = 0;
+    const banded = [];
     rows.forEach(function(row) {
         clearEstimateGroupBandClasses(row);
         if (isTrailingEmptyRow(row)) return;
@@ -2600,7 +2602,14 @@ function applyEstimateGroupRowBands() {
         if (prevGroup !== null && g !== prevGroup) bandIdx += 1;
         prevGroup = g;
         row.classList.add(ESTIMATE_GROUP_BAND_PREFIX + (bandIdx % ESTIMATE_GROUP_BAND_COUNT));
+        banded.push({ row: row, g: g });
     });
+    for (let i = 0; i < banded.length; i++) {
+        const next = banded[i + 1];
+        if (!next || next.g !== banded[i].g) {
+            banded[i].row.classList.add('estimate-group-end');
+        }
+    }
 }
 
 function bindLineItemsTableEvents() {

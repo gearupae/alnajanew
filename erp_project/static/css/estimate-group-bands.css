@@ -1,4 +1,6 @@
-/* Distinct pastel bands per line-item group (estimate form + detail; not PDF). */
+/* Estimate line items: group bands, gaps, and enlarged section (screen only — not PDF). */
+
+/* —— Group background colors —— */
 .estimate-items-table tr.item-row.estimate-group-band-0 > td,
 .estimate-detail-items-table tr.estimate-group-band-0 > td { background-color: #e0e7ff; }
 .estimate-items-table tr.item-row.estimate-group-band-1 > td,
@@ -11,3 +13,78 @@
 .estimate-detail-items-table tr.estimate-group-band-4 > td { background-color: #fbcfe8; }
 .estimate-items-table tr.item-row.estimate-group-band-5 > td,
 .estimate-detail-items-table tr.estimate-group-band-5 > td { background-color: #bae6fd; }
+
+/* —— ~10px breathing room after each group block —— */
+.estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-end > td,
+.estimate-line-items-section .estimate-detail-items-table tr.estimate-group-end > td {
+    border-bottom: 10px solid #fff;
+}
+
+.estimate-line-items-section .estimate-group-spacer td {
+    height: 10px;
+    padding: 0 !important;
+    border: none !important;
+    background: #fff !important;
+    line-height: 0;
+    font-size: 0;
+}
+
+/* —— Slightly larger line-items section only —— */
+.estimate-line-items-section .card-header h6 {
+    font-size: 1.05rem;
+}
+
+.estimate-line-items-section .estimate-items-table,
+.estimate-line-items-section .estimate-detail-items-table {
+    font-size: 0.9375rem;
+}
+
+.estimate-line-items-section .estimate-items-table th,
+.estimate-line-items-section .estimate-items-table td,
+.estimate-line-items-section .estimate-detail-items-table th,
+.estimate-line-items-section .estimate-detail-items-table td {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+}
+
+.estimate-line-items-section .main-content .estimate-items-table thead th,
+.estimate-line-items-section .estimate-detail-items-table thead th {
+    font-size: 0.8rem;
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+}
+
+.estimate-line-items-section .estimate-items-table .form-control,
+.estimate-line-items-section .estimate-items-table .form-select {
+    font-size: 0.875rem;
+    padding-top: 0.32rem;
+    padding-bottom: 0.32rem;
+    min-height: calc(1.5em + 0.55rem + 2px);
+}
+
+.estimate-line-items-section .estimate-items-table .items-col-inventory .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
+    font-size: 0.875rem !important;
+    padding-top: 0.28rem !important;
+    padding-bottom: 0.28rem !important;
+}
+
+.estimate-line-items-section .estimate-items-table .row-net,
+.estimate-line-items-section .estimate-items-table .row-gross,
+.estimate-line-items-section .estimate-detail-items-table .fw-medium {
+    font-size: 0.9375rem;
+}
+
+.estimate-line-items-section .line-items-table-wrap {
+    max-height: min(78vh, 46rem);
+}
+
+.estimate-line-items-section .line-items-scroll-block,
+.estimate-line-items-section .line-items-totals-wrap {
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
+}
+
+.estimate-line-items-section .table-responsive {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+}
