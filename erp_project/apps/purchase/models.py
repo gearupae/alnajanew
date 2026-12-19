@@ -1793,6 +1793,31 @@ class ExpenseClaim(BaseModel):
         self.save(update_fields=['total_amount', 'total_vat'])
 
     @property
+    def display_description(self):
+        """Best available description for lists.
+
+        The claim-level ``description`` is optional and usually left blank
+        (detail is entered per line item), so fall back to the line-item
+        descriptions, then to the category summary.
+        """
+        own = (self.description or '').strip()
+        if own:
+            return own
+        line_descs = [
+            d.strip()
+            for d in self.items.values_list('description', flat=True)
+            if d and d.strip()
+        ]
+        if line_descs:
+            # De-duplicate while keeping order.
+            seen = []
+            for d in line_descs:
+                if d not in seen:
+                    seen.append(d)
+            return ', '.join(seen)
+        return self.category_summary
+
+    @property
     def category_summary(self):
         """Distinct expense categories on this claim, as display labels, for lists."""
         mapping = dict(ExpenseClaimItem.CATEGORY_CHOICES)

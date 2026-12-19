@@ -2239,7 +2239,9 @@ class ExpenseClaimListView(PermissionRequiredMixin, ListView):
     paginate_by = 25
     
     def get_queryset(self):
-        queryset = ExpenseClaim.objects.filter(is_active=True).select_related('employee', 'project')
+        queryset = ExpenseClaim.objects.filter(is_active=True).select_related(
+            'employee', 'project'
+        ).prefetch_related('items')
         
         status = self.request.GET.get('status')
         if status:

@@ -157,7 +157,7 @@
                             </a>
                         </td>
                         <td>{{ claim.employee.get_full_name|default:claim.employee.username }}</td>
-                        <td class="small" style="max-width: 22rem;">{{ claim.description|default:"—"|truncatechars:80 }}</td>
+                        <td class="small" style="max-width: 22rem;">{{ claim.display_description|default:"—"|truncatechars:80 }}</td>
                         <td class="small">{{ claim.category_summary|default:"—" }}</td>
                         <td>{{ claim.claim_date|date:"d/m/Y" }}</td>
                         <td class="text-end fw-bold">{{ claim.total_amount|floatformat:2|intcomma }}</td>
