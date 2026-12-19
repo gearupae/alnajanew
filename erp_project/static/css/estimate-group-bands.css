@@ -14,19 +14,13 @@
 .estimate-items-table tr.item-row.estimate-group-band-5 > td,
 .estimate-detail-items-table tr.estimate-group-band-5 > td { background-color: #bae6fd; }
 
-/* —— ~10px breathing room after each group block —— */
+/* —— 12px light-red gap between groups (not part of group band colors) —— */
+.estimate-line-items-section {
+    --estimate-group-gap-color: #ffe4e6;
+}
 .estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-end > td,
 .estimate-line-items-section .estimate-detail-items-table tr.estimate-group-end > td {
-    border-bottom: 10px solid #fff;
-}
-
-.estimate-line-items-section .estimate-group-spacer td {
-    height: 10px;
-    padding: 0 !important;
-    border: none !important;
-    background: #fff !important;
-    line-height: 0;
-    font-size: 0;
+    border-bottom: 12px solid var(--estimate-group-gap-color);
 }
 
 /* —— Slightly larger line-items section only —— */

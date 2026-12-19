@@ -302,7 +302,7 @@
                             {% endif %}
                             {% for row in group.items %}
                             {% with item=row.item %}
-                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}{% if forloop.last and not group.name %} estimate-group-end{% endif %}">
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}{% if forloop.last and not group.name and not forloop.parentloop.last %} estimate-group-end{% endif %}">
                                 <td>
                                     {{ item.description }}
                                     {% if item.inventory_item %}<br><small class="text-muted">{{ item.inventory_item.item_code }}</small>{% endif %}

@@ -2606,7 +2606,7 @@ function applyEstimateGroupRowBands() {
     });
     for (let i = 0; i < banded.length; i++) {
         const next = banded[i + 1];
-        if (!next || next.g !== banded[i].g) {
+        if (next && next.g !== banded[i].g) {
             banded[i].row.classList.add('estimate-group-end');
         }
     }
