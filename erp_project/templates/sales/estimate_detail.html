@@ -3,7 +3,7 @@
 {% load text_extras %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}">
+<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}?v=20261219-gap">
 <style>
 .estimate-status-badge-approved {
     background-color: #e0e7ff !important;
@@ -302,7 +302,7 @@
                             {% endif %}
                             {% for row in group.items %}
                             {% with item=row.item %}
-                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}{% if forloop.last and not group.name and not forloop.parentloop.last %} estimate-group-end{% endif %}">
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
                                 <td>
                                     {{ item.description }}
                                     {% if item.inventory_item %}<br><small class="text-muted">{{ item.inventory_item.item_code }}</small>{% endif %}
@@ -321,13 +321,13 @@
                             {% endwith %}
                             {% endfor %}
                             {% if group.name %}
-                            <tr class="estimate-group-band-{{ group.band_index|default:0 }} estimate-group-end">
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
                                 <td colspan="8" class="text-end fw-semibold small">{{ group.name }} total</td>
                                 <td class="text-end fw-semibold">AED {{ group.line_total|floatformat:2 }}</td>
                             </tr>
                             {% endif %}
                             {% if not forloop.last %}
-                            <tr class="estimate-group-spacer" aria-hidden="true"><td colspan="9"></td></tr>
+                            <tr class="estimate-group-gap" aria-hidden="true"><td colspan="9"></td></tr>
                             {% endif %}
                             {% empty %}
                             <tr>

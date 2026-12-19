@@ -1,26 +1,28 @@
 /* Estimate line items: group bands, gaps, and enlarged section (screen only — not PDF). */
 
-/* —— Group background colors —— */
-.estimate-items-table tr.item-row.estimate-group-band-0 > td,
-.estimate-detail-items-table tr.estimate-group-band-0 > td { background-color: #e0e7ff; }
-.estimate-items-table tr.item-row.estimate-group-band-1 > td,
-.estimate-detail-items-table tr.estimate-group-band-1 > td { background-color: #dbeafe; }
-.estimate-items-table tr.item-row.estimate-group-band-2 > td,
-.estimate-detail-items-table tr.estimate-group-band-2 > td { background-color: #d1fae5; }
-.estimate-items-table tr.item-row.estimate-group-band-3 > td,
-.estimate-detail-items-table tr.estimate-group-band-3 > td { background-color: #fef3c7; }
-.estimate-items-table tr.item-row.estimate-group-band-4 > td,
-.estimate-detail-items-table tr.estimate-group-band-4 > td { background-color: #fbcfe8; }
-.estimate-items-table tr.item-row.estimate-group-band-5 > td,
-.estimate-detail-items-table tr.estimate-group-band-5 > td { background-color: #bae6fd; }
+/* —— Group background colors (never use gap red on these rows) —— */
+.estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-band-0 > td,
+.estimate-line-items-section .estimate-detail-items-table tr.estimate-group-band-0 > td { background-color: #e0e7ff !important; }
+.estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-band-1 > td,
+.estimate-line-items-section .estimate-detail-items-table tr.estimate-group-band-1 > td { background-color: #dbeafe !important; }
+.estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-band-2 > td,
+.estimate-line-items-section .estimate-detail-items-table tr.estimate-group-band-2 > td { background-color: #d1fae5 !important; }
+.estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-band-3 > td,
+.estimate-line-items-section .estimate-detail-items-table tr.estimate-group-band-3 > td { background-color: #fef3c7 !important; }
+.estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-band-4 > td,
+.estimate-line-items-section .estimate-detail-items-table tr.estimate-group-band-4 > td { background-color: #fbcfe8 !important; }
+.estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-band-5 > td,
+.estimate-line-items-section .estimate-detail-items-table tr.estimate-group-band-5 > td { background-color: #bae6fd !important; }
 
-/* —— 12px light-red gap between groups (not part of group band colors) —— */
-.estimate-line-items-section {
-    --estimate-group-gap-color: #ffe4e6;
-}
-.estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-end > td,
-.estimate-line-items-section .estimate-detail-items-table tr.estimate-group-end > td {
-    border-bottom: 12px solid var(--estimate-group-gap-color);
+/* —— 12px light-red gap row between groups only —— */
+.estimate-line-items-section tr.estimate-group-gap > td {
+    height: 12px;
+    padding: 0 !important;
+    border: 0 !important;
+    background-color: #ffe4e6 !important;
+    line-height: 0;
+    font-size: 0;
+    vertical-align: middle;
 }
 
 /* —— Slightly larger line-items section only —— */

@@ -3,7 +3,7 @@
 {% load static %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}">
+<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}?v=20261219-gap">
 <style>
 .estimate-detail-items-table thead th {
     font-size: 0.7rem;
@@ -110,7 +110,7 @@
                             </tr>
                             {% endif %}
                             {% for item in group.items %}
-                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}{% if forloop.last and not forloop.parentloop.last %} estimate-group-end{% endif %}">
+                            <tr class="estimate-group-band-{{ group.band_index|default:0 }}">
                                 <td>
                                     {{ item.description }}
                                     {% if item.inventory_item %}<br><small class="text-muted">{{ item.inventory_item.item_code }}</small>{% endif %}
@@ -126,7 +126,7 @@
                             </tr>
                             {% endfor %}
                             {% if not forloop.last %}
-                            <tr class="estimate-group-spacer" aria-hidden="true"><td colspan="7"></td></tr>
+                            <tr class="estimate-group-gap" aria-hidden="true"><td colspan="7"></td></tr>
                             {% endif %}
                             {% empty %}
                             <tr>

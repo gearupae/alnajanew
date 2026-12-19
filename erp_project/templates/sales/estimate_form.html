@@ -2,7 +2,7 @@
 {% load static %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}">
+<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}?v=20261219-gap">
 <style>
 /* Line items: fixed header + scrollable body (inventory names stay visible) */
 .line-items-scroll-block {
@@ -2610,6 +2610,22 @@ function applyEstimateGroupRowBands() {
             banded[i].row.classList.add('estimate-group-end');
         }
     }
+    syncEstimateGroupGapRows();
+}
+
+function syncEstimateGroupGapRows() {
+    const tbody = document.getElementById('itemsBody');
+    if (!tbody) return;
+    tbody.querySelectorAll('tr.estimate-group-gap').forEach(function(row) { row.remove(); });
+    tbody.querySelectorAll('tr.item-row.estimate-group-end').forEach(function(endRow) {
+        const gap = document.createElement('tr');
+        gap.className = 'estimate-group-gap';
+        gap.setAttribute('aria-hidden', 'true');
+        const td = document.createElement('td');
+        td.colSpan = 32;
+        gap.appendChild(td);
+        endRow.insertAdjacentElement('afterend', gap);
+    });
 }
 
 function bindLineItemsTableEvents() {
