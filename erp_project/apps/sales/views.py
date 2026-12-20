@@ -1963,6 +1963,7 @@ def _build_estimate_pdf_context(request, estimate, *, proforma_invoice=None, for
         'amount_words': amount_words,
         'vat_summary': vat_summary,
         'pdf_item_groups': build_pdf_item_groups(estimate),
+        'invoice_stamp_url': _pdf_media_absolute_url(request, company.invoice_stamp_image, **media_kw),
         'is_pdf': True,
     }
     return merge_pdf_branding(request, context, for_weasyprint=for_weasyprint)
@@ -3822,6 +3823,17 @@ def invoice_payment_receipt_pdf(request, invoice_pk, payment_pk):
         compact_pdf_header_for_payment_receipt(invoice, payment),
         for_weasyprint=output_format == 'pdf',
     )
+
+    # Receipt voucher: show the company logo as the faint watermark.
+    from apps.core.pdf_branding import pdf_media_absolute_url
+    _logo_url = pdf_media_absolute_url(
+        request, getattr(context.get('company'), 'logo', None),
+        for_weasyprint=output_format == 'pdf',
+    )
+    if _logo_url:
+        context['pdf_show_watermark'] = True
+        context['pdf_watermark_url'] = _logo_url
+        context['pdf_watermark_page_url'] = _logo_url
 
     if output_format == 'pdf':
         try:

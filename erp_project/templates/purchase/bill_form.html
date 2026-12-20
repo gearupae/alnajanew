@@ -218,9 +218,14 @@
     <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h6 class="mb-0 fw-semibold">Line Items</h6>
-            <button type="button" class="btn btn-sm btn-primary" onclick="addItemRow()">
-                <i class="fas fa-plus me-1"></i>Add Item
-            </button>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-primary" onclick="addItemRow()">
+                    <i class="fas fa-plus me-1"></i>Add Item
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="addItemRow('', '1', '0', null, '', '', '', '', false, '', 'service')">
+                    <i class="fas fa-plus me-1"></i>Add Service Line
+                </button>
+            </div>
         </div>
         <div class="card-body p-0">
             {{ items_formset.management_form }}
@@ -251,7 +256,13 @@
                                 {{ item_form.id }}
                                 {{ item_form.purchase_order_item }}
                                 <input type="hidden" name="{{ item_form.prefix }}-is_vat_inclusive" value="{% if item_form.is_vat_inclusive.value %}on{% elif item_form.instance.pk and item_form.instance.is_vat_inclusive %}on{% endif %}">
-                                <select class="form-select form-select-sm bill-inventory-select" aria-label="Search inventory item"></select>
+                                <select class="form-select form-select-sm bill-line-type mb-1" aria-label="Line type">
+                                    <option value="inventory">Inventory item</option>
+                                    <option value="service">Service / free text</option>
+                                </select>
+                                <span class="bill-inv-wrap"><select class="form-select form-select-sm bill-inventory-select" aria-label="Search inventory item"></select></span>
+                                <input type="text" class="form-control form-control-sm bill-service-desc d-none" placeholder="Service description"
+                                       value="{{ item_form.description.value|default:'' }}">
                                 <input type="hidden" name="{{ item_form.prefix }}-inventory_picker" class="bill-inventory-picker-id"
                                        value="{{ line_meta.inventory_id }}">
                                 <input type="hidden" name="{{ item_form.prefix }}-description" class="bill-description-input"
@@ -800,10 +811,66 @@ function initBillRowInventorySelect(row, inventoryItemId) {
     syncBillDescriptionFromSelect(selectEl, row, { forcePrice: false });
 }
 
+function billRowIsService(row) {
+    const sel = row.querySelector('.bill-line-type');
+    return sel ? sel.value === 'service' : false;
+}
+
+function setBillRowLineType(row, type) {
+    const invWrap = row.querySelector('.bill-inv-wrap');
+    const serviceInput = row.querySelector('.bill-service-desc');
+    const descInput = row.querySelector('.bill-description-input');
+    const pickerInput = row.querySelector('.bill-inventory-picker-id');
+    const invSelect = row.querySelector('.bill-inventory-select');
+    if (type === 'service') {
+        if (invWrap) invWrap.classList.add('d-none');
+        if (serviceInput) serviceInput.classList.remove('d-none');
+        if (pickerInput) pickerInput.value = '';
+        row.dataset.inventoryItemId = '';
+        // Keep the typed service text as the line description.
+        if (serviceInput && descInput) descInput.value = (serviceInput.value || '').trim();
+    } else {
+        if (invWrap) invWrap.classList.remove('d-none');
+        if (serviceInput) serviceInput.classList.add('d-none');
+        if (invSelect && !$(invSelect).data('select2')) {
+            initBillRowInventorySelect(row);
+        }
+    }
+}
+
+function initBillRowLineType(row, forcedType) {
+    const sel = row.querySelector('.bill-line-type');
+    if (!sel) return;
+    let type = forcedType;
+    if (!type) {
+        // Existing rows: a row with no inventory id but a description is a
+        // free-text/service line; otherwise treat it as an inventory line.
+        const invId = (row.querySelector('.bill-inventory-picker-id')?.value || row.dataset.inventoryItemId || '').trim();
+        const desc = (row.querySelector('.bill-description-input')?.value || '').trim();
+        type = (!invId && desc) ? 'service' : 'inventory';
+    }
+    sel.value = type;
+    setBillRowLineType(row, type);
+    if (!sel.dataset.ltBound) {
+        sel.dataset.ltBound = '1';
+        sel.addEventListener('change', function () { setBillRowLineType(row, sel.value); });
+        const serviceInput = row.querySelector('.bill-service-desc');
+        if (serviceInput) {
+            serviceInput.addEventListener('input', function () {
+                const descInput = row.querySelector('.bill-description-input');
+                if (descInput) descInput.value = (serviceInput.value || '').trim();
+            });
+        }
+    }
+}
+
 function initAllBillInventorySelect2() {
     document.querySelectorAll('#itemsBody .item-row').forEach(function (row) {
         if (row.style.display === 'none') return;
-        initBillRowInventorySelect(row);
+        initBillRowLineType(row);
+        if (!billRowIsService(row)) {
+            initBillRowInventorySelect(row);
+        }
     });
 }
 
@@ -938,7 +1005,7 @@ function applyPoQtyCells(row, receivedQty, totalBilledQty, maxBillable, requires
     }
 }
 
-function addItemRow(description = '', quantity = '1', unitPrice = '0', taxCodeId = null, poItemId = '', maxBillable = '', receivedQty = '', totalBilledQty = '', requiresWholeQty = false, inventoryItemId = '') {
+function addItemRow(description = '', quantity = '1', unitPrice = '0', taxCodeId = null, poItemId = '', maxBillable = '', receivedQty = '', totalBilledQty = '', requiresWholeQty = false, inventoryItemId = '', lineType = 'inventory') {
     const tbody = document.getElementById('itemsBody');
     const newRow = document.createElement('tr');
     newRow.className = 'item-row';
@@ -963,7 +1030,7 @@ function addItemRow(description = '', quantity = '1', unitPrice = '0', taxCodeId
     const qtyMaxAttr = billableCap !== '' ? ` max="${billableCap}"` : '';
     const safeDesc = escapeHtml(description).replace(/"/g, '&quot;');
     newRow.innerHTML = `
-        <td class="bill-item-cell">${poItemField}<input type="hidden" name="items-${formCount}-is_vat_inclusive" value=""><select class="form-select form-select-sm bill-inventory-select" aria-label="Search inventory item"></select><input type="hidden" name="items-${formCount}-inventory_picker" class="bill-inventory-picker-id" value="${inventoryItemId || ''}"><input type="hidden" name="items-${formCount}-description" class="bill-description-input" value="${safeDesc}"></td>
+        <td class="bill-item-cell">${poItemField}<input type="hidden" name="items-${formCount}-is_vat_inclusive" value=""><select class="form-select form-select-sm bill-line-type mb-1" aria-label="Line type"><option value="inventory">Inventory item</option><option value="service">Service / free text</option></select><span class="bill-inv-wrap"><select class="form-select form-select-sm bill-inventory-select" aria-label="Search inventory item"></select></span><input type="text" class="form-control form-control-sm bill-service-desc d-none" placeholder="Service description" value="${safeDesc}"><input type="hidden" name="items-${formCount}-inventory_picker" class="bill-inventory-picker-id" value="${inventoryItemId || ''}"><input type="hidden" name="items-${formCount}-description" class="bill-description-input" value="${safeDesc}"></td>
         <td><select name="items-${formCount}-account" class="form-select form-select-sm item-account" aria-label="GL account">${getExpenseAccountOptions(defaultExpenseAccountId)}</select></td>
         <td class="text-center po-qty-col"><span class="item-received-qty text-muted">${receivedDisplay}</span></td>
         <td class="bill-qty-col"><input type="number" name="items-${formCount}-quantity" class="form-control form-control-sm item-qty text-center" value="${quantity}" step="${qtyStep}" min="${qtyMin}" inputmode="${qtyInputMode}"${qtyMaxAttr} onchange="calculateRowTotal(this)" onblur="clampBillQtyInput(this); calculateRowTotal(this);">${billableHint}</td>
@@ -981,7 +1048,10 @@ function addItemRow(description = '', quantity = '1', unitPrice = '0', taxCodeId
         newRow.dataset.inventoryItemId = String(inventoryItemId);
     }
     tbody.appendChild(newRow);
-    initBillRowInventorySelect(newRow, inventoryItemId);
+    if (lineType !== 'service') {
+        initBillRowInventorySelect(newRow, inventoryItemId);
+    }
+    initBillRowLineType(newRow, lineType);
     const accSel = newRow.querySelector('.item-account');
     if (accSel) initAccountSelect2(accSel);
     formCount++;
@@ -1644,6 +1714,15 @@ document.addEventListener('DOMContentLoaded', function() {
         billForm.addEventListener('submit', function (e) {
             document.querySelectorAll('#itemsBody .item-row').forEach(function (row) {
                 if (row.style.display === 'none') return;
+                if (billRowIsService(row)) {
+                    // Service line: use the typed description, no inventory item.
+                    const serviceInput = row.querySelector('.bill-service-desc');
+                    const descInput = row.querySelector('.bill-description-input');
+                    if (serviceInput && descInput) descInput.value = (serviceInput.value || '').trim();
+                    const pickerInput = row.querySelector('.bill-inventory-picker-id');
+                    if (pickerInput) pickerInput.value = '';
+                    return;
+                }
                 const sel = row.querySelector('.bill-inventory-select');
                 if (sel) {
                     syncBillDescriptionFromSelect(sel, row, { forcePrice: false });

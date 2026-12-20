@@ -335,21 +335,39 @@ class PurchaseOrder(BaseModel):
         default=False,
         help_text='If true, unit prices on line items include VAT',
     )
+
+    DISCOUNT_TYPE_CHOICES = [
+        ('none', 'None'),
+        ('percent', 'Percentage'),
+        ('amount', 'Fixed amount'),
+    ]
+    discount_type = models.CharField(
+        max_length=20,
+        choices=DISCOUNT_TYPE_CHOICES,
+        default='none',
+    )
+    discount_value = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
+    discount_applied = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        help_text='Last calculated discount amount on subtotal (excl. VAT)',
+    )
     round_off = models.DecimalField(
         max_digits=15,
         decimal_places=2,
         default=Decimal('0.00'),
         help_text='Adjustment applied to grand total (e.g. fils rounding)',
     )
-    
+
     # Amounts
     subtotal = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
     vat_amount = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
     total_amount = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
-    
+
     class Meta:
         ordering = ['-created_at']
-    
+
     def __str__(self):
         return f"{self.po_number} - {self.vendor.name}"
     
@@ -368,13 +386,56 @@ class PurchaseOrder(BaseModel):
 
         return po_terms_for_pdf(self)
     
+    def compute_discount_amount(self, subtotal: Decimal) -> Decimal:
+        subtotal = subtotal if isinstance(subtotal, Decimal) else Decimal(str(subtotal or '0'))
+        if self.discount_type == 'percent' and self.discount_value > 0:
+            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'))
+        if self.discount_type == 'amount' and self.discount_value > 0:
+            return min(self.discount_value, subtotal).quantize(Decimal('0.01'))
+        return Decimal('0.00')
+
+    @staticmethod
+    def allocate_line_discounts(items, subtotal: Decimal, discount_amt: Decimal) -> list:
+        if not items or discount_amt <= 0 or subtotal <= 0:
+            return [Decimal('0.00')] * len(items)
+        allocations = []
+        remaining = discount_amt
+        last_idx = len(items) - 1
+        for idx, item in enumerate(items):
+            if idx == last_idx:
+                allocations.append(remaining.quantize(Decimal('0.01')))
+                continue
+            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'))
+            allocations.append(share)
+            remaining -= share
+        return allocations
+
+    def discounted_line_amounts(self, items=None):
+        items = list(items if items is not None else self.items.all())
+        subtotal = sum((item.total for item in items), Decimal('0.00'))
+        discount_amt = self.compute_discount_amount(subtotal)
+        allocations = self.allocate_line_discounts(items, subtotal, discount_amt)
+        result = []
+        for item, line_disc in zip(items, allocations):
+            line_net = (item.total - line_disc).quantize(Decimal('0.01'))
+            line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'))
+            result.append((line_net, line_vat))
+        return result, subtotal, discount_amt
+
     def calculate_totals(self):
-        items = self.items.all()
-        self.subtotal = sum(item.total for item in items)
-        self.vat_amount = sum(item.vat_amount for item in items)
+        items = list(self.items.all())
+        line_amounts, subtotal, discount_amt = self.discounted_line_amounts(items)
+        vat_sum = sum((lv for _, lv in line_amounts), Decimal('0.00'))
         round_off = self.round_off if self.round_off is not None else Decimal('0.00')
-        self.total_amount = (self.subtotal + self.vat_amount + round_off).quantize(Decimal('0.01'))
-        self.save(update_fields=['subtotal', 'vat_amount', 'total_amount'])
+        self.subtotal = subtotal
+        self.discount_applied = discount_amt
+        self.vat_amount = vat_sum
+        self.total_amount = (
+            subtotal - discount_amt + vat_sum + round_off
+        ).quantize(Decimal('0.01'))
+        self.save(update_fields=[
+            'subtotal', 'vat_amount', 'total_amount', 'discount_applied',
+        ])
 
 
 class PurchaseOrderItem(models.Model):

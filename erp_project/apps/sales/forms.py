@@ -53,7 +53,7 @@ class EstimateForm(forms.ModelForm):
             'date', 'valid_until',
             'discount_type', 'discount_value', 'prices_include_vat', 'round_off',
             'show_rates_on_pdf', 'show_group_totals_on_pdf',
-            'show_brand_name_on_pdf',
+            'show_brand_name_on_pdf', 'show_stamp_on_pdf',
             'notes', 'terms_and_conditions',
             'authorized_signature',
         ]
@@ -88,6 +88,9 @@ class EstimateForm(forms.ModelForm):
             'show_brand_name_on_pdf': forms.CheckboxInput(
                 attrs={'class': 'form-check-input', 'role': 'switch'},
             ),
+            'show_stamp_on_pdf': forms.CheckboxInput(
+                attrs={'class': 'form-check-input', 'role': 'switch'},
+            ),
         }
 
     def _resolve_customer_preset_id(self):
@@ -107,8 +110,19 @@ class EstimateForm(forms.ModelForm):
         self.fields['is_active'].label = 'Is active'
         self.fields['is_active'].widget = forms.CheckboxInput(attrs={'class': 'form-check-input'})
         preset_customer_id = self._resolve_customer_preset_id()
+        allowed_customer_ids = set()
         if preset_customer_id:
-            self.fields['customer'].queryset = Customer.objects.filter(pk=preset_customer_id)
+            allowed_customer_ids.add(preset_customer_id)
+        # On a bound submit (e.g. editing a draft invoice/quotation), also allow
+        # the customer the user actually selected. Without this the queryset is
+        # pinned to the document's original customer, so changing it is rejected
+        # as an invalid choice and the save silently fails.
+        if self.is_bound:
+            raw = (self.data.get(self.add_prefix('customer')) or '').strip()
+            if raw.isdigit():
+                allowed_customer_ids.add(int(raw))
+        if allowed_customer_ids:
+            self.fields['customer'].queryset = Customer.objects.filter(pk__in=allowed_customer_ids)
         else:
             self.fields['customer'].queryset = Customer.objects.none()
         self.fields['customer'].label_from_instance = lambda c: c.picker_option_label
@@ -174,6 +188,8 @@ class EstimateForm(forms.ModelForm):
         self.fields['show_group_totals_on_pdf'].required = False
         self.fields['show_brand_name_on_pdf'].label = 'Show brand name'
         self.fields['show_brand_name_on_pdf'].required = False
+        self.fields['show_stamp_on_pdf'].label = 'Show stamp on PDF'
+        self.fields['show_stamp_on_pdf'].required = False
         tax_inclusive = (
             self.instance.prices_include_vat
             if self.instance.pk
@@ -479,8 +495,19 @@ class InvoiceForm(forms.ModelForm):
         self.fields['is_active'].label = 'Is active'
         self.fields['is_active'].widget = forms.CheckboxInput(attrs={'class': 'form-check-input'})
         preset_customer_id = self._resolve_customer_preset_id()
+        allowed_customer_ids = set()
         if preset_customer_id:
-            self.fields['customer'].queryset = Customer.objects.filter(pk=preset_customer_id)
+            allowed_customer_ids.add(preset_customer_id)
+        # On a bound submit (e.g. editing a draft invoice/quotation), also allow
+        # the customer the user actually selected. Without this the queryset is
+        # pinned to the document's original customer, so changing it is rejected
+        # as an invalid choice and the save silently fails.
+        if self.is_bound:
+            raw = (self.data.get(self.add_prefix('customer')) or '').strip()
+            if raw.isdigit():
+                allowed_customer_ids.add(int(raw))
+        if allowed_customer_ids:
+            self.fields['customer'].queryset = Customer.objects.filter(pk__in=allowed_customer_ids)
         else:
             self.fields['customer'].queryset = Customer.objects.none()
         self.fields['customer'].label_from_instance = lambda c: c.picker_option_label

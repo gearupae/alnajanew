@@ -41,13 +41,17 @@ def build_po_pdf_context(request, po, *, for_weasyprint=False):
     except Exception:
         amount_words = ''
 
+    # Build the VAT summary from the discounted line amounts so the per-rate VAT
+    # reconciles with the (discounted) stored totals when a discount is applied.
+    items = list(po.items.all())
+    line_amounts, _subtotal, _discount = po.discounted_line_amounts(items)
     vat_summary = {}
-    for item in po.items.all():
+    for item, (line_net, line_vat) in zip(items, line_amounts):
         rate = float(item.vat_rate)
         if rate not in vat_summary:
             vat_summary[rate] = {'taxable': 0, 'vat': 0}
-        vat_summary[rate]['taxable'] += float(item.total)
-        vat_summary[rate]['vat'] += float(item.vat_amount)
+        vat_summary[rate]['taxable'] += float(line_net)
+        vat_summary[rate]['vat'] += float(line_vat)
 
     from apps.core.document_signatures import pdf_signature_context
 

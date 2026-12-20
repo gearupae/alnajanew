@@ -17,7 +17,7 @@
         <h6 class="mb-0 fw-semibold"><i class="fas fa-plus-circle me-2"></i>Record New Advance</h6>
         <button type="button" class="btn-close" onclick="cancelInlineForm('advanceForm')"></button>
     </div>
-    <form method="post" action="{% if advance_form_action %}{{ advance_form_action }}{% else %}{% url 'advances:customer_advance_tab' customer.pk %}{% endif %}">
+    <form method="post" enctype="multipart/form-data" action="{% if advance_form_action %}{{ advance_form_action }}{% else %}{% url 'advances:customer_advance_tab' customer.pk %}{% endif %}">
         {% csrf_token %}
         <div class="row g-3">
             <div class="col-md-3">
@@ -82,6 +82,11 @@
             <div class="col-md-6">
                 <label class="form-label">Reference / Note</label>
                 {{ form.reference }}
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Attachments <span class="text-muted small">(optional)</span></label>
+                <input type="file" name="files" class="form-control" multiple>
+                <div class="form-text">Cheque scan, receipt, etc. You can attach more later.</div>
             </div>
             <div class="col-12 d-flex gap-2 flex-wrap">
                 <button type="submit" name="post_now" value="1" class="btn btn-success">

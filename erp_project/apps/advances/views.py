@@ -56,6 +56,10 @@ def _process_customer_advance_post(request, customer, redirect_to):
         adv = form.save(commit=False)
         adv.customer = customer
         adv.save()
+        for f in (request.FILES.getlist('files') or request.FILES.getlist('file')):
+            CustomerAdvanceAttachment.objects.create(
+                advance=adv, file=f, filename=f.name, created_by=request.user,
+            )
         if request.POST.get('post_now') == '1':
             try:
                 adv.post_to_accounting(user=request.user)
@@ -199,6 +203,7 @@ def customer_advance_receipt_pdf(request, pk):
     from apps.core.pdf_branding import (
         compact_pdf_header_for_customer_advance,
         merge_pdf_branding_with_compact_header,
+        pdf_media_absolute_url,
         pdf_meta_row,
     )
 
@@ -261,6 +266,16 @@ def customer_advance_receipt_pdf(request, pk):
         header,
         for_weasyprint=output_format == 'pdf',
     )
+
+    # Receipt voucher: show the company logo as the faint watermark.
+    _logo_url = pdf_media_absolute_url(
+        request, getattr(context.get('company'), 'logo', None),
+        for_weasyprint=output_format == 'pdf',
+    )
+    if _logo_url:
+        context['pdf_show_watermark'] = True
+        context['pdf_watermark_url'] = _logo_url
+        context['pdf_watermark_page_url'] = _logo_url
 
     if output_format == 'pdf':
         try:
@@ -500,6 +515,10 @@ def vendor_detail(request, pk):
             adv = form.save(commit=False)
             adv.vendor = vendor
             adv.save()
+            for f in (request.FILES.getlist('files') or request.FILES.getlist('file')):
+                VendorAdvanceAttachment.objects.create(
+                    advance=adv, file=f, filename=f.name, created_by=request.user,
+                )
             messages.success(request, f'Advance {adv.advance_number} created.')
             return redirect('advances:vendor_detail', pk=pk)
         else:

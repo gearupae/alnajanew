@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Receipt voucher — {{ payment.payment_number }}</title>
     {% include 'sales/includes/invoice_pdf_styles.html' %}
+    <style>
+        /* Receipt voucher uses the company logo as watermark — fade it so it
+           reads as a background behind the content. */
+        .pdf-watermark img { opacity: 0.07 !important; width: 55% !important; }
+        @media screen {
+            .pdf-has-watermark { background-size: 115mm auto !important; }
+        }
+    </style>
 </head>
 <body>
     <div class="print-actions no-print">

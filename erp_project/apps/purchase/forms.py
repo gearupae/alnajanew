@@ -305,7 +305,7 @@ class PurchaseOrderForm(forms.ModelForm):
             'order_date', 'expected_delivery_date', 'status', 'notes',
             'terms_and_conditions',
             'prepared_by', 'prepared_by_signature', 'approved_by_name', 'approved_by_signature',
-            'prices_include_vat', 'round_off',
+            'prices_include_vat', 'discount_type', 'discount_value', 'round_off',
         ]
         widgets = {
             'order_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
@@ -316,6 +316,10 @@ class PurchaseOrderForm(forms.ModelForm):
             'prepared_by_signature': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'approved_by_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Name'}),
             'approved_by_signature': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'discount_type': forms.Select(attrs={'class': 'form-select', 'id': 'id_discount_type'}),
+            'discount_value': forms.NumberInput(
+                attrs={'class': 'form-control', 'step': '0.01', 'min': '0', 'id': 'id_discount_value'},
+            ),
             'round_off': forms.NumberInput(
                 attrs={'class': 'form-control', 'step': '0.01', 'id': 'id_round_off'},
             ),
@@ -417,21 +421,37 @@ class PurchaseOrderForm(forms.ModelForm):
             widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_prices_include_vat'}),
             help_text='Yes = unit prices include VAT. No = prices are before VAT.',
         )
+        self.fields['discount_type'].label = 'Discount type'
+        self.fields['discount_value'].label = 'Discount value'
         self.fields['round_off'].label = 'Round-off'
         self.fields['round_off'].help_text = (
             'Adjustment to grand total (e.g. ±0.01 for fils rounding). Use 0 if none.'
         )
         if not self.instance.pk and not self.is_bound:
+            self.fields['discount_type'].initial = 'none'
+            self.fields['discount_value'].initial = Decimal('0.00')
             self.fields['round_off'].initial = Decimal('0.00')
-    
+
     def clean(self):
         cleaned = super().clean()
         if self.is_bound:
             cleaned['is_active'] = _resolve_hidden_is_active(self)
             cleaned['prices_include_vat'] = self.data.get('prices_include_vat') == 'yes'
+        discount_type = cleaned.get('discount_type') or 'none'
+        discount_value = cleaned.get('discount_value')
         round_off = cleaned.get('round_off')
+        if discount_value is None:
+            self.add_error('discount_value', 'Discount value is required.')
         if round_off is None:
             self.add_error('round_off', 'Round-off is required.')
+        if discount_value is not None:
+            if discount_type == 'none' and discount_value > 0:
+                self.add_error(
+                    'discount_value',
+                    'Set discount value to 0 when discount type is None.',
+                )
+            if discount_type == 'percent' and discount_value > Decimal('100'):
+                self.add_error('discount_value', 'Percentage discount cannot exceed 100.')
         return cleaned
 
     def clean_service_request(self):

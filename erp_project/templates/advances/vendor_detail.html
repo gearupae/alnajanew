@@ -152,7 +152,7 @@
                         <h6 class="mb-0 fw-semibold">Record New Advance</h6>
                         <button type="button" class="btn-close" onclick="cancelInlineForm('advanceForm')"></button>
                     </div>
-                    <form method="post" action="{% url 'advances:vendor_detail' vendor.pk %}">
+                    <form method="post" enctype="multipart/form-data" action="{% url 'advances:vendor_detail' vendor.pk %}">
                         {% csrf_token %}
                         <div class="row g-3">
                             <div class="col-md-3">
@@ -220,6 +220,11 @@
                             <div class="col-md-6">
                                 <label class="form-label">Reference / Note</label>
                                 {{ form.reference }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Attachments <span class="text-muted small">(optional)</span></label>
+                                <input type="file" name="files" class="form-control" multiple>
+                                <div class="form-text">Cheque scan, receipt, etc. You can attach more later.</div>
                             </div>
                             <div class="col-12 d-flex gap-2">
                                 <button type="submit" class="btn btn-primary">

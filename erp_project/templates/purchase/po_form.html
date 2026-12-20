@@ -293,6 +293,11 @@
                             <td class="text-end fw-medium" id="subtotal">0.00</td>
                             <td></td>
                         </tr>
+                        <tr id="discountRow" class="d-none">
+                            <td colspan="6" class="text-end">Discount (live):</td>
+                            <td class="text-end fw-medium text-danger" id="discountDisplay">0.00</td>
+                            <td></td>
+                        </tr>
                         <tr>
                             <td colspan="6" class="text-end">VAT amount (live):</td>
                             <td class="text-end fw-medium" id="vatTotal">0.00</td>
@@ -315,9 +320,20 @@
     </div>
     
     <div class="card mb-4">
-        <div class="card-header"><h6 class="mb-0 fw-semibold"><i class="fas fa-calculator me-2"></i>Round-Off</h6></div>
+        <div class="card-header"><h6 class="mb-0 fw-semibold"><i class="fas fa-calculator me-2"></i>Discount &amp; Round-Off</h6></div>
         <div class="card-body">
             <div class="erp-form-grid">
+                <div class="erp-form-field">
+                    <label class="form-label" for="{{ form.discount_type.id_for_label }}">Discount type</label>
+                    {{ form.discount_type }}
+                    {% if form.discount_type.errors %}<div class="text-danger small">{{ form.discount_type.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="erp-form-field">
+                    <label class="form-label" for="{{ form.discount_value.id_for_label }}">Discount value</label>
+                    {{ form.discount_value }}
+                    <small class="text-muted d-block">Percentage (0–100) or a fixed amount on the subtotal. Use 0 for none.</small>
+                    {% if form.discount_value.errors %}<div class="text-danger small">{{ form.discount_value.errors|join:", " }}</div>{% endif %}
+                </div>
                 <div class="erp-form-field">
                     <label class="form-label" for="{{ form.round_off.id_for_label }}">Round-off <span class="text-danger">*</span></label>
                     {{ form.round_off }}
@@ -823,9 +839,26 @@ function calculateTotals() {
         subtotal += splits.taxable;
         vatTotal += splits.vat;
     });
+    // Document-level discount on the subtotal; VAT scales to the discounted net.
+    const discountType = document.querySelector('[name="discount_type"]')?.value || 'none';
+    const discountValue = parseFloat(document.querySelector('[name="discount_value"]')?.value) || 0;
+    let discountAmt = 0;
+    if (discountType === 'percent' && discountValue > 0) {
+        discountAmt = subtotal * discountValue / 100;
+    } else if (discountType === 'amount' && discountValue > 0) {
+        discountAmt = Math.min(discountValue, subtotal);
+    }
+    if (discountAmt > 0 && subtotal > 0) {
+        vatTotal = vatTotal * (subtotal - discountAmt) / subtotal;
+    }
     const roundOff = parseFloat(document.querySelector('[name="round_off"]')?.value) || 0;
-    const grandTotal = subtotal + vatTotal + roundOff;
+    const grandTotal = subtotal - discountAmt + vatTotal + roundOff;
     document.getElementById('subtotal').textContent = subtotal.toFixed(2);
+    const showDiscount = discountAmt >= 0.005;
+    document.getElementById('discountRow')?.classList.toggle('d-none', !showDiscount);
+    if (showDiscount) {
+        document.getElementById('discountDisplay').textContent = '-' + discountAmt.toFixed(2);
+    }
     document.getElementById('vatTotal').textContent = vatTotal.toFixed(2);
     const showRoundOff = Math.abs(roundOff) >= 0.005;
     document.getElementById('roundOffRow')?.classList.toggle('d-none', !showRoundOff);
@@ -1024,6 +1057,8 @@ $(function() {
     updateVatPricingLabels();
     syncLineVatInclusiveFlags();
     document.querySelector('[name="round_off"]')?.addEventListener('input', calculateTotals);
+    document.querySelector('[name="discount_type"]')?.addEventListener('change', calculateTotals);
+    document.querySelector('[name="discount_value"]')?.addEventListener('input', calculateTotals);
     const vatToggle = document.getElementById('id_prices_include_vat');
     if (vatToggle) {
         let prevVatInclusive = pricesIncludeVatEnabled();

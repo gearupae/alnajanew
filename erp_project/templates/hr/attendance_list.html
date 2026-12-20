@@ -52,7 +52,7 @@
                     {% for r in records %}
                     <tr>
                         <td><a href="{% url 'hr:attendance_detail' r.pk %}">{{ r.date|date:"d/m/Y" }}</a></td>
-                        <td><a href="{% url 'hr:attendance_detail' r.pk %}">{{ r.employee.employee_code }}</a></td>
+                        <td><a href="{% url 'hr:attendance_detail' r.pk %}">{{ r.employee.employee_code }}{% if r.employee.full_name %} — {{ r.employee.full_name }}{% endif %}</a></td>
                         <td>
                             {% if r.status == 'present' %}<span class="badge bg-success">{{ r.get_status_display }}</span>
                             {% elif r.status == 'absent' %}<span class="badge bg-danger">{{ r.get_status_display }}</span>

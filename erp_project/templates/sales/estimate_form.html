@@ -696,6 +696,13 @@
                     </div>
                     {% if form.show_brand_name_on_pdf.errors %}<div class="text-danger small">{{ form.show_brand_name_on_pdf.errors|join:", " }}</div>{% endif %}
                 </div>
+                <div class="col-md-4">
+                    <div class="form-check form-switch mb-0">
+                        {{ form.show_stamp_on_pdf }}
+                        <label class="form-check-label" for="{{ form.show_stamp_on_pdf.id_for_label }}">Show stamp on PDF</label>
+                    </div>
+                    {% if form.show_stamp_on_pdf.errors %}<div class="text-danger small">{{ form.show_stamp_on_pdf.errors|join:", " }}</div>{% endif %}
+                </div>
             </div>
         </div>
     </div>

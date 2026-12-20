@@ -309,6 +309,24 @@
         </div>
         {% endif %}
 
+        {% if estimate.show_stamp_on_pdf %}
+        {% if invoice_stamp_url or company.invoice_stamp_image %}
+        <div class="invoice-stamp-block pdf-document-end">
+            <div class="invoice-stamp-box">
+                <img
+                    class="invoice-stamp-img"
+                    src="{% if invoice_stamp_url %}{{ invoice_stamp_url }}{% else %}{{ company.invoice_stamp_image.url }}{% endif %}"
+                    alt="Company stamp"
+                    width="106"
+                    height="106"
+                    style="width:28mm;height:28mm;max-width:28mm;max-height:28mm;object-fit:contain;object-position:center;"
+                >
+            </div>
+            <div class="invoice-stamp-company">{{ company.company_name }}</div>
+        </div>
+        {% endif %}
+        {% endif %}
+
         {% include 'pdf/includes/letterhead_footer.html' %}
     </div>
 

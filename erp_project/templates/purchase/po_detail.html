@@ -215,6 +215,12 @@
                         <div class="overview-label">Subtotal</div>
                         <div class="overview-value tabular-nums">AED {{ po.subtotal|floatformat:2 }}</div>
                     </div>
+                    {% if po.discount_applied > 0 %}
+                    <div class="col-6 col-md-4 col-xl-3">
+                        <div class="overview-label">Discount{% if po.discount_type == 'percent' %} ({{ po.discount_value|floatformat:2 }}%){% endif %}</div>
+                        <div class="overview-value tabular-nums text-danger">− AED {{ po.discount_applied|floatformat:2 }}</div>
+                    </div>
+                    {% endif %}
                     <div class="col-6 col-md-4 col-xl-3">
                         <div class="overview-label">VAT amount</div>
                         <div class="overview-value tabular-nums">AED {{ po.vat_amount|floatformat:2 }}</div>
@@ -310,6 +316,12 @@
                                 <td colspan="10" class="text-end">Subtotal:</td>
                                 <td class="text-end fw-medium">AED {{ po.subtotal|floatformat:2 }}</td>
                             </tr>
+                            {% if po.discount_applied > 0 %}
+                            <tr>
+                                <td colspan="10" class="text-end">Discount{% if po.discount_type == 'percent' %} ({{ po.discount_value|floatformat:2 }}%){% endif %}:</td>
+                                <td class="text-end fw-medium text-danger">− AED {{ po.discount_applied|floatformat:2 }}</td>
+                            </tr>
+                            {% endif %}
                             <tr>
                                 <td colspan="10" class="text-end">VAT:</td>
                                 <td class="text-end fw-medium">AED {{ po.vat_amount|floatformat:2 }}</td>

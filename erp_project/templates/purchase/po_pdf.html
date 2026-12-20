@@ -59,6 +59,14 @@
                     <span class="totals-label">Subtotal (excl. VAT)</span>
                     <span class="totals-value">AED {{ po.subtotal|floatformat:2 }}</span>
                 </div>
+                {% if po.discount_applied > 0 %}
+                <div class="totals-row">
+                    <span class="totals-label">
+                        Discount{% if po.discount_type == 'percent' %} ({{ po.discount_value|floatformat:2 }}%){% endif %}
+                    </span>
+                    <span class="totals-value">− AED {{ po.discount_applied|floatformat:2 }}</span>
+                </div>
+                {% endif %}
                 {% for rate, amounts in vat_summary.items %}
                 <div class="totals-row vat-row">
                     <span class="totals-label">VAT @ {{ rate|floatformat:0 }}%</span>

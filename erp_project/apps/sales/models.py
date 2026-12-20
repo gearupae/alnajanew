@@ -198,6 +198,10 @@ class Estimate(BaseModel):
         default=True,
         help_text='If on, PDF shows the inventory item brand name on each line.',
     )
+    show_stamp_on_pdf = models.BooleanField(
+        default=True,
+        help_text='If on, the company stamp from Settings is printed on the quotation PDF.',
+    )
     prices_include_vat = models.BooleanField(
         default=False,
         help_text='If true, entered line rates are VAT-inclusive; VAT is back-calculated.',
