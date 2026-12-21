@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load ai_estimator_tags %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}?v=20261219-gap">
@@ -736,6 +737,7 @@
                 <a href="{{ estimate_items_sample_csv_url }}" class="btn btn-sm btn-outline-secondary" title="Estimate line items template">
                     <i class="fas fa-download me-1"></i>Download CSV
                 </a>
+                {% ai_drawing_button %}
                 <div class="dropdown">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Show or hide columns" id="estimateColsToggleBtn">
                         <i class="fas fa-eye"></i>
@@ -3087,4 +3089,5 @@ $(function() {
 })();
 </script>
 {% endif %}
+{% ai_drawing_script %}
 {% endblock %}

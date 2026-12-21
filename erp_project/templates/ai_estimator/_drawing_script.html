@@ -1,0 +1,170 @@
+{% if enabled %}
+<script>
+(function () {
+    "use strict";
+    const ANALYZE_URL = "{% url 'ai_estimator:analyze_drawing' %}";
+    const SETTINGS_URL = "{% url 'settings:company' %}#ai-settings";
+    const CSRF = "{{ csrf_token }}";
+
+    const btn = document.getElementById('aiUploadDrawingBtn');
+    const input = document.getElementById('aiDrawingInput');
+    if (!btn || !input) return;
+
+    // ---- overlay ----
+    function overlay(show, msg) {
+        let el = document.getElementById('aiDrawingOverlay');
+        if (show) {
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'aiDrawingOverlay';
+                el.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;';
+                el.innerHTML = '<div class="bg-white rounded shadow p-4 text-center" style="min-width:18rem;">'
+                    + '<div class="spinner-border text-primary mb-3" role="status"></div>'
+                    + '<div class="fw-semibold" id="aiOverlayMsg"></div>'
+                    + '<div class="small text-muted mt-1">This can take up to a minute.</div></div>';
+                document.body.appendChild(el);
+            }
+            el.querySelector('#aiOverlayMsg').textContent = msg || 'Analyzing drawing…';
+            el.style.display = 'flex';
+        } else if (el) {
+            el.style.display = 'none';
+        }
+    }
+
+    function toast(msg, kind) {
+        const n = document.createElement('div');
+        n.className = 'alert alert-' + (kind || 'info') + ' shadow-sm';
+        n.style.cssText = 'position:fixed;right:1rem;bottom:1rem;z-index:2100;max-width:28rem;';
+        n.textContent = msg;
+        document.body.appendChild(n);
+        setTimeout(() => n.remove(), 8000);
+    }
+
+    btn.addEventListener('click', () => input.click());
+    input.addEventListener('change', function () {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        runAnalysis(file, null);
+        input.value = '';
+    });
+
+    function runAnalysis(file, answers) {
+        overlay(true, answers ? 'Re-analyzing with your answers…' : 'Analyzing drawing…');
+        const fd = new FormData();
+        fd.append('drawing', file);
+        fd.append('csrfmiddlewaretoken', CSRF);
+        if (answers) fd.append('answers', JSON.stringify(answers));
+        fetch(ANALYZE_URL, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(async (r) => {
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                    if (r.status === 402) {
+                        overlay(false);
+                        if (confirm((data.error || 'Not enough tokens.') + '\n\nOpen Company Settings to top up?')) {
+                            window.open(SETTINGS_URL, '_blank');
+                        }
+                        return;
+                    }
+                    throw new Error(data.error || ('Request failed (' + r.status + ')'));
+                }
+                handleResult(data, file);
+            })
+            .catch((err) => { overlay(false); toast(err.message || 'Analysis failed.', 'danger'); });
+    }
+
+    function handleResult(data, file) {
+        overlay(false);
+        if (data.needs_clarification && (data.questions || []).length) {
+            showQuestions(data.questions, file);
+            return;
+        }
+        injectRows(data);
+    }
+
+    // ---- clarifying questions modal ----
+    function showQuestions(questions, file) {
+        let modalEl = document.getElementById('aiQuestionsModal');
+        if (!modalEl) {
+            modalEl = document.createElement('div');
+            modalEl.id = 'aiQuestionsModal';
+            modalEl.className = 'modal fade';
+            modalEl.tabIndex = -1;
+            modalEl.innerHTML = '<div class="modal-dialog modal-dialog-centered"><div class="modal-content">'
+                + '<div class="modal-header"><h6 class="modal-title"><i class="fas fa-circle-question me-2"></i>A few questions about the drawing</h6>'
+                + '<button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>'
+                + '<div class="modal-body"><p class="small text-muted">Answer these so the estimate is accurate, then continue.</p>'
+                + '<div id="aiQuestionsBody"></div></div>'
+                + '<div class="modal-footer"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>'
+                + '<button type="button" class="btn btn-sm btn-primary" id="aiQuestionsSubmit">Continue</button></div>'
+                + '</div></div>';
+            document.body.appendChild(modalEl);
+        }
+        const body = modalEl.querySelector('#aiQuestionsBody');
+        body.innerHTML = '';
+        questions.forEach((q, i) => {
+            const wrap = document.createElement('div');
+            wrap.className = 'mb-3';
+            wrap.innerHTML = '<label class="form-label small fw-semibold"></label>'
+                + '<input type="text" class="form-control form-control-sm ai-q-input">';
+            wrap.querySelector('label').textContent = (i + 1) + '. ' + q.text;
+            const inp = wrap.querySelector('input');
+            inp.dataset.qid = q.id;
+            inp.dataset.qtext = q.text;
+            body.appendChild(wrap);
+        });
+        const modal = new bootstrap.Modal(modalEl);
+        modal.show();
+        modalEl.querySelector('#aiQuestionsSubmit').onclick = function () {
+            const answers = [];
+            body.querySelectorAll('.ai-q-input').forEach((inp) => {
+                answers.push({ id: inp.dataset.qid, question: inp.dataset.qtext, answer: inp.value.trim() });
+            });
+            modal.hide();
+            runAnalysis(file, answers);
+        };
+    }
+
+    // ---- inject rows ----
+    function lastRow() {
+        const rows = document.querySelectorAll('#itemsBody .item-row');
+        return rows.length ? rows[rows.length - 1] : null;
+    }
+
+    function injectRows(data) {
+        const groups = data.groups || [];
+        if (!groups.length) { toast('The AI did not find any line items in this drawing.', 'warning'); return; }
+        let added = 0, unmatched = 0;
+        groups.forEach((g) => {
+            (g.items || []).forEach((it) => {
+                if (typeof addItemRow !== 'function') return;
+                addItemRow({ scroll: false });
+                const row = lastRow();
+                if (!row) return;
+                if (it.matched && it.inventory_item_id && typeof applyInventoryItemToRow === 'function') {
+                    applyInventoryItemToRow(row, String(it.inventory_item_id), g.name, it.quantity);
+                } else {
+                    unmatched++;
+                    const grp = row.querySelector('.item-group-name'); if (grp) grp.value = g.name || '';
+                    const desc = row.querySelector('input[name$="-description"]');
+                    if (desc) desc.value = (it.name || '') + (it.make ? ' (' + it.make + ')' : '');
+                    const qty = row.querySelector('.item-qty'); if (qty) qty.value = Math.max(1, Math.round(it.quantity || 1));
+                    const price = row.querySelector('.item-base-price'); if (price) price.value = parseFloat(it.unit_price || 0).toFixed(2);
+                    row.classList.add('table-warning');
+                    if (typeof calculateRowTotal === 'function') calculateRowTotal(qty);
+                }
+                added++;
+            });
+        });
+        if (typeof applyEstimateGroupRowBands === 'function') applyEstimateGroupRowBands();
+        const tok = data.tokens || {};
+        const bal = document.getElementById('aiTokenBalance');
+        if (bal && tok.balance != null) bal.textContent = Number(tok.balance).toLocaleString();
+        let msg = 'Added ' + added + ' line item(s) as a draft — review before saving.';
+        if (unmatched) msg += ' ' + unmatched + ' item(s) had no inventory match (highlighted, price 0).';
+        if (tok.total != null) msg += ' Used ' + Number(tok.total).toLocaleString() + ' tokens';
+        if (tok.balance != null) msg += ' (balance ' + Number(tok.balance).toLocaleString() + ').';
+        toast(msg, unmatched ? 'warning' : 'success');
+    }
+})();
+</script>
+{% endif %}

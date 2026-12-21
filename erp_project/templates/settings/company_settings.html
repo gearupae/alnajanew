@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load ai_estimator_tags %}
 
 {% block content %}
 <div class="page-header">
@@ -539,6 +540,8 @@
         </div>
     </div>
 </div>
+
+{% ai_settings_card %}
 {% endblock %}
 
 {% block extra_js %}

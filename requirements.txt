@@ -33,3 +33,8 @@ django-debug-toolbar==4.4.6
 
 
 
+
+# AI estimator (apps.ai_estimator)
+anthropic>=0.49.0
+PyMuPDF>=1.24.0
+stripe>=9.0.0

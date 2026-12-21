@@ -1,0 +1,151 @@
+{% load humanize %}
+<div class="card mb-4" id="ai-settings">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-semibold"><i class="fas fa-robot me-2"></i>AI Drawing Estimator</h6>
+        <span class="badge {% if ai.enabled and ai.api_key_configured %}bg-success-subtle text-success{% else %}bg-secondary-subtle text-secondary{% endif %}">
+            {% if ai.enabled and ai.api_key_configured %}Active{% else %}Not configured{% endif %}
+        </span>
+    </div>
+    <div class="card-body">
+
+        <!-- Token balance + buy -->
+        <div class="row align-items-end g-3 mb-4">
+            <div class="col-auto">
+                <div class="small text-muted">Token balance</div>
+                <div class="fs-3 fw-semibold" id="aiTokenBalance">{{ balance|intcomma }}</div>
+            </div>
+            <div class="col-auto">
+                <label class="form-label small mb-1">Buy tokens</label>
+                <input type="number" min="1" step="1" class="form-control form-control-sm" id="aiBuyTokens" placeholder="e.g. 100000" style="width: 12rem;">
+                <div class="small text-muted mt-1" id="aiBuyPrice">—</div>
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-sm btn-primary" id="aiBuyBtn"
+                        {% if not ai.stripe_configured %}disabled title="Configure Stripe below first"{% endif %}>
+                    <i class="fab fa-stripe-s me-1"></i>Pay with Stripe
+                </button>
+            </div>
+            <div class="col-12">
+                <small class="text-muted">Price = tokens ÷ 1000 × base AED × multiplier (currently
+                    {{ ai.base_aed_per_1k_tokens }} AED/1k × {{ ai.markup_multiplier }}). Paid in AED.</small>
+            </div>
+        </div>
+
+        {% if can_admin %}
+        <form method="post" action="{% url 'ai_estimator:save_settings' %}">
+            <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <div class="form-check form-switch mt-4">
+                        <input class="form-check-input" type="checkbox" role="switch" name="enabled" id="aiEnabled" {% if ai.enabled %}checked{% endif %}>
+                        <label class="form-check-label" for="aiEnabled">Enabled</label>
+                    </div>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small">Claude API key
+                        {% if ai.api_key_configured %}<span class="text-success">· configured {{ ai.api_key_hint }}</span>{% endif %}</label>
+                    <input type="password" name="anthropic_api_key" class="form-control form-control-sm" autocomplete="off"
+                           placeholder="{% if ai.api_key_configured %}leave blank to keep{% else %}sk-ant-...{% endif %}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small">Model</label>
+                    <input type="text" name="model" class="form-control form-control-sm" value="{{ ai.model }}">
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small">Base AED / 1,000 tokens</label>
+                    <input type="number" step="0.0001" min="0" name="base_aed_per_1k_tokens" class="form-control form-control-sm" value="{{ ai.base_aed_per_1k_tokens }}" data-ai-price>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Markup multiplier</label>
+                    <input type="number" step="0.01" min="1" name="markup_multiplier" class="form-control form-control-sm" value="{{ ai.markup_multiplier }}" data-ai-price>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Max tokens/call</label>
+                    <input type="number" min="1000" name="max_tokens_per_call" class="form-control form-control-sm" value="{{ ai.max_tokens_per_call }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Max pages</label>
+                    <input type="number" min="1" name="max_pages" class="form-control form-control-sm" value="{{ ai.max_pages }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Image width (px)</label>
+                    <input type="number" min="600" name="image_width" class="form-control form-control-sm" value="{{ ai.image_width }}">
+                </div>
+
+                <div class="col-12"><hr class="my-1"><div class="small text-muted fw-semibold">Stripe (top-up payments)</div></div>
+                <div class="col-md-2">
+                    <label class="form-label small">Mode</label>
+                    <select name="stripe_mode" class="form-select form-select-sm">
+                        <option value="test" {% if ai.stripe_mode == 'test' %}selected{% endif %}>Test</option>
+                        <option value="live" {% if ai.stripe_mode == 'live' %}selected{% endif %}>Live</option>
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small">Publishable key</label>
+                    <input type="text" name="stripe_publishable_key" class="form-control form-control-sm" value="{{ ai.stripe_publishable_key }}" placeholder="pk_test_...">
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small">Secret key {% if ai.stripe_secret_key %}<span class="text-success">· set</span>{% endif %}</label>
+                    <input type="password" name="stripe_secret_key" class="form-control form-control-sm" autocomplete="off" placeholder="{% if ai.stripe_secret_key %}leave blank to keep{% else %}sk_test_...{% endif %}">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small">Webhook signing secret {% if ai.stripe_webhook_secret %}<span class="text-success">· set</span>{% endif %}</label>
+                    <input type="password" name="stripe_webhook_secret" class="form-control form-control-sm" autocomplete="off" placeholder="{% if ai.stripe_webhook_secret %}leave blank to keep{% else %}whsec_...{% endif %}">
+                </div>
+                <div class="col-md-6 d-flex align-items-end">
+                    <small class="text-muted">Webhook URL: <code>{{ request.scheme }}://{{ request.get_host }}{% url 'ai_estimator:stripe_webhook' %}</code></small>
+                </div>
+            </div>
+            <div class="mt-3">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-save me-1"></i>Save AI settings</button>
+            </div>
+        </form>
+
+        <hr>
+        <form method="post" action="{% url 'ai_estimator:adjust_tokens' %}" class="row g-2 align-items-end">
+            <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+            <div class="col-auto">
+                <label class="form-label small">Manual token adjustment</label>
+                <input type="number" name="delta" class="form-control form-control-sm" placeholder="+/- tokens" style="width: 10rem;">
+            </div>
+            <div class="col-auto">
+                <input type="text" name="note" class="form-control form-control-sm" placeholder="note (optional)" style="width: 14rem;">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Apply</button>
+            </div>
+            <div class="col-12"><small class="text-muted">Use for testing or support. Every change is recorded in the token ledger.</small></div>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+(function () {
+    const base = parseFloat("{{ ai.base_aed_per_1k_tokens }}") || 0;
+    const mult = parseFloat("{{ ai.markup_multiplier }}") || 1;
+    const tokensInput = document.getElementById('aiBuyTokens');
+    const priceEl = document.getElementById('aiBuyPrice');
+    function fmtAed(n) { return 'AED ' + (n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+    function updatePrice() {
+        const t = parseFloat(tokensInput.value) || 0;
+        priceEl.textContent = t > 0 ? ('You pay ' + fmtAed(t / 1000 * base * mult)) : '—';
+    }
+    if (tokensInput) { tokensInput.addEventListener('input', updatePrice); updatePrice(); }
+
+    const buyBtn = document.getElementById('aiBuyBtn');
+    if (buyBtn) buyBtn.addEventListener('click', function () {
+        const t = parseInt(tokensInput.value, 10);
+        if (!t || t <= 0) { alert('Enter a positive number of tokens.'); return; }
+        buyBtn.disabled = true;
+        const fd = new FormData();
+        fd.append('tokens', t);
+        fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+        fetch("{% url 'ai_estimator:buy_tokens' %}", { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(r => r.json())
+            .then(d => { if (d.url) { window.location = d.url; } else { alert(d.error || 'Could not start checkout.'); buyBtn.disabled = false; } })
+            .catch(() => { alert('Network error.'); buyBtn.disabled = false; });
+    });
+})();
+</script>

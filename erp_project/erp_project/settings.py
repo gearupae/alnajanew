@@ -76,6 +76,7 @@ INSTALLED_APPS = [
     'apps.fleet',
     'apps.advances',
     'apps.reports',
+    'apps.ai_estimator',
 ]
 
 AUTHENTICATION_BACKENDS = [
