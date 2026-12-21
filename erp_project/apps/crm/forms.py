@@ -249,7 +249,9 @@ class CustomerForm(forms.ModelForm):
             seg = (self.data.get('business_segment') or '').strip().lower()
         elif self.instance.pk:
             seg = (self.instance.business_segment or '').strip().lower()
-        required = seg == 'b2b'
+        # Phone is mandatory only while qualifying a B2B lead; once the record
+        # is a customer it is optional.
+        required = seg == 'b2b' and self._effective_customer_type() == 'lead'
         try:
             return normalize_customer_phone(
                 self.cleaned_data.get('phone'),
@@ -304,7 +306,9 @@ class CustomerForm(forms.ModelForm):
         email = cleaned.get('email') or ''
         phone = cleaned.get('phone') or ''
 
-        if seg == 'b2b':
+        # Contact is mandatory only while qualifying a B2B lead; once the
+        # record is a customer the phone number is optional.
+        if seg == 'b2b' and ctype == 'lead':
             for field_name, label in customer_b2b_required_missing(
                 business_segment=seg,
                 email=email,
