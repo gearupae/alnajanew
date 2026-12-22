@@ -129,6 +129,14 @@ class FakeStripe:
         def construct_event(cls, payload, sig, secret):
             return cls.event
 
+    class checkout:
+        class Session:
+            session = None
+
+            @classmethod
+            def retrieve(cls, session_id):
+                return cls.session
+
     api_key = None
 
 
@@ -150,3 +158,28 @@ class WebhookTests(TestCase):
             self.assertTrue(handled2)
             self.assertEqual(TokenWallet.load().balance_tokens, 100)
             self.assertEqual(TokenTransaction.objects.filter(kind='purchase').count(), 1)
+
+
+@override_settings(AI_ESTIMATOR=AI_CFG)
+class ReturnCreditTests(TestCase):
+    def _paid(self):
+        return {'id': 'cs_ret_1', 'payment_status': 'paid',
+                'metadata': {'tokens': '250', 'aed': '25'}, 'payment_intent': 'pi_2'}
+
+    def test_return_credits_once_when_paid(self):
+        FakeStripe.checkout.Session.session = self._paid()
+        with mock.patch.object(billing, '_stripe', return_value=FakeStripe):
+            ok, msg = billing.verify_and_credit(conf, 'cs_ret_1')
+            self.assertTrue(ok)
+            self.assertEqual(TokenWallet.load().balance_tokens, 250)
+            ok2, _ = billing.verify_and_credit(conf, 'cs_ret_1')
+            self.assertTrue(ok2)
+            self.assertEqual(TokenWallet.load().balance_tokens, 250)
+            self.assertEqual(TokenTransaction.objects.filter(kind='purchase').count(), 1)
+
+    def test_return_does_not_credit_when_unpaid(self):
+        FakeStripe.checkout.Session.session = {**self._paid(), 'id': 'cs_ret_2', 'payment_status': 'unpaid'}
+        with mock.patch.object(billing, '_stripe', return_value=FakeStripe):
+            ok, msg = billing.verify_and_credit(conf, 'cs_ret_2')
+            self.assertFalse(ok)
+            self.assertEqual(TokenWallet.load().balance_tokens, 0)

@@ -106,12 +106,33 @@ def buy_tokens(request):
         aed = 0
     if aed <= 0:
         return JsonResponse({'error': 'Enter a positive amount in AED.'}, status=400)
-    back = request.build_absolute_uri(reverse('settings:company') + '#ai-settings')
+    cancel = request.build_absolute_uri(reverse('settings:company') + '#ai-settings')
+    # Stripe substitutes {CHECKOUT_SESSION_ID}; keep the braces unencoded.
+    success = request.build_absolute_uri(reverse('ai_estimator:topup_return')) + '?session_id={CHECKOUT_SESSION_ID}'
     try:
-        url = billing.create_checkout_session(conf, aed, success_url=back, cancel_url=back)
+        url = billing.create_checkout_session(conf, aed, success_url=success, cancel_url=cancel)
     except Exception as exc:  # noqa: BLE001
         return JsonResponse({'error': f'Could not start checkout: {exc}'}, status=400)
     return JsonResponse({'url': url})
+
+
+@login_required
+def topup_return(request):
+    """Buyer returns here from Stripe Checkout; credit the tokens if paid."""
+    dest = reverse('settings:company') + '#ai-settings'
+    session_id = request.GET.get('session_id') or ''
+    try:
+        ok, msg = billing.verify_and_credit(conf, session_id)
+    except Exception as exc:  # noqa: BLE001
+        messages.error(request, f'Could not confirm payment: {exc}')
+        return redirect(dest)
+    if ok and str(msg).startswith('credited'):
+        messages.success(request, f'Payment received — tokens added. Balance: {wallet_balance():,}.')
+    elif ok:
+        messages.info(request, f'Tokens already added. Balance: {wallet_balance():,}.')
+    else:
+        messages.warning(request, 'Payment not completed; no tokens were added.')
+    return redirect(dest)
 
 
 @csrf_exempt

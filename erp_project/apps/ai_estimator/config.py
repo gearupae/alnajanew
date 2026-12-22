@@ -62,8 +62,14 @@ class AIConfig:
         return (_c().get('STRIPE_WEBHOOK_SECRET') or '').strip()
 
     @property
+    def stripe_product_id(self):
+        return (_c().get('STRIPE_PRODUCT_ID') or '').strip()
+
+    @property
     def stripe_configured(self):
-        return bool(self.stripe_secret_key and self.stripe_publishable_key)
+        # Hosted Checkout only needs the secret key; the publishable key is for
+        # browser-side Stripe.js, which we don't use.
+        return bool(self.stripe_secret_key)
 
     @property
     def sell_aed_per_1k(self):

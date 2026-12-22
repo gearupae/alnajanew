@@ -13,5 +13,6 @@ urlpatterns = [
 
     # Billing / Stripe
     path('billing/buy/', views.buy_tokens, name='buy_tokens'),
+    path('billing/return/', views.topup_return, name='topup_return'),
     path('billing/webhook/', views.stripe_webhook, name='stripe_webhook'),
 ]
