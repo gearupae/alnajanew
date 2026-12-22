@@ -259,7 +259,10 @@ AI_ESTIMATOR = {
     # AED cost per 1,000 tokens (your underlying cost) and the sell markup.
     'BASE_AED_PER_1K_TOKENS': config('AI_ESTIMATOR_BASE_AED_PER_1K', default='0'),
     'MARKUP_MULTIPLIER': config('AI_ESTIMATOR_MARKUP', default='2'),
+    # Optional single knob: AED charged per 1,000 tokens (overrides base x markup).
+    'SELL_AED_PER_1K': config('AI_ESTIMATOR_SELL_AED_PER_1K', default=''),
     'STRIPE_SECRET_KEY': config('STRIPE_SECRET_KEY', default=''),
     'STRIPE_PUBLISHABLE_KEY': config('STRIPE_PUBLISHABLE_KEY', default=''),
     'STRIPE_WEBHOOK_SECRET': config('STRIPE_WEBHOOK_SECRET', default=''),
+    'STRIPE_PRODUCT_ID': config('STRIPE_PRODUCT_ID', default=''),
 }
