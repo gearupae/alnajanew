@@ -1,16 +1,18 @@
 {% if enabled %}
+{{ questions|json_script:"aiPredefinedQuestions" }}
 <script>
 (function () {
     "use strict";
     const ANALYZE_URL = "{% url 'ai_estimator:analyze_drawing' %}";
     const SETTINGS_URL = "{% url 'settings:company' %}#ai-settings";
     const CSRF = "{{ csrf_token }}";
+    let PREDEFINED = [];
+    try { PREDEFINED = JSON.parse(document.getElementById('aiPredefinedQuestions').textContent) || []; } catch (e) {}
 
     const btn = document.getElementById('aiUploadDrawingBtn');
     const input = document.getElementById('aiDrawingInput');
     if (!btn || !input) return;
 
-    // ---- overlay ----
     function overlay(show, msg) {
         let el = document.getElementById('aiDrawingOverlay');
         if (show) {
@@ -37,19 +39,20 @@
         n.style.cssText = 'position:fixed;right:1rem;bottom:1rem;z-index:2100;max-width:28rem;';
         n.textContent = msg;
         document.body.appendChild(n);
-        setTimeout(() => n.remove(), 8000);
+        setTimeout(() => n.remove(), 9000);
     }
 
     btn.addEventListener('click', () => input.click());
     input.addEventListener('change', function () {
         const file = input.files && input.files[0];
         if (!file) return;
-        runAnalysis(file, null);
+        // Always ask the predefined questions first, then analyze.
+        askQuestions(PREDEFINED, file, null, 'Project details', true);
         input.value = '';
     });
 
     function runAnalysis(file, answers) {
-        overlay(true, answers ? 'Re-analyzing with your answers…' : 'Analyzing drawing…');
+        overlay(true, answers ? 'Reading the drawing with your answers…' : 'Analyzing drawing…');
         const fd = new FormData();
         fd.append('drawing', file);
         fd.append('csrfmiddlewaretoken', CSRF);
@@ -60,71 +63,79 @@
                 if (!r.ok) {
                     if (r.status === 402) {
                         overlay(false);
-                        if (confirm((data.error || 'Not enough tokens.') + '\n\nOpen Company Settings to top up?')) {
-                            window.open(SETTINGS_URL, '_blank');
-                        }
+                        if (confirm((data.error || 'Not enough tokens.') + '\n\nOpen Company Settings to top up?')) window.open(SETTINGS_URL, '_blank');
                         return;
                     }
                     throw new Error(data.error || ('Request failed (' + r.status + ')'));
                 }
-                handleResult(data, file);
+                handleResult(data, file, answers);
             })
             .catch((err) => { overlay(false); toast(err.message || 'Analysis failed.', 'danger'); });
     }
 
-    function handleResult(data, file) {
+    function handleResult(data, file, priorAnswers) {
         overlay(false);
+        // AI may need extra follow-up questions beyond the predefined ones.
         if (data.needs_clarification && (data.questions || []).length) {
-            showQuestions(data.questions, file);
+            askQuestions(data.questions, file, priorAnswers, 'A few more details', false);
             return;
         }
         injectRows(data);
     }
 
-    // ---- clarifying questions modal ----
-    function showQuestions(questions, file) {
+    // Modal of questions. `extra=true` => predefined set (required fields enforced).
+    function askQuestions(questions, file, priorAnswers, title, isPredefined) {
         let modalEl = document.getElementById('aiQuestionsModal');
         if (!modalEl) {
             modalEl = document.createElement('div');
             modalEl.id = 'aiQuestionsModal';
             modalEl.className = 'modal fade';
             modalEl.tabIndex = -1;
-            modalEl.innerHTML = '<div class="modal-dialog modal-dialog-centered"><div class="modal-content">'
-                + '<div class="modal-header"><h6 class="modal-title"><i class="fas fa-circle-question me-2"></i>A few questions about the drawing</h6>'
+            modalEl.innerHTML = '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">'
+                + '<div class="modal-header"><h6 class="modal-title"><i class="fas fa-circle-question me-2"></i><span id="aiQTitle"></span></h6>'
                 + '<button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>'
-                + '<div class="modal-body"><p class="small text-muted">Answer these so the estimate is accurate, then continue.</p>'
-                + '<div id="aiQuestionsBody"></div></div>'
+                + '<div class="modal-body"><p class="small text-muted" id="aiQIntro"></p><div id="aiQuestionsBody"></div></div>'
                 + '<div class="modal-footer"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>'
-                + '<button type="button" class="btn btn-sm btn-primary" id="aiQuestionsSubmit">Continue</button></div>'
+                + '<button type="button" class="btn btn-sm btn-primary" id="aiQuestionsSubmit">Create draft estimate</button></div>'
                 + '</div></div>';
             document.body.appendChild(modalEl);
         }
+        modalEl.querySelector('#aiQTitle').textContent = title;
+        modalEl.querySelector('#aiQIntro').textContent = isPredefined
+            ? 'Answer these so the estimate matches the building, then create the draft.'
+            : 'The AI needs a little more to finish the estimate.';
         const body = modalEl.querySelector('#aiQuestionsBody');
         body.innerHTML = '';
         questions.forEach((q, i) => {
+            const req = !!q.required;
             const wrap = document.createElement('div');
             wrap.className = 'mb-3';
             wrap.innerHTML = '<label class="form-label small fw-semibold"></label>'
                 + '<input type="text" class="form-control form-control-sm ai-q-input">';
-            wrap.querySelector('label').textContent = (i + 1) + '. ' + q.text;
+            wrap.querySelector('label').textContent = (i + 1) + '. ' + q.text + (req ? ' *' : '');
             const inp = wrap.querySelector('input');
-            inp.dataset.qid = q.id;
+            inp.dataset.qid = q.id || ('q' + (i + 1));
             inp.dataset.qtext = q.text;
+            inp.dataset.required = req ? '1' : '';
             body.appendChild(wrap);
         });
-        const modal = new bootstrap.Modal(modalEl);
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
         modal.show();
         modalEl.querySelector('#aiQuestionsSubmit').onclick = function () {
-            const answers = [];
+            const answers = (priorAnswers ? priorAnswers.slice() : []);
+            let missing = false;
             body.querySelectorAll('.ai-q-input').forEach((inp) => {
-                answers.push({ id: inp.dataset.qid, question: inp.dataset.qtext, answer: inp.value.trim() });
+                const val = inp.value.trim();
+                if (inp.dataset.required && !val) { inp.classList.add('is-invalid'); missing = true; }
+                else { inp.classList.remove('is-invalid'); }
+                answers.push({ id: inp.dataset.qid, question: inp.dataset.qtext, answer: val });
             });
+            if (missing) return;
             modal.hide();
             runAnalysis(file, answers);
         };
     }
 
-    // ---- inject rows ----
     function lastRow() {
         const rows = document.querySelectorAll('#itemsBody .item-row');
         return rows.length ? rows[rows.length - 1] : null;

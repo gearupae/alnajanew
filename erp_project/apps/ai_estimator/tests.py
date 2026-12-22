@@ -1,13 +1,27 @@
 """Tests for the AI estimator: drawing analysis (mocked), wallet metering, Stripe webhook."""
-from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from . import billing, drawing
-from .models import AISettings, DrawingAnalysis, TokenTransaction, TokenWallet, change_tokens
+from .config import conf
+from .models import DrawingAnalysis, TokenTransaction, TokenWallet, change_tokens
 from .services import InsufficientTokens
+
+AI_CFG = {
+    'ENABLED': True,
+    'ANTHROPIC_API_KEY': 'sk-ant-test',
+    'MODEL': 'claude-opus-4-8',
+    'MAX_TOKENS_PER_CALL': 8000,
+    'MAX_PAGES': 8,
+    'IMAGE_WIDTH': 1600,
+    'BASE_AED_PER_1K_TOKENS': '0.05',
+    'MARKUP_MULTIPLIER': '2',
+    'STRIPE_SECRET_KEY': 'sk_test_x',
+    'STRIPE_PUBLISHABLE_KEY': 'pk_test_x',
+    'STRIPE_WEBHOOK_SECRET': 'whsec_x',
+}
 
 
 def _fake_response(text, input_tokens=1000, output_tokens=500):
@@ -32,14 +46,9 @@ CATALOG = [
 ]
 
 
+@override_settings(AI_ESTIMATOR=AI_CFG)
 class DrawingAnalysisTests(TestCase):
     def setUp(self):
-        s = AISettings.load()
-        s.enabled = True
-        s.anthropic_api_key = 'sk-ant-test'
-        s.base_aed_per_1k_tokens = Decimal('0.05')
-        s.markup_multiplier = Decimal('2.00')
-        s.save()
         change_tokens(1_000_000, kind='adjust', note='seed')
 
     def _run(self, payload_text, **usage):
@@ -62,12 +71,10 @@ class DrawingAnalysisTests(TestCase):
         groups = {g['name']: g['items'] for g in result['groups']}
         self.assertEqual(groups['STORAGE TANK'][0]['inventory_item_id'], 11)
         self.assertEqual(groups['STORAGE TANK'][0]['unit_price'], '11200')
-        # fuzzy match: "Ball valve 3/4" -> catalog id 10
         bv = groups['BURNER SIDE'][0]
         self.assertEqual(bv['inventory_item_id'], 10)
         self.assertTrue(bv['matched'])
         self.assertEqual(bv['quantity'], 12)
-        # unmatched item stays null, price 0
         gizmo = groups['BURNER SIDE'][1]
         self.assertIsNone(gizmo['inventory_item_id'])
         self.assertFalse(gizmo['matched'])
@@ -92,22 +99,18 @@ class DrawingAnalysisTests(TestCase):
         TokenWallet.objects.filter(singleton_id=1).update(balance_tokens=10)
         with self.assertRaises(InsufficientTokens):
             self._run('{"groups": []}')
-        # nothing consumed
         self.assertFalse(TokenTransaction.objects.filter(kind='consume').exists())
 
 
+@override_settings(AI_ESTIMATOR=AI_CFG)
 class PricingTests(TestCase):
     def test_aed_for_tokens_applies_markup(self):
-        s = AISettings.load()
-        s.base_aed_per_1k_tokens = Decimal('0.05')
-        s.markup_multiplier = Decimal('2.00')
-        s.save()
+        from decimal import Decimal
         # 100000 tokens: 100 * 0.05 * 2 = 10.00 AED
-        self.assertEqual(s.aed_for_tokens(100_000), Decimal('10.0000'))
+        self.assertEqual(conf.aed_for_tokens(100_000), Decimal('10.0000'))
 
 
 class FakeStripe:
-    """Minimal stand-in for the stripe module used by handle_webhook."""
     class Webhook:
         event = None
 
@@ -118,13 +121,8 @@ class FakeStripe:
     api_key = None
 
 
+@override_settings(AI_ESTIMATOR=AI_CFG)
 class WebhookTests(TestCase):
-    def setUp(self):
-        s = AISettings.load()
-        s.stripe_secret_key = 'sk_test_x'
-        s.stripe_webhook_secret = 'whsec_x'
-        s.save()
-
     def _event(self):
         return {
             'type': 'checkout.session.completed',
@@ -134,11 +132,10 @@ class WebhookTests(TestCase):
     def test_webhook_credits_once(self):
         FakeStripe.Webhook.event = self._event()
         with mock.patch.object(billing, '_stripe', return_value=FakeStripe):
-            handled, _ = billing.handle_webhook(AISettings.load(), b'{}', 'sig')
+            handled, _ = billing.handle_webhook(conf, b'{}', 'sig')
             self.assertTrue(handled)
             self.assertEqual(TokenWallet.load().balance_tokens, 100)
-            # replay same session -> no double credit
-            handled2, msg2 = billing.handle_webhook(AISettings.load(), b'{}', 'sig')
+            handled2, msg2 = billing.handle_webhook(conf, b'{}', 'sig')
             self.assertTrue(handled2)
             self.assertEqual(TokenWallet.load().balance_tokens, 100)
             self.assertEqual(TokenTransaction.objects.filter(kind='purchase').count(), 1)

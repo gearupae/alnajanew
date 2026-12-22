@@ -245,3 +245,21 @@ EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
 EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='')
 
+
+
+# --- AI Drawing Estimator (apps.ai_estimator) --------------------------------
+# All secrets + pricing come from the environment (.env), never the DB or UI.
+AI_ESTIMATOR = {
+    'ENABLED': config('AI_ESTIMATOR_ENABLED', default=True, cast=bool),
+    'ANTHROPIC_API_KEY': config('ANTHROPIC_API_KEY', default=''),
+    'MODEL': config('AI_ESTIMATOR_MODEL', default='claude-opus-4-8'),
+    'MAX_TOKENS_PER_CALL': config('AI_ESTIMATOR_MAX_TOKENS', default=8000, cast=int),
+    'MAX_PAGES': config('AI_ESTIMATOR_MAX_PAGES', default=8, cast=int),
+    'IMAGE_WIDTH': config('AI_ESTIMATOR_IMAGE_WIDTH', default=1600, cast=int),
+    # AED cost per 1,000 tokens (your underlying cost) and the sell markup.
+    'BASE_AED_PER_1K_TOKENS': config('AI_ESTIMATOR_BASE_AED_PER_1K', default='0'),
+    'MARKUP_MULTIPLIER': config('AI_ESTIMATOR_MARKUP', default='2'),
+    'STRIPE_SECRET_KEY': config('STRIPE_SECRET_KEY', default=''),
+    'STRIPE_PUBLISHABLE_KEY': config('STRIPE_PUBLISHABLE_KEY', default=''),
+    'STRIPE_WEBHOOK_SECRET': config('STRIPE_WEBHOOK_SECRET', default=''),
+}

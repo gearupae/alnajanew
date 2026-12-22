@@ -7,7 +7,7 @@ import re
 from .models import DrawingAnalysis, change_tokens
 from .services import (
     AINotConfigured, InsufficientTokens, build_match_index, ensure_ready,
-    get_settings, inventory_catalog, match_inventory_item, wallet_balance,
+    inventory_catalog, match_inventory_item, wallet_balance,
 )
 
 SYSTEM_PROMPT = (
@@ -74,8 +74,10 @@ def _user_content(images, catalog, answers):
         + '\n\nAnalyze the drawing pages above and return the estimate JSON.'
     )
     if answers:
-        text += '\n\nThe user answered your earlier questions:\n' + json.dumps(answers, ensure_ascii=False)
-        text += '\nUse these answers; do not ask them again unless something new is genuinely missing.'
+        text += ('\n\nThe user provided these project details (answers to the standard questions). '
+                 'Use them as authoritative for building type, floor/unit counts, tank size, etc.:\n'
+                 + json.dumps(answers, ensure_ascii=False))
+        text += '\nDo not ask these again. Only set needs_clarification for something genuinely missing beyond these.'
     blocks.append({'type': 'text', 'text': text})
     return blocks
 
@@ -105,15 +107,15 @@ def analyze(file_bytes, filename, answers=None, user=None, client=None):
 
     Raises AINotConfigured / InsufficientTokens for the view to translate.
     """
-    settings_obj = ensure_ready(get_settings())
+    cfg = ensure_ready()
 
     images, page_count = render_pdf_to_images(
-        file_bytes, max_pages=settings_obj.max_pages, width=settings_obj.image_width
+        file_bytes, max_pages=cfg.max_pages, width=cfg.image_width
     )
     if not images:
         raise ValueError('Could not read any pages from the PDF.')
 
-    need = _estimate_token_need(settings_obj, len(images))
+    need = _estimate_token_need(cfg, len(images))
     if wallet_balance() < need:
         raise InsufficientTokens(
             f'Not enough tokens: this analysis needs about {need:,} but the balance is '
@@ -121,15 +123,15 @@ def analyze(file_bytes, filename, answers=None, user=None, client=None):
         )
 
     catalog = inventory_catalog()
-    client = client or _client(settings_obj)
+    client = client or _client(cfg)
 
     analysis = DrawingAnalysis.objects.create(
         user=user, filename=filename or '', page_count=page_count, status='pending',
     )
     try:
         resp = client.messages.create(
-            model=settings_obj.model,
-            max_tokens=settings_obj.max_tokens_per_call,
+            model=cfg.model,
+            max_tokens=cfg.max_tokens_per_call,
             system=SYSTEM_PROMPT,
             messages=[{'role': 'user', 'content': _user_content(images, catalog, answers)}],
         )

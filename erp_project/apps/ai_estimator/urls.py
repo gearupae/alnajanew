@@ -5,8 +5,7 @@ from . import views
 app_name = 'ai_estimator'
 
 urlpatterns = [
-    # Settings (admin)
-    path('settings/save/', views.save_settings, name='save_settings'),
+    # Token admin (manual credit/debit; not shown in the UI)
     path('settings/adjust-tokens/', views.adjust_tokens, name='adjust_tokens'),
 
     # Drawing -> estimate

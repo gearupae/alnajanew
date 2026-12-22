@@ -5,75 +5,12 @@ Holds everything for the "upload drawing -> AI estimate" feature plus its
 token wallet and Stripe top-up billing. Kept in one app so it can be removed
 cleanly (see the app README / plan).
 """
-from decimal import Decimal
-
 from django.conf import settings as dj_settings
 from django.db import models, transaction
 
-
-class AISettings(models.Model):
-    """Singleton configuration for the AI estimator and its billing."""
-
-    singleton_id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
-
-    enabled = models.BooleanField(default=False)
-
-    # Anthropic (server-side only; never serialized to the browser)
-    anthropic_api_key = models.CharField(max_length=255, blank=True, default='')
-    model = models.CharField(max_length=80, default='claude-opus-4-8')
-    max_tokens_per_call = models.PositiveIntegerField(default=8000)
-    max_pages = models.PositiveSmallIntegerField(default=8)
-    image_width = models.PositiveIntegerField(default=1600, help_text='Rendered page width in px.')
-
-    # Pricing / billing
-    base_aed_per_1k_tokens = models.DecimalField(
-        max_digits=10, decimal_places=4, default=Decimal('0.0000'),
-        help_text='Your underlying AED cost per 1,000 tokens (before markup).',
-    )
-    markup_multiplier = models.DecimalField(
-        max_digits=6, decimal_places=2, default=Decimal('2.00'),
-        help_text='Sell price multiplier. 2.00 = user pays double.',
-    )
-
-    # Stripe
-    STRIPE_MODES = [('test', 'Test'), ('live', 'Live')]
-    stripe_mode = models.CharField(max_length=4, choices=STRIPE_MODES, default='test')
-    stripe_publishable_key = models.CharField(max_length=255, blank=True, default='')
-    stripe_secret_key = models.CharField(max_length=255, blank=True, default='')
-    stripe_webhook_secret = models.CharField(max_length=255, blank=True, default='')
-
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        verbose_name = 'AI settings'
-        verbose_name_plural = 'AI settings'
-
-    def save(self, *args, **kwargs):
-        self.singleton_id = 1
-        super().save(*args, **kwargs)
-
-    @classmethod
-    def load(cls):
-        obj, _ = cls.objects.get_or_create(singleton_id=1)
-        return obj
-
-    # --- display helpers (safe: no secret leaves the server) ---
-    @property
-    def api_key_configured(self):
-        return bool((self.anthropic_api_key or '').strip())
-
-    @property
-    def api_key_hint(self):
-        k = (self.anthropic_api_key or '').strip()
-        return ('••••' + k[-4:]) if len(k) >= 4 else ''
-
-    @property
-    def stripe_configured(self):
-        return bool((self.stripe_secret_key or '').strip() and (self.stripe_publishable_key or '').strip())
-
-    def aed_for_tokens(self, tokens):
-        t = Decimal(str(tokens or 0))
-        return (t / Decimal('1000')) * self.base_aed_per_1k_tokens * self.markup_multiplier
+# NOTE: configuration (Anthropic + Stripe keys, pricing) lives in the server
+# environment via settings.AI_ESTIMATOR (see apps/ai_estimator/config.py), not
+# in the database. Only the token wallet, ledger and analysis records are stored.
 
 
 class TokenWallet(models.Model):

@@ -1,6 +1,5 @@
-"""Views for the AI estimator: settings, drawing analysis, Stripe billing."""
+"""Views for the AI estimator: drawing analysis, token top-up, Stripe webhook."""
 import json
-from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -13,7 +12,8 @@ from django.views.decorators.http import require_POST
 from apps.core.utils import PermissionChecker
 
 from . import billing, drawing
-from .models import AISettings, TokenWallet, change_tokens
+from .config import conf
+from .models import change_tokens
 from .services import AINotConfigured, InsufficientTokens, wallet_balance
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
@@ -31,52 +31,11 @@ def _can_use(user):
     return _can(user, 'sales', 'edit') or _can(user, 'sales', 'create')
 
 
-def _dec(val, default):
-    try:
-        return Decimal(str(val))
-    except (InvalidOperation, TypeError, ValueError):
-        return default
-
-
 def _int(val, default):
     try:
         return int(val)
     except (TypeError, ValueError):
         return default
-
-
-@login_required
-@require_POST
-def save_settings(request):
-    if not _can_admin(request.user):
-        messages.error(request, 'Permission denied.')
-        return redirect('settings:company')
-
-    s = AISettings.load()
-    s.enabled = request.POST.get('enabled') in ('on', 'true', '1', 'yes')
-    s.model = (request.POST.get('model') or s.model).strip()
-    s.max_tokens_per_call = _int(request.POST.get('max_tokens_per_call'), s.max_tokens_per_call)
-    s.max_pages = _int(request.POST.get('max_pages'), s.max_pages)
-    s.image_width = _int(request.POST.get('image_width'), s.image_width)
-    s.base_aed_per_1k_tokens = _dec(request.POST.get('base_aed_per_1k_tokens'), s.base_aed_per_1k_tokens)
-    s.markup_multiplier = _dec(request.POST.get('markup_multiplier'), s.markup_multiplier)
-    s.stripe_mode = request.POST.get('stripe_mode') if request.POST.get('stripe_mode') in ('test', 'live') else s.stripe_mode
-    s.stripe_publishable_key = (request.POST.get('stripe_publishable_key') or '').strip()
-
-    # Secrets: only overwrite when a new value is actually provided.
-    new_key = (request.POST.get('anthropic_api_key') or '').strip()
-    if new_key:
-        s.anthropic_api_key = new_key
-    new_secret = (request.POST.get('stripe_secret_key') or '').strip()
-    if new_secret:
-        s.stripe_secret_key = new_secret
-    new_whsec = (request.POST.get('stripe_webhook_secret') or '').strip()
-    if new_whsec:
-        s.stripe_webhook_secret = new_whsec
-
-    s.save()
-    messages.success(request, 'AI settings saved.')
-    return redirect(reverse('settings:company') + '#ai-settings')
 
 
 @login_required
@@ -139,15 +98,14 @@ def analyze_drawing(request):
 def buy_tokens(request):
     if not _can_use(request.user):
         return JsonResponse({'error': 'Permission denied.'}, status=403)
-    s = AISettings.load()
-    if not s.stripe_configured:
-        return JsonResponse({'error': 'Stripe is not configured in Company Settings.'}, status=400)
+    if not conf.stripe_configured:
+        return JsonResponse({'error': 'Stripe is not configured on the server.'}, status=400)
     tokens = _int(request.POST.get('tokens'), 0)
     if tokens <= 0:
         return JsonResponse({'error': 'Enter a positive number of tokens.'}, status=400)
     back = request.build_absolute_uri(reverse('settings:company') + '#ai-settings')
     try:
-        url = billing.create_checkout_session(s, tokens, success_url=back, cancel_url=back)
+        url = billing.create_checkout_session(conf, tokens, success_url=back, cancel_url=back)
     except Exception as exc:  # noqa: BLE001
         return JsonResponse({'error': f'Could not start checkout: {exc}'}, status=400)
     return JsonResponse({'url': url})
@@ -156,11 +114,10 @@ def buy_tokens(request):
 @csrf_exempt
 @require_POST
 def stripe_webhook(request):
-    s = AISettings.load()
-    if not s.stripe_webhook_secret:
+    if not conf.stripe_webhook_secret:
         return HttpResponse(status=400)
     try:
-        handled, msg = billing.handle_webhook(s, request.body, request.META.get('HTTP_STRIPE_SIGNATURE', ''))
+        handled, msg = billing.handle_webhook(conf, request.body, request.META.get('HTTP_STRIPE_SIGNATURE', ''))
     except Exception as exc:  # noqa: BLE001 - signature/parse errors -> 400
         return HttpResponse(f'webhook error: {exc}', status=400)
     return HttpResponse(msg or 'ok', status=200)

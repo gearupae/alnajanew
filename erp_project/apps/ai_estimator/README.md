@@ -11,7 +11,8 @@ and `templates/ai_estimator/`.
 
 ## To remove the feature cleanly
 1. Delete `apps/ai_estimator/` and `templates/ai_estimator/`.
-2. Remove `'apps.ai_estimator'` from `INSTALLED_APPS` in `erp_project/settings.py`.
+2. In `erp_project/settings.py` remove `'apps.ai_estimator'` from `INSTALLED_APPS` and the
+   `AI_ESTIMATOR = {...}` block.
 3. Remove the `path('ai/', include('apps.ai_estimator.urls'))` line in `erp_project/urls.py`.
 4. In `templates/settings/company_settings.html`: remove `{% load ai_estimator_tags %}` and
    `{% ai_settings_card %}`.
@@ -21,12 +22,30 @@ and `templates/ai_estimator/`.
 
 `grep -rn ai_estimator` should return nothing after steps 1–5.
 
-## Configuration (Company Settings → AI Drawing Estimator)
-- **Claude API key** (stored server-side, never sent to the browser), model, enable toggle.
-- **Base AED / 1,000 tokens** and **markup multiplier** (2.0 = user pays double).
-- **Stripe** test/live keys + webhook signing secret. Webhook URL is shown on the card; register it
-  in Stripe for `checkout.session.completed`.
-- **Manual token adjustment** for testing/support (ledgered).
+## Configuration — environment only (`.env`)
+All secrets + pricing live in `settings.AI_ESTIMATOR`, read from the environment via
+python-decouple (`apps/ai_estimator/config.py`). Nothing is stored in the DB or editable in the UI.
+Add to the server `.env`:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+AI_ESTIMATOR_MODEL=claude-opus-4-8          # optional
+AI_ESTIMATOR_BASE_AED_PER_1K=0.05           # your AED cost per 1,000 tokens
+AI_ESTIMATOR_MARKUP=2                        # sell multiplier (2 = user pays double)
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_PUBLISHABLE_KEY=pk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+# AI_ESTIMATOR_ENABLED=True                  # optional kill-switch
+```
+Restart gunicorn after editing `.env`. Register the Stripe webhook (shown nowhere in the UI) at
+`<host>/ai/billing/webhook/` for `checkout.session.completed`.
+
+## Company Settings → AI Drawing Estimator card
+Shows **only** the token balance, usage totals, recent token activity, and a **Buy tokens** (Stripe)
+control. No keys or config are entered here.
+
+Manual token credit/debit for support is available via the `ai_estimator:adjust_tokens` POST
+endpoint (not shown in the UI) or Django admin.
 
 ## Notes
 - Produces a **draft** only; never auto-saves an estimate.

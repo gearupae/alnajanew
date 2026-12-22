@@ -1,8 +1,9 @@
-"""Shared helpers: settings/wallet access, inventory catalog, fuzzy matching."""
+"""Shared helpers: config/wallet access, inventory catalog, fuzzy matching."""
 import re
 from difflib import SequenceMatcher
 
-from .models import AISettings, TokenWallet
+from .config import conf
+from .models import TokenWallet
 
 
 class InsufficientTokens(Exception):
@@ -13,21 +14,16 @@ class AINotConfigured(Exception):
     """Raised when the feature is disabled or the API key is missing."""
 
 
-def get_settings():
-    return AISettings.load()
-
-
 def wallet_balance():
     return TokenWallet.load().balance_tokens
 
 
-def ensure_ready(settings_obj=None):
-    s = settings_obj or get_settings()
-    if not s.enabled:
-        raise AINotConfigured('AI estimator is disabled in Company Settings.')
-    if not s.api_key_configured:
-        raise AINotConfigured('No Anthropic API key configured in Company Settings.')
-    return s
+def ensure_ready():
+    if not conf.api_key_configured:
+        raise AINotConfigured('AI estimator is not configured. Set ANTHROPIC_API_KEY in the server environment.')
+    if not conf.enabled:
+        raise AINotConfigured('AI estimator is disabled (AI_ESTIMATOR_ENABLED).')
+    return conf
 
 
 # ---------------------------------------------------------------------------
