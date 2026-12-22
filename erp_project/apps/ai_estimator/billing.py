@@ -10,14 +10,17 @@ def _stripe(settings_obj):
     return stripe
 
 
-def create_checkout_session(settings_obj, tokens, success_url, cancel_url):
-    """Create a Checkout Session to buy `tokens`. Returns the hosted URL."""
-    tokens = int(tokens)
-    if tokens <= 0:
-        raise ValueError('Token amount must be positive.')
-    aed = settings_obj.aed_for_tokens(tokens)
+def create_checkout_session(settings_obj, aed, success_url, cancel_url):
+    """Create a Checkout Session for an AED amount. Returns the hosted URL.
+
+    The user pays `aed`; we credit the number of tokens that buys.
+    """
+    aed = Decimal(str(aed))
     if aed <= 0:
-        raise ValueError('Token price is not configured. Set the AED price in Company Settings.')
+        raise ValueError('Amount must be positive.')
+    tokens = settings_obj.tokens_for_aed(aed)
+    if tokens <= 0:
+        raise ValueError('Token pricing is not configured on the server.')
     fils = int((aed * Decimal('100')).quantize(Decimal('1')))  # AED has 2 decimals
     stripe = _stripe(settings_obj)
     session = stripe.checkout.Session.create(

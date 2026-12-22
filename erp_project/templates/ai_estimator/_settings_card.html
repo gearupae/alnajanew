@@ -1,7 +1,7 @@
 {% load humanize %}
 <div class="card mb-4" id="ai-settings">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <h6 class="mb-0 fw-semibold"><i class="fas fa-robot me-2"></i>AI Drawing Estimator — Tokens &amp; Payment</h6>
+        <h6 class="mb-0 fw-semibold"><i class="fas fa-robot me-2"></i>AI Drawing Estimator — Tokens</h6>
         <span class="badge {% if configured %}bg-success-subtle text-success{% else %}bg-secondary-subtle text-secondary{% endif %}">
             {% if configured %}Active{% else %}Not configured{% endif %}
         </span>
@@ -10,54 +10,48 @@
 
         {% if not configured and can_admin %}
         <div class="alert alert-warning py-2 small mb-3">
-            The Claude API key is not set on the server. Add <code>ANTHROPIC_API_KEY</code>
-            (and the Stripe keys) to the server environment to enable the estimator.
+            Not enabled yet — set <code>ANTHROPIC_API_KEY</code> in the server environment.
         </div>
         {% endif %}
 
-        <!-- Usage summary -->
+        <!-- Balance + usage -->
         <div class="row g-3 mb-4">
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-4">
                 <div class="small text-muted">Token balance</div>
-                <div class="fs-4 fw-semibold" id="aiTokenBalance">{{ balance|intcomma }}</div>
+                <div class="fs-3 fw-semibold" id="aiTokenBalance">{{ balance|intcomma }}</div>
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-4">
                 <div class="small text-muted">Tokens used</div>
-                <div class="fs-5 fw-semibold text-danger">{{ consumed|intcomma }}</div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="small text-muted">Tokens purchased</div>
-                <div class="fs-5 fw-semibold text-success">{{ purchased|intcomma }}</div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="small text-muted">Drawings analysed</div>
-                <div class="fs-5 fw-semibold">{{ analyses|intcomma }}</div>
+                <div class="fs-4 fw-semibold text-danger">{{ consumed|intcomma }}</div>
             </div>
         </div>
 
-        <!-- Buy tokens -->
-        <div class="row align-items-end g-2 mb-2">
-            <div class="col-auto">
-                <label class="form-label small mb-1">Buy tokens</label>
-                <input type="number" min="1" step="1" class="form-control form-control-sm" id="aiBuyTokens" placeholder="e.g. 100000" style="width: 12rem;">
-                <div class="small text-muted mt-1" id="aiBuyPrice">—</div>
+        <!-- Buy: enter AED, see tokens -->
+        <div class="border rounded p-3 bg-light-subtle">
+            <div class="fw-semibold mb-2">Add tokens</div>
+            <div class="row align-items-end g-2">
+                <div class="col-auto">
+                    <label class="form-label small mb-1">Amount (AED)</label>
+                    <input type="number" min="1" step="1" class="form-control form-control-sm" id="aiBuyAed" placeholder="e.g. 50" style="width: 11rem;">
+                </div>
+                <div class="col-auto">
+                    <div class="small text-muted">You will get</div>
+                    <div class="fs-5 fw-semibold text-success" id="aiBuyTokens">—</div>
+                </div>
+                <div class="col-auto">
+                    <button type="button" class="btn btn-sm btn-primary" id="aiBuyBtn"
+                            {% if not stripe_configured %}disabled title="Stripe is not configured on the server"{% endif %}>
+                        <i class="fab fa-stripe-s me-1"></i>Pay &amp; add tokens
+                    </button>
+                </div>
             </div>
-            <div class="col-auto">
-                <button type="button" class="btn btn-sm btn-primary" id="aiBuyBtn"
-                        {% if not stripe_configured %}disabled title="Stripe is not configured on the server"{% endif %}>
-                    <i class="fab fa-stripe-s me-1"></i>Pay with Stripe
-                </button>
-            </div>
-            <div class="col-12">
-                <small class="text-muted">Paid in AED. Price = tokens ÷ 1000 × {{ base_aed_per_1k }} × {{ markup }} (markup).</small>
-                {% if not stripe_configured and can_admin %}<small class="text-warning d-block">Stripe keys are not set on the server.</small>{% endif %}
-            </div>
+            <div class="small text-muted mt-2">Tokens are added to your balance after payment.</div>
+            {% if not stripe_configured and can_admin %}<div class="small text-warning">Stripe keys are not set on the server.</div>{% endif %}
         </div>
 
-        <!-- Recent token activity -->
+        <!-- Recent activity -->
         {% if recent %}
-        <hr>
-        <div class="small text-muted fw-semibold mb-1">Recent token activity</div>
+        <div class="small text-muted fw-semibold mt-4 mb-1">Recent token activity</div>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
                 <thead class="table-light"><tr>
@@ -82,24 +76,23 @@
 
 <script>
 (function () {
-    const base = parseFloat("{{ base_aed_per_1k }}") || 0;
-    const mult = parseFloat("{{ markup }}") || 1;
-    const tokensInput = document.getElementById('aiBuyTokens');
-    const priceEl = document.getElementById('aiBuyPrice');
-    function fmtAed(n) { return 'AED ' + (n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
-    function updatePrice() {
-        const t = parseFloat(tokensInput.value) || 0;
-        priceEl.textContent = t > 0 ? ('You pay ' + fmtAed(t / 1000 * base * mult)) : '—';
+    const rate = parseFloat("{{ sell_aed_per_1k }}") || 0;   // AED per 1,000 tokens
+    const aedInput = document.getElementById('aiBuyAed');
+    const tokensEl = document.getElementById('aiBuyTokens');
+    function update() {
+        const aed = parseFloat(aedInput.value) || 0;
+        const tokens = (rate > 0 && aed > 0) ? Math.floor(aed / rate * 1000) : 0;
+        tokensEl.textContent = tokens > 0 ? tokens.toLocaleString() + ' tokens' : '—';
     }
-    if (tokensInput) { tokensInput.addEventListener('input', updatePrice); updatePrice(); }
+    if (aedInput) { aedInput.addEventListener('input', update); update(); }
 
     const buyBtn = document.getElementById('aiBuyBtn');
     if (buyBtn) buyBtn.addEventListener('click', function () {
-        const t = parseInt(tokensInput.value, 10);
-        if (!t || t <= 0) { alert('Enter a positive number of tokens.'); return; }
+        const aed = parseFloat(aedInput.value);
+        if (!aed || aed <= 0) { alert('Enter an amount in AED.'); return; }
         buyBtn.disabled = true;
         const fd = new FormData();
-        fd.append('tokens', t);
+        fd.append('aed', aed);
         fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
         fetch("{% url 'ai_estimator:buy_tokens' %}", { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(r => r.json())

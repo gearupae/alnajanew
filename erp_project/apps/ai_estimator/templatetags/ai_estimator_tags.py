@@ -41,8 +41,7 @@ def ai_settings_card(context):
     data = _usage()
     data['stripe_configured'] = conf.stripe_configured
     data['configured'] = conf.api_key_configured
-    data['base_aed_per_1k'] = conf.base_aed_per_1k_tokens
-    data['markup'] = conf.markup_multiplier
+    data['sell_aed_per_1k'] = conf.sell_aed_per_1k
     data['can_admin'] = bool(_user(context) and _can_admin(_user(context)))
     return _render('ai_estimator/_settings_card.html', context, data)
 

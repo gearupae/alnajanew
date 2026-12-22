@@ -100,12 +100,15 @@ def buy_tokens(request):
         return JsonResponse({'error': 'Permission denied.'}, status=403)
     if not conf.stripe_configured:
         return JsonResponse({'error': 'Stripe is not configured on the server.'}, status=400)
-    tokens = _int(request.POST.get('tokens'), 0)
-    if tokens <= 0:
-        return JsonResponse({'error': 'Enter a positive number of tokens.'}, status=400)
+    try:
+        aed = float(request.POST.get('aed') or 0)
+    except (TypeError, ValueError):
+        aed = 0
+    if aed <= 0:
+        return JsonResponse({'error': 'Enter a positive amount in AED.'}, status=400)
     back = request.build_absolute_uri(reverse('settings:company') + '#ai-settings')
     try:
-        url = billing.create_checkout_session(conf, tokens, success_url=back, cancel_url=back)
+        url = billing.create_checkout_session(conf, aed, success_url=back, cancel_url=back)
     except Exception as exc:  # noqa: BLE001
         return JsonResponse({'error': f'Could not start checkout: {exc}'}, status=400)
     return JsonResponse({'url': url})

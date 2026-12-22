@@ -65,9 +65,26 @@ class AIConfig:
     def stripe_configured(self):
         return bool(self.stripe_secret_key and self.stripe_publishable_key)
 
+    @property
+    def sell_aed_per_1k(self):
+        """AED a user pays per 1,000 tokens (margin already baked in).
+
+        Set SELL_AED_PER_1K directly, or leave it and we use base cost x markup.
+        """
+        v = _c().get('SELL_AED_PER_1K')
+        if v not in (None, ''):
+            return Decimal(str(v))
+        return self.base_aed_per_1k_tokens * self.markup_multiplier
+
+    def tokens_for_aed(self, aed):
+        """How many tokens an AED amount buys (floored to a whole token)."""
+        rate = self.sell_aed_per_1k
+        if rate <= 0:
+            return 0
+        return int((Decimal(str(aed or 0)) / rate) * Decimal('1000'))
+
     def aed_for_tokens(self, tokens):
-        t = Decimal(str(tokens or 0))
-        return (t / Decimal('1000')) * self.base_aed_per_1k_tokens * self.markup_multiplier
+        return (Decimal(str(tokens or 0)) / Decimal('1000')) * self.sell_aed_per_1k
 
 
 conf = AIConfig()

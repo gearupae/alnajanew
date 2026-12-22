@@ -104,10 +104,21 @@ class DrawingAnalysisTests(TestCase):
 
 @override_settings(AI_ESTIMATOR=AI_CFG)
 class PricingTests(TestCase):
-    def test_aed_for_tokens_applies_markup(self):
+    def test_sell_rate_includes_markup(self):
         from decimal import Decimal
-        # 100000 tokens: 100 * 0.05 * 2 = 10.00 AED
-        self.assertEqual(conf.aed_for_tokens(100_000), Decimal('10.0000'))
+        # base 0.05 x markup 2 = 0.10 AED per 1,000 tokens
+        self.assertEqual(conf.sell_aed_per_1k, Decimal('0.10'))
+
+    def test_tokens_for_aed(self):
+        # 5 AED at 0.10/1k => 50,000 tokens (half of the 100k the raw 0.05 cost would give)
+        self.assertEqual(conf.tokens_for_aed(5), 50_000)
+        self.assertEqual(conf.tokens_for_aed(0), 0)
+
+    def test_sell_rate_override(self):
+        from decimal import Decimal
+        with override_settings(AI_ESTIMATOR={**AI_CFG, 'SELL_AED_PER_1K': '0.20'}):
+            self.assertEqual(conf.sell_aed_per_1k, Decimal('0.20'))
+            self.assertEqual(conf.tokens_for_aed(10), 50_000)
 
 
 class FakeStripe:
