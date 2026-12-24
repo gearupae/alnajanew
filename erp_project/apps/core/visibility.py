@@ -89,6 +89,8 @@ def user_can_access_customer(user, customer):
 
 
 def filter_estimates_for_user(queryset, user):
+    if not user or not user.is_authenticated:
+        return queryset.none()
     if not user_data_scope_restricted(user, 'sales'):
         return queryset
     from apps.core.approval_visibility import estimate_approver_records_q
@@ -99,6 +101,8 @@ def filter_estimates_for_user(queryset, user):
 
 def user_can_access_estimate(user, estimate):
     if not estimate:
+        return False
+    if not user or not user.is_authenticated:
         return False
     if not user_data_scope_restricted(user, 'sales'):
         return True
