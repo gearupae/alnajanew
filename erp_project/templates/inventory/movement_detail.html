@@ -230,11 +230,35 @@
             <div class="card-body">
                 <div class="mb-2">
                     <small class="text-muted">Created</small>
-                    <p class="mb-0 small">{{ movement.created_at|date:"d/m/Y H:i" }}</p>
+                    <p class="mb-0 small">{{ movement.created_at|date:"d/m/Y H:i" }}{% if movement.created_by %} · by {{ movement.created_by.get_full_name|default:movement.created_by.username }}{% endif %}</p>
                 </div>
+                {% if movement.submitted_by %}
+                <div class="mb-2">
+                    <small class="text-muted">Submitted for approval</small>
+                    <p class="mb-0 small">by {{ movement.submitted_by.get_full_name|default:movement.submitted_by.username }}</p>
+                </div>
+                {% endif %}
+                {% if movement.approved_by or movement.approved_at %}
+                <div class="mb-2">
+                    <small class="text-muted">Approved</small>
+                    <p class="mb-0 small">{% if movement.approved_at %}{{ movement.approved_at|date:"d/m/Y H:i" }}{% endif %}{% if movement.approved_by %} · by {{ movement.approved_by.get_full_name|default:movement.approved_by.username }}{% endif %}</p>
+                </div>
+                {% endif %}
+                {% if movement.approval_status == 'rejected' %}
+                <div class="mb-2">
+                    <small class="text-muted">Rejected</small>
+                    <p class="mb-0 small">{% if movement.rejection_reason %}{{ movement.rejection_reason }}{% else %}—{% endif %}</p>
+                </div>
+                {% endif %}
+                {% if movement.posted %}
+                <div class="mb-2">
+                    <small class="text-muted">Posted to accounting</small>
+                    <p class="mb-0 small">{% if movement.journal_entry %}{{ movement.journal_entry.entry_number }}{% if movement.journal_entry.created_by %} · by {{ movement.journal_entry.created_by.get_full_name|default:movement.journal_entry.created_by.username }}{% endif %}{% else %}Yes{% endif %}</p>
+                </div>
+                {% endif %}
                 <div>
-                    <small class="text-muted">Updated</small>
-                    <p class="mb-0 small">{{ movement.updated_at|date:"d/m/Y H:i" }}</p>
+                    <small class="text-muted">Last updated</small>
+                    <p class="mb-0 small">{{ movement.updated_at|date:"d/m/Y H:i" }}{% if movement.updated_by %} · by {{ movement.updated_by.get_full_name|default:movement.updated_by.username }}{% endif %}</p>
                 </div>
             </div>
         </div>
