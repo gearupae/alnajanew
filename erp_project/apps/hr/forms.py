@@ -124,6 +124,7 @@ class EmployeeForm(forms.ModelForm):
             'emirates_id',
             'visa_number',
             'visa_expiry',
+            'signature',
         ]
         labels = {
             'user': 'User',

@@ -19,7 +19,7 @@
 {% if object %}
 <a href="{% url 'hr:employee_detail' object.pk %}" class="btn btn-sm btn-outline-secondary mb-2">View profile</a>
 {% endif %}
-<form method="post" id="employee-form-root">
+<form method="post" id="employee-form-root" enctype="multipart/form-data">
     {% csrf_token %}
     {% if form.errors %}
     <div class="alert alert-danger">
@@ -171,6 +171,13 @@
                 <div class="col-md-4"><label class="form-label" for="{{ form.emirates_id.id_for_label }}">Emirates ID</label>{{ form.emirates_id }}</div>
                 <div class="col-md-4"><label class="form-label" for="{{ form.visa_number.id_for_label }}">Visa number</label>{{ form.visa_number }}</div>
                 <div class="col-md-4"><label class="form-label" for="{{ form.visa_expiry.id_for_label }}">Visa expiry</label>{{ form.visa_expiry }}</div>
+                <div class="col-md-4">
+                    <label class="form-label" for="{{ form.signature.id_for_label }}">Signature</label>
+                    {{ form.signature }}
+                    {% if form.signature.help_text %}<small class="text-muted d-block mt-1">{{ form.signature.help_text }}</small>{% endif %}
+                    {% if form.instance.signature %}<small class="d-block mt-1">Current: <a href="{{ form.instance.signature.url }}" target="_blank" rel="noopener">{{ form.instance.signature.name }}</a></small>{% endif %}
+                    {% if form.signature.errors %}<div class="text-danger small mt-1">{{ form.signature.errors|join:", " }}</div>{% endif %}
+                </div>
             </div>
             <div class="row g-3 mt-1">
                 <div class="col-12 col-lg-8 d-none" id="salary-template-breakdown-wrap">

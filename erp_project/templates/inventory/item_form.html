@@ -134,8 +134,9 @@
         <div class="card-body">
             <div class="row g-3 item-form-grid">
                 <div class="col-12 col-md-6 col-lg-3">
-                    <label class="form-label">Purchase price</label>
+                    <label class="form-label">Purchase price <span class="text-danger" id="purchasePriceRequiredMark">*</span></label>
                     {{ form.purchase_price }}
+                    {% if form.purchase_price.errors %}<div class="text-danger small">{{ form.purchase_price.errors|join:", " }}</div>{% endif %}
                 </div>
                 <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Selling price</label>
@@ -669,22 +670,29 @@ $(function () {
 })();
 </script>
 <script>
-// Brand is required only for products; hide the required marker for services.
+// Brand and purchase price are required only for products; hide the required
+// markers for services.
 (function () {
     const typeEl = document.getElementById('id_item_type');
     const mark = document.getElementById('brandRequiredMark');
     const brandEl = document.getElementById('id_brand');
+    const priceMark = document.getElementById('purchasePriceRequiredMark');
+    const priceEl = document.getElementById('id_purchase_price');
     if (!typeEl) return;
-    function sync() {
-        const isProduct = (typeEl.value || '') === 'product';
-        if (mark) mark.style.display = isProduct ? '' : 'none';
-        if (brandEl) {
+    function toggle(markEl, inputEl, isProduct) {
+        if (markEl) markEl.style.display = isProduct ? '' : 'none';
+        if (inputEl) {
             if (isProduct) {
-                brandEl.setAttribute('required', 'required');
+                inputEl.setAttribute('required', 'required');
             } else {
-                brandEl.removeAttribute('required');
+                inputEl.removeAttribute('required');
             }
         }
+    }
+    function sync() {
+        const isProduct = (typeEl.value || '') === 'product';
+        toggle(mark, brandEl, isProduct);
+        toggle(priceMark, priceEl, isProduct);
     }
     typeEl.addEventListener('change', sync);
     sync();
