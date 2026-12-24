@@ -279,7 +279,7 @@ class EstimateItemForm(forms.ModelForm):
             }),
             'sort_order': forms.HiddenInput(),
             'description': forms.TextInput(attrs={'class': 'form-control form-control-sm'}),
-            'quantity': forms.NumberInput(attrs={'class': 'form-control form-control-sm item-qty', 'step': '1', 'min': '1'}),
+            'quantity': forms.NumberInput(attrs={'class': 'form-control form-control-sm item-qty', 'step': '0.01', 'min': '0.01'}),
             'unit_price': forms.NumberInput(attrs={'class': 'form-control form-control-sm item-base-price', 'step': '0.01', 'min': '0'}),
             'profit_type': forms.Select(attrs={'class': 'form-select form-select-sm item-profit-type'}),
             'profit_value': forms.NumberInput(attrs={'class': 'form-control form-control-sm item-profit-value', 'step': '0.01', 'min': '0'}),
