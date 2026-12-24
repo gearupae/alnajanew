@@ -78,6 +78,7 @@ class Command(BaseCommand):
             'rows': len(rows), 'matched': 0, 'updated': 0,
             'skipped_zero_price': 0, 'skipped_no_match': 0,
             'skipped_ambiguous': 0, 'unchanged': 0,
+            'selling_from_formula': 0,
         }
         no_match, ambiguous, changes = [], [], []
 
@@ -108,9 +109,21 @@ class Command(BaseCommand):
                     continue
                 stats['matched'] += 1
 
+                # Resolve selling/min/max from the CSV, but NEVER zero out a
+                # price: when the CSV value is blank/<=0 fall back to the
+                # default markup formula (selling/min = +40%, max = +100%) so
+                # selling always tracks purchase as expected.
+                f_sell, f_min, f_max = Item.compute_formula_prices(pp)
                 sp = _dec(row.get('selling_price'))
                 mn = _dec(row.get('minimum_selling_price'))
                 mx = _dec(row.get('maximum_selling_price'))
+                if sp is None or sp <= 0:
+                    sp = f_sell
+                    stats['selling_from_formula'] += 1
+                if mn is None or mn <= 0:
+                    mn = f_min
+                if mx is None or mx <= 0:
+                    mx = f_max
 
                 update_fields = []
                 if item.purchase_price != pp:
@@ -155,7 +168,8 @@ class Command(BaseCommand):
             f'{stats["rows"]} rows | {stats["matched"]} matched | '
             f'{stats["updated"]} updated | {stats["unchanged"]} already current | '
             f'{stats["skipped_zero_price"]} skipped (blank/zero purchase price) | '
-            f'{stats["skipped_ambiguous"]} ambiguous | {stats["skipped_no_match"]} no match.'
+            f'{stats["skipped_ambiguous"]} ambiguous | {stats["skipped_no_match"]} no match | '
+            f'{stats["selling_from_formula"]} selling filled by +40% formula (CSV had 0).'
         ))
         if changes:
             self.stdout.write('\nChanges (sample):')

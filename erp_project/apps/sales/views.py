@@ -821,6 +821,12 @@ class EstimateUpdateView(UpdatePermissionMixin, UpdateView):
     def dispatch(self, request, *args, **kwargs):
         from apps.core.visibility import filter_estimates_for_user
 
+        # Anonymous users are redirected to login by the permission mixin in
+        # super().dispatch(); short-circuit here so the visibility filter is
+        # never run with an AnonymousUser (which would raise a TypeError).
+        if not request.user.is_authenticated:
+            return super().dispatch(request, *args, **kwargs)
+
         est = get_object_or_404(
             filter_estimates_for_user(
                 Estimate.objects.filter(pk=kwargs['pk'], is_active=True),
@@ -1088,6 +1094,8 @@ class EstimateDetailView(PermissionRequiredMixin, DetailView):
         return filter_estimates_for_user(qs, self.request.user)
 
     def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return super().dispatch(request, *args, **kwargs)
         pk = kwargs.get('pk')
         est = Estimate.objects.filter(pk=pk, is_active=True).first()
         if est:
