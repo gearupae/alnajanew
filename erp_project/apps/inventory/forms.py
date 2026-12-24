@@ -318,6 +318,11 @@ class ItemForm(forms.ModelForm):
         # Brand is mandatory for products, optional for services.
         if item_type == 'product' and not (cleaned.get('brand') or '').strip():
             self.add_error('brand', 'Brand is required for products.')
+        # Purchase price is mandatory for products, optional for services.
+        if item_type == 'product':
+            pp = cleaned.get('purchase_price')
+            if pp is None or pp <= 0:
+                self.add_error('purchase_price', 'Purchase price is required for products.')
         instance = self.instance
         if instance.pk:
             from .models import ItemSerialNumber

@@ -110,6 +110,14 @@
     <div class="overview-label">Visa expiry</div>
     <div class="overview-value">{{ employee.visa_expiry|date:"d/m/Y"|default:"—" }}</div>
 </div>
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Signature</div>
+    <div class="overview-value">
+        {% if employee.signature %}
+            <a href="{{ employee.signature.url }}" target="_blank" rel="noopener">View signature</a>
+        {% else %}—{% endif %}
+    </div>
+</div>
                 </div>
             </div>
         </div>

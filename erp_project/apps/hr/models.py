@@ -1,6 +1,7 @@
 """HR Models - Departments, Employees, Leave, Payroll"""
 from django.db import models
 from django.conf import settings
+from django.core.validators import FileExtensionValidator
 from decimal import Decimal
 from apps.core.models import BaseModel
 from apps.core.utils import generate_number
@@ -100,7 +101,16 @@ class Employee(BaseModel):
     emirates_id = models.CharField(max_length=50, blank=True)
     visa_number = models.CharField(max_length=50, blank=True)
     visa_expiry = models.DateField(null=True, blank=True)
-    
+    signature = models.FileField(
+        upload_to='hr/signatures/%Y/%m/',
+        blank=True,
+        null=True,
+        validators=[FileExtensionValidator(
+            allowed_extensions=['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf'],
+        )],
+        help_text='Employee signature image (PNG, JPG, GIF, WEBP, SVG or PDF).',
+    )
+
     class Meta:
         ordering = ['-created_at', '-pk']
     
