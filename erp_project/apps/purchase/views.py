@@ -1289,6 +1289,7 @@ class PurchaseOrderDetailView(PermissionRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         from .po_approval_rules import (
             po_may_send_to_vendor,
+            po_pdf_available,
             user_can_act_on_purchase_order,
             user_can_confirm_purchase_order,
             user_can_edit_purchase_order,
@@ -1296,6 +1297,7 @@ class PurchaseOrderDetailView(PermissionRequiredMixin, DetailView):
         )
 
         context['title'] = f'PO: {self.object.po_number}'
+        context['can_view_po_pdf'] = po_pdf_available(self.object)
         context['can_edit'] = user_can_edit_purchase_order(self.request.user, self.object)
         company = CompanySettings.get_settings()
         context['po_email_hint'] = outgoing_mail_hint(company)
@@ -1693,6 +1695,14 @@ def po_pdf(request, pk):
     if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'purchase', 'view')):
         messages.error(request, 'Permission denied.')
         return redirect('purchase:po_list')
+
+    from .po_approval_rules import po_pdf_available
+    if not po_pdf_available(po):
+        messages.error(
+            request,
+            'This purchase order must be approved before its PDF can be viewed or downloaded.',
+        )
+        return redirect('purchase:po_detail', pk=pk)
 
     context = build_po_pdf_context(request, po)
 

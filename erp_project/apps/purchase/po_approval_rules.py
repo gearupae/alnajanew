@@ -86,6 +86,16 @@ def po_may_send_to_vendor(po) -> bool:
     return po.approval_status == 'approved'
 
 
+def po_pdf_available(po) -> bool:
+    """PO PDF may be viewed/downloaded only once the PO has cleared approval.
+
+    Matches the send-to-vendor gate: an approved PO (or one already confirmed /
+    sent / received) is downloadable; a draft awaiting approval, a rejected PO,
+    or a cancelled one is not.
+    """
+    return po_may_send_to_vendor(po)
+
+
 def pending_purchase_orders_for_user(user):
     if not user or not user.is_authenticated:
         return []

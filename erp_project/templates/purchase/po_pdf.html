@@ -6,6 +6,42 @@
     <title>Purchase Order — {{ po.po_number }}</title>
     {% load text_extras %}
     {% include 'pdf/includes/quotation_document_styles.html' %}
+    <style>
+        /* PO-specific tightening so a typical order fits on one A4 page while
+           still flowing onto a second page when there are many line items.
+           Scoped to .po-pdf so shared invoice/quotation PDFs are unaffected. */
+        .po-pdf { line-height: 1.32; }
+        .po-pdf .title-strip { padding: 9px 14px; margin-bottom: 8px; }
+        .po-pdf .addr-grid { margin-bottom: 10px; }
+        .po-pdf .addr-block { padding: 9px 13px; }
+        .po-pdf .addr-label { margin-bottom: 6px; }
+        .po-pdf .addr-to-estimate-details { margin-top: 8px; padding-top: 8px; }
+        .po-pdf .addr-to-detail-row { padding: 2px 0; }
+        .po-pdf .items-table { margin-bottom: 10px; }
+        .po-pdf .items-table thead th { padding: 6px 6px; }
+        .po-pdf .items-table tbody td { padding: 4px 6px; }
+        .po-pdf .totals-section { margin-bottom: 8px; }
+        .po-pdf .totals-row { padding: 4px 12px; }
+        .po-pdf .amount-words { padding: 7px 12px; margin-bottom: 7px; }
+        .po-pdf .notes-section,
+        .po-pdf .terms-section { margin-bottom: 7px; }
+        .po-pdf .notes-content,
+        .po-pdf .terms-content { padding: 6px 10px; }
+        .po-pdf .signature-row { margin-top: 6px; }
+        .po-pdf .signature-img-wrap,
+        .po-pdf .signature-img { height: 11mm; max-height: 11mm; }
+        .po-pdf .po-pdf-footnote { margin-top: 5px !important; }
+        /* Keep the signature row and the closing footnote together so the
+           footnote never orphans onto a second page for a small order. */
+        .po-pdf .signature-row { break-after: avoid; page-break-after: avoid; }
+        /* Keep each block whole; let the items table be the thing that splits. */
+        .po-pdf .totals-section,
+        .po-pdf .amount-words,
+        .po-pdf .signature-row {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+    </style>
 </head>
 <body>
     <div class="print-actions no-print">
@@ -19,7 +55,7 @@
         </a>
     </div>
 
-    <div class="estimate-container pdf-with-letterhead{% if pdf_show_watermark and pdf_watermark_url %} pdf-has-watermark{% endif %}">
+    <div class="estimate-container po-pdf pdf-with-letterhead{% if pdf_show_watermark and pdf_watermark_url %} pdf-has-watermark{% endif %}">
         {% include 'pdf/includes/estimate_quotation_header.html' %}
 
         <table class="items-table">
@@ -118,7 +154,7 @@
 
         {% include 'includes/document_signatures_pdf.html' %}
 
-        <p style="margin-top:12px;font-size:8px;line-height:1.5;color:#737373;">
+        <p class="po-pdf-footnote" style="margin-top:12px;font-size:8px;line-height:1.5;color:#737373;">
             Purchase order — not a tax invoice. Official VAT documentation will appear on the supplier’s tax invoice upon supply. Computer-generated document.
         </p>
         {% include 'pdf/includes/letterhead_footer.html' %}
