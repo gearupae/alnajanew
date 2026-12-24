@@ -241,7 +241,7 @@
                 {% if movement.approved_by or movement.approved_at %}
                 <div class="mb-2">
                     <small class="text-muted">Approved</small>
-                    <p class="mb-0 small">{% if movement.approved_at %}{{ movement.approved_at|date:"d/m/Y H:i" }}{% endif %}{% if movement.approved_by %} · by {{ movement.approved_by.get_full_name|default:movement.approved_by.username }}{% endif %}</p>
+                    <p class="mb-0 small">{% if movement.approved_at %}{{ movement.approved_at|date:"d/m/Y H:i" }}{% if movement.approved_by %} · by {{ movement.approved_by.get_full_name|default:movement.approved_by.username }}{% endif %}{% elif movement.approved_by %}by {{ movement.approved_by.get_full_name|default:movement.approved_by.username }}{% endif %}</p>
                 </div>
                 {% endif %}
                 {% if movement.approval_status == 'rejected' %}
