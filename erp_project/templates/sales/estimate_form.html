@@ -1565,7 +1565,7 @@ function setRowQtyFromBaseAndMult(row, mult) {
     if (!qtyInput) return;
     const base = getBaseQty(row);
     const m = Number.isNaN(parseFloat(mult)) || parseFloat(mult) < 1 ? 1 : parseFloat(mult);
-    const nextQty = Math.max(1, Math.round(base * m));
+    const nextQty = Math.max(0.01, Math.round(base * m * 100) / 100);
     qtyInput.value = String(nextQty);
 }
 
@@ -1679,10 +1679,10 @@ function inheritGroupQtyMultiplier(row) {
 function bindQtyInputBehavior(input) {
     if (!input || input.dataset.qtyStepBound) return;
     input.dataset.qtyStepBound = '1';
-    input.step = '1';
-    input.min = '1';
+    input.step = '0.01';
+    input.min = '0.01';
     const n = parseFloat(input.value);
-    if (input.value === '' || Number.isNaN(n) || n < 1) {
+    if (input.value === '' || Number.isNaN(n) || n <= 0) {
         input.value = '1';
     } else if (Number.isInteger(n)) {
         input.value = String(n);
@@ -2238,7 +2238,7 @@ function addItemRow(options) {
         <td class="items-col-group-mult"><input type="number" name="items-${formCount}-group_qty_multiplier" value="1" step="1" min="1" class="form-control form-control-sm item-group-qty-mult" title="Multiplied with qty for every line in this group"></td>
         <td class="items-col-inventory"><select name="items-${formCount}-inventory_item" class="form-select form-select-sm item-inventory">${getInventoryOptions()}</select></td>
         <td class="items-col-desc"><input type="text" name="items-${formCount}-description" class="form-control form-control-sm"></td>
-        <td class="items-col-qty"><input type="number" name="items-${formCount}-quantity" value="1" step="1" min="1" class="form-control form-control-sm item-qty"></td>
+        <td class="items-col-qty"><input type="number" name="items-${formCount}-quantity" value="1" step="0.01" min="0.01" class="form-control form-control-sm item-qty"></td>
         <td class="items-col-base">
             <div class="input-group input-group-sm estimate-price-input-group flex-nowrap">
                 <input type="number" name="items-${formCount}-unit_price" value="0" step="0.01" min="0" class="form-control form-control-sm item-base-price">
