@@ -15,9 +15,11 @@
            is 10pt); table rows still flow to page two when the order is long. */
         .po-pdf .addr-lines,
         .po-pdf .addr-to-detail-row,
-        .po-pdf .amount-words,
+        .po-pdf .amount-words { font-size: 8.5pt; }
+        /* Notes / terms can be long (e.g. a full T&C block); slightly smaller
+           and tighter so a short order with lengthy terms still fits one page. */
         .po-pdf .notes-content,
-        .po-pdf .terms-content { font-size: 8.5pt; }
+        .po-pdf .terms-content { font-size: 8pt; line-height: 1.28; }
         .po-pdf .addr-name { font-size: 10pt; }
         .po-pdf .estimate-title-text { font-size: 18px; }
         .po-pdf .estimate-number { font-size: 14px; }
@@ -44,7 +46,7 @@
         .po-pdf .terms-content { padding: 6px 10px; }
         .po-pdf .signature-row { margin-top: 4px; }
         .po-pdf .signature-img-wrap,
-        .po-pdf .signature-img { height: 11mm; max-height: 11mm; }
+        .po-pdf .signature-img { height: 10mm; max-height: 10mm; }
         .po-pdf .po-pdf-footnote { margin-top: 3px !important; }
         /* Keep the signature row and the closing footnote together so the
            footnote never orphans onto a second page for a small order. */
