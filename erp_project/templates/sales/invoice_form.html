@@ -393,7 +393,7 @@
                             </td>
                             <td>
                                 <input type="number" name="{{ item_form.prefix }}-quantity" class="form-control form-control-sm item-qty" 
-                                       value="{{ item_form.quantity.value|default:1|floatformat:'-2' }}" step="1" min="1" onchange="calculateRowTotal(this)">
+                                       value="{{ item_form.quantity.value|default:1|floatformat:'-2' }}" step="0.01" min="0.01" onchange="calculateRowTotal(this)">
                             </td>
                             <td>
                                 <input type="number" name="{{ item_form.prefix }}-unit_price" class="form-control form-control-sm item-price" 
@@ -1100,7 +1100,7 @@ function addItemRow(lineType) {
     row.innerHTML = `
         <td class="invoice-item-cell"><input type="hidden" name="items-${idx}-inventory_item" class="invoice-inventory-id-input" value=""><div class="invoice-line-type-row"><span class="invoice-line-type-badge"></span></div><select class="form-select form-select-sm invoice-inventory-select d-none" aria-label="Search inventory catalog"></select><input type="text" name="items-${idx}-description" class="form-control form-control-sm invoice-description-input" value="" placeholder="Type service description…"></td>
         <td><select name="items-${idx}-account" class="form-select form-select-sm item-account" aria-label="Revenue account">${getIncomeAccountOptions(defaultIncomeAccountId)}</select></td>
-        <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="1" step="1" min="1" onchange="calculateRowTotal(this)"></td>
+        <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="1" step="0.01" min="0.01" onchange="calculateRowTotal(this)"></td>
         <td><input type="number" name="items-${idx}-unit_price" class="form-control form-control-sm item-price" value="0" step="0.01" min="0" onchange="calculateRowTotal(this)"></td>
         <td>
             <select name="items-${idx}-tax_code" class="form-select form-select-sm item-tax-code" onchange="calculateRowTotal(this)">

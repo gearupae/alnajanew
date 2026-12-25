@@ -667,7 +667,7 @@ class InvoiceItemForm(forms.ModelForm):
         ]
         widgets = {
             'inventory_item': forms.HiddenInput(attrs={'class': 'invoice-inventory-id-input'}),
-            'quantity': forms.NumberInput(attrs={'class': 'form-control form-control-sm item-qty', 'step': '1', 'min': '1'}),
+            'quantity': forms.NumberInput(attrs={'class': 'form-control form-control-sm item-qty', 'step': '0.01', 'min': '0.01'}),
             'is_vat_inclusive': forms.HiddenInput(),
         }
     
