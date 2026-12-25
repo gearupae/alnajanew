@@ -1850,7 +1850,7 @@ class ExpenseClaim(BaseModel):
         """Calculate totals from items."""
         items = self.items.all()
         self.total_amount = sum(item.amount + item.vat_amount for item in items)
-        self.total_vat = sum(item.vat_amount for item in items if item.has_receipt)
+        self.total_vat = sum(item.vat_amount for item in items)
         self.save(update_fields=['total_amount', 'total_vat'])
 
     @property
@@ -1964,8 +1964,9 @@ class ExpenseClaim(BaseModel):
             )
             total_expense += item.amount
             
-            # VAT only if has receipt
-            if item.vat_amount > 0 and item.has_receipt and vat_recoverable:
+            # Input VAT recoverable whenever the line has a VAT amount (from
+            # its tax code). Receipt is for records/audit, not a VAT gate.
+            if item.vat_amount > 0 and vat_recoverable:
                 JournalEntryLine.objects.create(
                     journal_entry=journal,
                     account=vat_recoverable,
@@ -2215,8 +2216,10 @@ class ExpenseClaimItem(models.Model):
     
     VAT LOGIC (Tax Code Driven):
     - tax_code FK is the source of truth for VAT
-    - VAT only claimed if has_receipt = True
+    - VAT is calculated whenever a tax code is selected
     - No tax_code = Out of Scope (0% VAT)
+    - has_receipt records whether a receipt/tax invoice was attached (audit),
+      and no longer gates the VAT amount
     """
     CATEGORY_CHOICES = [
         ('travel', 'Travel'),
@@ -2248,7 +2251,7 @@ class ExpenseClaimItem(models.Model):
         help_text='Tax Code determines VAT rate. No selection = Out of Scope (0%)'
     )
     
-    # Computed VAT amount from tax_code (only if has_receipt)
+    # Computed VAT amount from tax_code (whenever a tax code is selected)
     vat_amount = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
     has_receipt = models.BooleanField(default=False)
     receipt = models.FileField(upload_to='expense_receipts/', blank=True, null=True)
@@ -2270,8 +2273,10 @@ class ExpenseClaimItem(models.Model):
         return f"{self.category} - {self.amount}"
     
     def save(self, *args, **kwargs):
-        # Derive VAT amount from Tax Code (No Tax Code or no receipt = 0%)
-        if self.tax_code and self.has_receipt:
+        # Derive VAT amount from the Tax Code (No Tax Code = Out of Scope = 0%).
+        # VAT is calculated whenever a tax code is selected; the receipt is kept
+        # for records/audit and no longer gates the VAT amount.
+        if self.tax_code:
             self.vat_amount = (self.amount * (self.tax_code.rate / 100)).quantize(Decimal('0.01'))
         else:
             self.vat_amount = Decimal('0.00')
