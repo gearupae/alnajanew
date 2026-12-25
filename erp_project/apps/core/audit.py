@@ -171,12 +171,27 @@ def get_entity_audit_history(entity_type, entity_id):
 class FallbackAuditEntry:
     """Display-only audit row when a stored AuditLog is missing."""
 
-    def __init__(self, *, action, user, timestamp, changes=None, ip_address=None):
+    _ACTION_LABELS = {
+        'create': 'Create',
+        'update': 'Update',
+        'delete': 'Delete',
+        'post': 'Post',
+        'approve': 'Approve',
+        'reverse': 'Reverse',
+        'reject': 'Reject',
+        'submit': 'Submit',
+    }
+
+    def __init__(self, *, action, user, timestamp, changes=None, ip_address=None, model=''):
         self.action = action
         self.user = user
         self.timestamp = timestamp
         self.changes = changes or {}
         self.ip_address = ip_address
+        self.model = model
+
+    def get_action_display(self):
+        return self._ACTION_LABELS.get(self.action, (self.action or '').replace('_', ' ').title())
 
 
 def invoice_audit_history_for_display(invoice):
@@ -610,6 +625,215 @@ def audit_expense_approve(expense, user, request=None):
         },
         request=request
     )
+
+
+# ============================================
+# VENDOR & VENDOR ADVANCE AUDIT (Purchase)
+# ============================================
+
+def audit_vendor_create(vendor, user, request=None):
+    log_audit(
+        user,
+        'create',
+        'Vendor',
+        vendor.pk,
+        changes={
+            'reference_number': vendor.vendor_number,
+            'name': vendor.name,
+            'status': vendor.status,
+        },
+        request=request,
+    )
+
+
+def audit_vendor_update(vendor, user, request=None):
+    log_audit(
+        user,
+        'update',
+        'Vendor',
+        vendor.pk,
+        changes={
+            'reference_number': vendor.vendor_number,
+            'name': vendor.name,
+            'status': vendor.status,
+        },
+        request=request,
+    )
+
+
+def audit_vendor_delete(vendor, user, request=None):
+    log_audit(
+        user,
+        'delete',
+        'Vendor',
+        vendor.pk,
+        changes={
+            'reference_number': vendor.vendor_number,
+            'name': vendor.name,
+        },
+        request=request,
+    )
+
+
+def audit_vendor_advance_create(advance, user, request=None):
+    log_audit(
+        user,
+        'create',
+        'VendorAdvance',
+        advance.pk,
+        changes={
+            'reference_number': advance.advance_number,
+            'vendor': str(advance.vendor),
+            'amount_after': serialize_value(advance.total_amount),
+            'status': advance.status,
+        },
+        request=request,
+    )
+
+
+def audit_vendor_advance_update(advance, user, request=None):
+    log_audit(
+        user,
+        'update',
+        'VendorAdvance',
+        advance.pk,
+        changes={
+            'reference_number': advance.advance_number,
+            'vendor': str(advance.vendor),
+            'amount_after': serialize_value(advance.total_amount),
+            'status': advance.status,
+        },
+        request=request,
+    )
+
+
+def audit_vendor_advance_post(advance, user, request=None):
+    je = getattr(advance, 'journal_entry', None)
+    log_audit(
+        user,
+        'post',
+        'VendorAdvance',
+        advance.pk,
+        changes={
+            'reference_number': advance.advance_number,
+            'vendor': str(advance.vendor),
+            'amount_after': serialize_value(advance.total_amount),
+            'status': advance.status,
+            'journal_entry': je.entry_number if je else None,
+        },
+        request=request,
+    )
+
+
+def audit_vendor_advance_reverse(advance, user, reason='', request=None):
+    log_audit(
+        user,
+        'reverse',
+        'VendorAdvance',
+        advance.pk,
+        changes={
+            'reference_number': advance.advance_number,
+            'vendor': str(advance.vendor),
+            'amount_after': serialize_value(advance.total_amount),
+            'status': advance.status,
+            'reason': reason,
+        },
+        request=request,
+    )
+
+
+def vendor_audit_history_for_display(vendor):
+    """
+    Vendor profile activity: vendor CRUD plus advances for this supplier.
+    Includes fallbacks from created_by / updated_by when AuditLog rows are missing.
+    """
+    from apps.settings_app.models import AuditLog
+    from apps.advances.models import VendorAdvance
+
+    logs = list(get_entity_audit_history('Vendor', vendor.pk))
+
+    advance_qs = VendorAdvance.objects.filter(vendor=vendor).select_related(
+        'journal_entry', 'created_by', 'updated_by'
+    ).order_by('-created_at')
+    advance_ids = [str(pk) for pk in advance_qs.values_list('pk', flat=True)]
+    if advance_ids:
+        logs.extend(
+            AuditLog.objects.filter(model='VendorAdvance', record_id__in=advance_ids)
+            .select_related('user')
+        )
+
+    have_vendor = {log.action for log in logs if getattr(log, 'model', '') == 'Vendor'}
+    extras = []
+    if 'create' not in have_vendor and vendor.created_at:
+        extras.append(
+            FallbackAuditEntry(
+                action='create',
+                user=vendor.created_by,
+                timestamp=vendor.created_at,
+                model='Vendor',
+                changes={
+                    'reference_number': vendor.vendor_number,
+                    'name': vendor.name,
+                    'status': vendor.status,
+                },
+            )
+        )
+    if vendor.updated_at and (
+        not vendor.created_at or vendor.updated_at > vendor.created_at
+    ):
+        if 'update' not in have_vendor:
+            extras.append(
+                FallbackAuditEntry(
+                    action='update',
+                    user=vendor.updated_by,
+                    timestamp=vendor.updated_at,
+                    model='Vendor',
+                    changes={'reference_number': vendor.vendor_number, 'name': vendor.name},
+                )
+            )
+
+    logged_advances = {
+        log.record_id
+        for log in logs
+        if getattr(log, 'model', '') == 'VendorAdvance' and log.record_id
+    }
+    for adv in advance_qs:
+        aid = str(adv.pk)
+        adv_logs = [log for log in logs if getattr(log, 'model', '') == 'VendorAdvance' and log.record_id == aid]
+        adv_actions = {log.action for log in adv_logs}
+        if 'create' not in adv_actions and adv.created_at:
+            extras.append(
+                FallbackAuditEntry(
+                    action='create',
+                    user=adv.created_by,
+                    timestamp=adv.created_at,
+                    model='VendorAdvance',
+                    changes={
+                        'reference_number': adv.advance_number,
+                        'amount_after': serialize_value(adv.total_amount),
+                        'status': adv.status,
+                    },
+                )
+            )
+        if adv.status == 'posted' and 'post' not in adv_actions:
+            je = getattr(adv, 'journal_entry', None)
+            extras.append(
+                FallbackAuditEntry(
+                    action='post',
+                    user=adv.updated_by or adv.created_by,
+                    timestamp=adv.updated_at or adv.created_at,
+                    model='VendorAdvance',
+                    changes={
+                        'reference_number': adv.advance_number,
+                        'amount_after': serialize_value(adv.total_amount),
+                        'journal_entry': je.entry_number if je else None,
+                    },
+                )
+            )
+
+    combined = extras + logs
+    combined.sort(key=lambda row: row.timestamp, reverse=True)
+    return combined
 
 
 # ============================================

@@ -515,6 +515,8 @@ def vendor_detail(request, pk):
             adv = form.save(commit=False)
             adv.vendor = vendor
             adv.save()
+            from apps.core.audit import audit_vendor_advance_create
+            audit_vendor_advance_create(adv, request.user, request=request)
             for f in (request.FILES.getlist('files') or request.FILES.getlist('file')):
                 VendorAdvanceAttachment.objects.create(
                     advance=adv, file=f, filename=f.name, created_by=request.user,
@@ -528,6 +530,8 @@ def vendor_detail(request, pk):
     else:
         form = VendorAdvanceForm(initial={'date': date.today()})
 
+    from apps.core.audit import vendor_audit_history_for_display
+
     return render(request, 'advances/vendor_detail.html', {
         'title': f'Vendor: {vendor.name}',
         'vendor': vendor,
@@ -535,6 +539,7 @@ def vendor_detail(request, pk):
         'form': form,
         'recent_orders': recent_orders,
         'recent_bills': recent_bills,
+        'audit_history': vendor_audit_history_for_display(vendor),
         'can_create': _can(request.user, 'purchase', 'create'),
         'can_edit': _can(request.user, 'purchase', 'edit'),
         'today': date.today().isoformat(),
@@ -664,7 +669,9 @@ def vendor_advance_edit(request, pk):
     if request.method == 'POST':
         form = VendorAdvanceForm(request.POST, instance=advance)
         if form.is_valid():
-            form.save()
+            adv = form.save()
+            from apps.core.audit import audit_vendor_advance_update
+            audit_vendor_advance_update(adv, request.user, request=request)
             messages.success(request, f'Advance {advance.advance_number} updated.')
             return redirect('advances:vendor_advance_detail', pk=pk)
     else:
@@ -688,6 +695,9 @@ def vendor_advance_post(request, pk):
     if request.method == 'POST':
         try:
             advance.post_to_accounting(user=request.user)
+            advance.refresh_from_db()
+            from apps.core.audit import audit_vendor_advance_post
+            audit_vendor_advance_post(advance, request.user, request=request)
             messages.success(request, f'Advance {advance.advance_number} posted to accounting.')
         except (ValidationError, Exception) as exc:
             messages.error(request, f'Error posting: {exc}')
@@ -724,6 +734,9 @@ def vendor_advance_reverse(request, pk):
     reason = (request.POST.get('reason') or '').strip()
     try:
         advance.reverse(user=request.user, reason=reason)
+        advance.refresh_from_db()
+        from apps.core.audit import audit_vendor_advance_reverse
+        audit_vendor_advance_reverse(advance, request.user, reason=reason, request=request)
         messages.success(
             request,
             f'Advance {advance.advance_number} reversed. Any bill allocations were '

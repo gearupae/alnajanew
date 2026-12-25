@@ -392,19 +392,29 @@ class VendorListView(PermissionRequiredMixin, ListView):
     
     def get_queryset(self):
         queryset = Vendor.objects.filter(is_active=True).order_by('-created_at', '-pk')
-        search = self.request.GET.get('search')
-        if search:
+        name_q = (self.request.GET.get('search') or '').strip()
+        if name_q:
             queryset = queryset.filter(
-                Q(name__icontains=search) |
-                Q(vendor_number__icontains=search) |
-                Q(email__icontains=search)
+                Q(name__icontains=name_q)
+                | Q(contact_person__icontains=name_q)
+                | Q(email__icontains=name_q)
             )
+        vendor_number = (self.request.GET.get('vendor_number') or '').strip()
+        if vendor_number:
+            queryset = queryset.filter(vendor_number__icontains=vendor_number)
+        status = (self.request.GET.get('status') or '').strip()
+        if status in dict(Vendor.STATUS_CHOICES):
+            queryset = queryset.filter(status=status)
         return queryset
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['title'] = 'Vendors'
+        context['status_choices'] = Vendor.STATUS_CHOICES
         context['form'] = VendorForm()
+        filter_params = self.request.GET.copy()
+        filter_params.pop('page', None)
+        context['filters_query'] = filter_params.urlencode()
         context['can_create'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'create')
         context['can_edit'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
         context['can_delete'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'delete')
@@ -425,6 +435,8 @@ class VendorListView(PermissionRequiredMixin, ListView):
         form = VendorForm(request.POST, request.FILES)
         if form.is_valid():
             vendor = form.save()
+            from apps.core.audit import audit_vendor_create
+            audit_vendor_create(vendor, request.user, request=request)
             messages.success(request, f'Vendor {vendor.name} created successfully.')
             return redirect('purchase:vendor_list')
         else:
@@ -457,14 +469,19 @@ class VendorUpdateView(UpdatePermissionMixin, UpdateView):
         return context
     
     def form_valid(self, form):
+        response = super().form_valid(form)
+        from apps.core.audit import audit_vendor_update
+        audit_vendor_update(form.instance, self.request.user, request=self.request)
         messages.success(self.request, f'Vendor {form.instance.name} updated successfully.')
-        return super().form_valid(form)
+        return response
 
 
 @login_required
 def vendor_delete(request, pk):
     vendor = get_object_or_404(Vendor, pk=pk)
     if request.user.is_superuser or PermissionChecker.has_permission(request.user, 'purchase', 'delete'):
+        from apps.core.audit import audit_vendor_delete
+        audit_vendor_delete(vendor, request.user, request=request)
         vendor.is_active = False
         vendor.save()
         messages.success(request, f'Vendor {vendor.name} deleted.')

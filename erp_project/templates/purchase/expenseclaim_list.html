@@ -1,6 +1,49 @@
 {% extends 'base.html' %}
 {% load humanize %}
 
+{% block extra_css %}
+<style>
+.expense-claim-list-table thead th {
+    white-space: nowrap;
+    font-size: 0.8125rem;
+}
+.expense-claim-list-table tbody td {
+    white-space: nowrap;
+    vertical-align: middle;
+    font-size: 0.875rem;
+}
+.expense-claim-list-table .ec-desc-col {
+    max-width: 11rem;
+}
+.expense-claim-list-table .ec-desc-col .ec-desc-text {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+.expense-claim-list-table .ec-employee-col {
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.expense-claim-list-table .ec-category-col {
+    max-width: 6rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.expense-claim-list-table .ec-actions-col {
+    width: 1%;
+}
+.expense-claim-list-table .table-actions-inner {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    justify-content: flex-end;
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-header d-flex justify-content-between align-items-center">
     <div>
@@ -134,7 +177,7 @@
 <div class="card border-0 shadow-sm">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0">
+            <table class="table table-hover mb-0 expense-claim-list-table">
                 <thead class="bg-light">
                     <tr>
                         <th>Claim #</th>
@@ -145,7 +188,7 @@
                         <th class="text-end">Amount (AED)</th>
                         <th class="text-end">VAT</th>
                         <th>Status</th>
-                        <th class="text-end">Actions</th>
+                        <th class="text-end ec-actions-col">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -156,9 +199,15 @@
                                 {{ claim.claim_number }}
                             </a>
                         </td>
-                        <td>{{ claim.employee.get_full_name|default:claim.employee.username }}</td>
-                        <td class="small" style="max-width: 22rem;">{{ claim.display_description|default:"—"|truncatechars:80 }}</td>
-                        <td class="small">{{ claim.category_summary|default:"—" }}</td>
+                        <td class="ec-employee-col" title="{{ claim.employee.get_full_name|default:claim.employee.username }}">{{ claim.employee.get_full_name|default:claim.employee.username }}</td>
+                        <td class="ec-desc-col small">
+                            {% if claim.display_description %}
+                            <span class="ec-desc-text" title="{{ claim.display_description }}">{{ claim.display_description }}</span>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="ec-category-col small" title="{{ claim.category_summary|default:'' }}">{{ claim.category_summary|default:"—" }}</td>
                         <td>{{ claim.claim_date|date:"d/m/Y" }}</td>
                         <td class="text-end fw-bold">{{ claim.total_amount|floatformat:2|intcomma }}</td>
                         <td class="text-end">{{ claim.total_vat|floatformat:2|intcomma }}</td>
@@ -175,23 +224,27 @@
                             <span class="badge bg-primary">Paid</span>
                             {% endif %}
                         </td>
-                        <td class="text-end text-nowrap">{% if claim.status == 'draft' %}
+                        <td class="text-end ec-actions-col">
+                            <div class="table-actions-inner">
+                            {% if claim.status == 'draft' %}
                             {% if can_edit %}
-                            <a href="{% url 'purchase:expenseclaim_edit' claim.pk %}" class="btn btn-sm btn-outline-secondary">
-                                <i class="fas fa-edit"></i> Edit
+                            <a href="{% url 'purchase:expenseclaim_edit' claim.pk %}" class="btn btn-action btn-outline-secondary" title="Edit">
+                                <i class="fas fa-edit" aria-hidden="true"></i>
                             </a>
                             {% endif %}
-                            <a href="{% url 'purchase:expenseclaim_submit' claim.pk %}" class="btn btn-sm btn-primary">
-                                <i class="fas fa-paper-plane"></i> Submit
+                            <a href="{% url 'purchase:expenseclaim_submit' claim.pk %}" class="btn btn-action btn-outline-primary" title="Submit for approval">
+                                <i class="fas fa-paper-plane" aria-hidden="true"></i>
                             </a>
                             {% endif %}
                             {% if can_approve and claim.status == 'submitted' %}
-                            <a href="{% url 'purchase:expenseclaim_approve' claim.pk %}" 
-                               class="btn btn-sm btn-success"
+                            <a href="{% url 'purchase:expenseclaim_approve' claim.pk %}"
+                               class="btn btn-action btn-outline-success"
+                               title="Approve and post"
                                onclick="return confirm('Approve this expense claim and post to accounting?')">
-                                <i class="fas fa-check"></i>
+                                <i class="fas fa-check" aria-hidden="true"></i>
                             </a>
                             {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% empty %}

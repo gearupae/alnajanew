@@ -391,18 +391,55 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-transparent py-3">
                 <h6 class="mb-0 fw-semibold">
-                    <i class="fas fa-info-circle me-2 text-primary"></i>Audit
+                    <i class="fas fa-history me-2 text-primary"></i>Activity log
                 </h6>
             </div>
-            <div class="card-body">
-                <div class="mb-2">
-                    <label class="form-label text-muted small">Created</label>
-                    <p class="mb-0">{{ vendor.created_at|date:"d/m/Y H:i" }}</p>
+            <div class="card-body p-0">
+                {% if audit_history %}
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Action</th>
+                                <th>By</th>
+                                <th>When</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in audit_history %}
+                            <tr>
+                                <td class="text-nowrap">
+                                    {% if log.action == 'create' %}<span class="badge bg-secondary">Created</span>
+                                    {% elif log.action == 'update' %}<span class="badge bg-info text-dark">Updated</span>
+                                    {% elif log.action == 'post' %}<span class="badge bg-primary">Posted</span>
+                                    {% elif log.action == 'approve' %}<span class="badge bg-success">Approved</span>
+                                    {% elif log.action == 'delete' %}<span class="badge bg-danger">Deleted</span>
+                                    {% elif log.action == 'reverse' %}<span class="badge bg-dark">Reversed</span>
+                                    {% else %}<span class="badge bg-light text-dark">{{ log.get_action_display }}</span>{% endif %}
+                                </td>
+                                <td class="small">{{ log.user.get_full_name|default:log.user.username|default:"—" }}</td>
+                                <td class="small text-nowrap">{{ log.timestamp|date:"d/m/Y H:i" }}</td>
+                                <td class="small text-muted">
+                                    {% if log.model == 'VendorAdvance' %}
+                                    <span class="text-dark">Advance {{ log.changes.reference_number|default:"" }}</span>
+                                    {% elif log.changes.reference_number %}
+                                    <span class="text-dark">Vendor {{ log.changes.reference_number }}</span>
+                                    {% endif %}
+                                    {% if log.changes.name %}<div>{{ log.changes.name }}</div>{% endif %}
+                                    {% if log.changes.status %}<div>Status: {{ log.changes.status }}</div>{% endif %}
+                                    {% if log.changes.amount_after %}<div>AED {{ log.changes.amount_after }}</div>{% endif %}
+                                    {% if log.changes.journal_entry %}<div>JE: {{ log.changes.journal_entry }}</div>{% endif %}
+                                    {% if log.changes.reason %}<div>Reason: {{ log.changes.reason }}</div>{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
-                <div>
-                    <label class="form-label text-muted small">Updated</label>
-                    <p class="mb-0">{{ vendor.updated_at|date:"d/m/Y H:i" }}</p>
-                </div>
+                {% else %}
+                <p class="text-muted small mb-0 p-3">No activity recorded yet.</p>
+                {% endif %}
             </div>
         </div>
     </div>
