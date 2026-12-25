@@ -3,7 +3,7 @@
 {% load ai_estimator_tags %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}?v=20261219-gap">
+<link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}?v=20261225-gapfix">
 <style>
 /* Line items: fixed header + scrollable body (inventory names stay visible) */
 .line-items-scroll-block {
@@ -1896,25 +1896,44 @@ function clearAllLineItems() {
     syncFormsetManagementCounts();
 }
 
-function pruneEmptyLineRows() {
-    getVisibleEstimateRows().filter(isEstimateRowEmpty).forEach(row => {
-        const idInput = row.querySelector('input[name$="-id"]');
-        const hasSavedId = idInput && String(idInput.value || '').trim() !== '';
-        if (hasSavedId) {
-            const del = row.querySelector('input[name$="-DELETE"]');
-            if (del) {
-                del.checked = true;
-                row.style.display = 'none';
-            }
-        } else {
-            row.remove();
+function discardEstimateEmptyRow(row) {
+    const idInput = row.querySelector('input[name$="-id"]');
+    const hasSavedId = idInput && String(idInput.value || '').trim() !== '';
+    if (hasSavedId) {
+        const del = row.querySelector('input[name$="-DELETE"]');
+        if (del) {
+            del.checked = true;
+            row.style.display = 'none';
         }
+    } else {
+        row.remove();
+    }
+}
+
+/** Remove blank lines sandwiched between filled rows (causes large white gaps between groups). */
+function pruneInteriorEmptyLineRows() {
+    const visible = getVisibleEstimateRows();
+    if (visible.length <= 1) return;
+    const last = visible[visible.length - 1];
+    let changed = false;
+    visible.forEach(function(row) {
+        if (row === last) return;
+        if (!isEstimateRowEmpty(row)) return;
+        discardEstimateEmptyRow(row);
+        changed = true;
     });
+    if (changed) {
+        syncFormsetManagementCounts();
+    }
+}
+
+function pruneEmptyLineRows() {
+    getVisibleEstimateRows().filter(isEstimateRowEmpty).forEach(discardEstimateEmptyRow);
     syncFormsetManagementCounts();
 }
 
 function removeInteriorEmptyRows() {
-    pruneEmptyLineRows();
+    pruneInteriorEmptyLineRows();
 }
 
 function getOrCreateNextItemRow(preferredRow) {
@@ -1953,6 +1972,7 @@ function appendGroupItemsToEstimate(g, startRow, options) {
         applyGroupMultiplier(normalizeGroupName(g.name), startRow || tbody.querySelector('.item-row'));
     } finally {
         suppressTrailingEmptyRow = false;
+        pruneInteriorEmptyLineRows();
         if (!deferTrailing) ensureTrailingEmptyRow();
         scrollLineItemsToLastRow();
     }
@@ -2111,6 +2131,7 @@ async function loadLineItemsForScopeOfWork(baseGroupName) {
             }
         }
         removeInteriorEmptyRows();
+        ensureTrailingEmptyRow();
         calculateTotals();
         syncEstimateItemSortOrder();
         refreshEstimateRowDragStates();
@@ -2216,9 +2237,12 @@ function setupLineItemsInventoryScrollFix() {
 
 function addItemRow(options) {
     const scrollToRow = options && options.scroll;
+    const inheritGroupExplicit = options && Object.prototype.hasOwnProperty.call(options, 'inheritGroup');
     const tbody = document.getElementById('itemsBody');
     const rows = getVisibleEstimateRows();
-    const inheritGroup = rows.length ? getRowGroupName(rows[rows.length - 1]) : '';
+    const inheritGroup = inheritGroupExplicit
+        ? (options.inheritGroup ? (rows.length ? getRowGroupName(rows[rows.length - 1]) : '') : '')
+        : (rows.length ? getRowGroupName(rows[rows.length - 1]) : '');
     const tr = document.createElement('tr');
     tr.className = 'item-row';
     tr.innerHTML = `
@@ -2319,7 +2343,7 @@ function ensureTrailingEmptyRow() {
     }
     const last = rows[rows.length - 1];
     if (isEstimateRowFilled(last)) {
-        addItemRow({ scroll: true });
+        addItemRow({ scroll: true, inheritGroup: false });
     }
     refreshEstimateRowDragStates();
 }
@@ -2596,6 +2620,7 @@ function clearEstimateGroupBandClasses(row) {
 }
 
 function applyEstimateGroupRowBands() {
+    pruneInteriorEmptyLineRows();
     const rows = getVisibleEstimateRows();
     let prevGroup = null;
     let bandIdx = 0;
@@ -2625,16 +2650,9 @@ function applyEstimateGroupRowBands() {
 function syncEstimateGroupGapRows() {
     const tbody = document.getElementById('itemsBody');
     if (!tbody) return;
+    // Group separators render as CSS borders on .estimate-group-end (see estimate-group-bands.css).
+    // Drop legacy gap <tr> rows — they broke the scroll body and showed as large white bands.
     tbody.querySelectorAll('tr.estimate-group-gap').forEach(function(row) { row.remove(); });
-    tbody.querySelectorAll('tr.item-row.estimate-group-end').forEach(function(endRow) {
-        const gap = document.createElement('tr');
-        gap.className = 'estimate-group-gap';
-        gap.setAttribute('aria-hidden', 'true');
-        const td = document.createElement('td');
-        td.colSpan = 32;
-        gap.appendChild(td);
-        endRow.insertAdjacentElement('afterend', gap);
-    });
 }
 
 function bindLineItemsTableEvents() {
@@ -2800,10 +2818,9 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     suppressTrailingEmptyRow = false;
     {% if object %}
-    pruneEmptyLineRows();
-    {% else %}
-    ensureTrailingEmptyRow();
+    pruneInteriorEmptyLineRows();
     {% endif %}
+    ensureTrailingEmptyRow();
     syncEstimateItemSortOrder();
     refreshEstimateRowDragStates();
     initEstimateLineItemsSortable();

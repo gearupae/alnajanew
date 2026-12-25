@@ -14,7 +14,11 @@
 .estimate-line-items-section .estimate-items-table tr.item-row.estimate-group-band-5 > td,
 .estimate-line-items-section .estimate-detail-items-table tr.estimate-group-band-5 > td { background-color: #bae6fd !important; }
 
-/* —— 12px light-red gap row between groups only —— */
+/* —— 12px light-red separator between groups (screen form uses row border; detail uses gap <tr>) —— */
+.estimate-line-items-section tr.item-row.estimate-group-end > td {
+    border-bottom: 12px solid #ffe4e6 !important;
+}
+
 .estimate-line-items-section tr.estimate-group-gap > td {
     height: 12px;
     padding: 0 !important;
