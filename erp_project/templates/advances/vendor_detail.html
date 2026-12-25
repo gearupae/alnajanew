@@ -418,7 +418,7 @@
                                     {% elif log.action == 'reverse' %}<span class="badge bg-dark">Reversed</span>
                                     {% else %}<span class="badge bg-light text-dark">{{ log.get_action_display }}</span>{% endif %}
                                 </td>
-                                <td class="small">{{ log.user.get_full_name|default:log.user.username|default:"—" }}</td>
+                                <td class="small">{% if log.user %}{{ log.user.get_full_name|default:log.user.username }}{% else %}System{% endif %}</td>
                                 <td class="small text-nowrap">{{ log.timestamp|date:"d/m/Y H:i" }}</td>
                                 <td class="small text-muted">
                                     {% if log.model == 'VendorAdvance' %}
