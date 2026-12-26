@@ -10,7 +10,7 @@ VAT LOGIC (Tax Code Driven - SAP/Oracle Standard):
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from apps.core.models import BaseModel
 from apps.core.utils import generate_number
 
@@ -192,7 +192,7 @@ class PurchaseRequestItem(models.Model):
         return custom
 
     def save(self, *args, **kwargs):
-        self.total = (self.quantity * self.estimated_price).quantize(Decimal('0.01'))
+        self.total = (self.quantity * self.estimated_price).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         super().save(*args, **kwargs)
 
 
@@ -389,9 +389,9 @@ class PurchaseOrder(BaseModel):
     def compute_discount_amount(self, subtotal: Decimal) -> Decimal:
         subtotal = subtotal if isinstance(subtotal, Decimal) else Decimal(str(subtotal or '0'))
         if self.discount_type == 'percent' and self.discount_value > 0:
-            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'))
+            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         if self.discount_type == 'amount' and self.discount_value > 0:
-            return min(self.discount_value, subtotal).quantize(Decimal('0.01'))
+            return min(self.discount_value, subtotal).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         return Decimal('0.00')
 
     @staticmethod
@@ -403,9 +403,9 @@ class PurchaseOrder(BaseModel):
         last_idx = len(items) - 1
         for idx, item in enumerate(items):
             if idx == last_idx:
-                allocations.append(remaining.quantize(Decimal('0.01')))
+                allocations.append(remaining.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
                 continue
-            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'))
+            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             allocations.append(share)
             remaining -= share
         return allocations
@@ -417,8 +417,8 @@ class PurchaseOrder(BaseModel):
         allocations = self.allocate_line_discounts(items, subtotal, discount_amt)
         result = []
         for item, line_disc in zip(items, allocations):
-            line_net = (item.total - line_disc).quantize(Decimal('0.01'))
-            line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'))
+            line_net = (item.total - line_disc).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             result.append((line_net, line_vat))
         return result, subtotal, discount_amt
 
@@ -432,7 +432,7 @@ class PurchaseOrder(BaseModel):
         self.vat_amount = vat_sum
         self.total_amount = (
             subtotal - discount_amt + vat_sum + round_off
-        ).quantize(Decimal('0.01'))
+        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         self.save(update_fields=[
             'subtotal', 'vat_amount', 'total_amount', 'discount_applied',
         ])
@@ -497,7 +497,7 @@ class PurchaseOrderItem(models.Model):
         """Qty still to receive for this line."""
         ordered = self.quantity or Decimal('0')
         got = self.quantity_received or Decimal('0')
-        return (ordered - got).quantize(Decimal('0.01'))
+        return (ordered - got).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
     def quantity_billed(self, exclude_bill_id=None):
         from .po_billing import quantity_billed_for_po_item
@@ -525,12 +525,12 @@ class PurchaseOrderItem(models.Model):
         if self.is_vat_inclusive and self.vat_rate > 0:
             # VAT-inclusive: Back-calculate net amount and VAT
             divisor = 1 + (self.vat_rate / 100)
-            self.total = (gross / divisor).quantize(Decimal('0.01'))
-            self.vat_amount = (gross - self.total).quantize(Decimal('0.01'))
+            self.total = (gross / divisor).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            self.vat_amount = (gross - self.total).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         else:
             # VAT-exclusive: Standard calculation
             self.total = gross
-            self.vat_amount = (self.total * (self.vat_rate / 100)).quantize(Decimal('0.01'))
+            self.vat_amount = (self.total * (self.vat_rate / 100)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         
         super().save(*args, **kwargs)
 
@@ -754,9 +754,9 @@ class VendorBill(BaseModel):
     def compute_discount_amount(self, subtotal: Decimal) -> Decimal:
         subtotal = subtotal if isinstance(subtotal, Decimal) else Decimal(str(subtotal or '0'))
         if self.discount_type == 'percent' and self.discount_value > 0:
-            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'))
+            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         if self.discount_type == 'amount' and self.discount_value > 0:
-            return min(self.discount_value, subtotal).quantize(Decimal('0.01'))
+            return min(self.discount_value, subtotal).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         return Decimal('0.00')
 
     @staticmethod
@@ -768,9 +768,9 @@ class VendorBill(BaseModel):
         last_idx = len(items) - 1
         for idx, item in enumerate(items):
             if idx == last_idx:
-                allocations.append(remaining.quantize(Decimal('0.01')))
+                allocations.append(remaining.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
                 continue
-            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'))
+            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             allocations.append(share)
             remaining -= share
         return allocations
@@ -782,14 +782,14 @@ class VendorBill(BaseModel):
         allocations = self.allocate_line_discounts(items, subtotal, discount_amt)
         result = []
         for item, line_disc in zip(items, allocations):
-            line_net = (item.total - line_disc).quantize(Decimal('0.01'))
-            line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'))
+            line_net = (item.total - line_disc).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             result.append((line_net, line_vat))
         return result, subtotal, discount_amt
 
     def net_expense_amount(self) -> Decimal:
         round_off = self.round_off if self.round_off is not None else Decimal('0.00')
-        return (self.subtotal - self.discount_applied + round_off).quantize(Decimal('0.01'))
+        return (self.subtotal - self.discount_applied + round_off).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
     def calculate_totals(self):
         items = list(self.items.all())
@@ -801,7 +801,7 @@ class VendorBill(BaseModel):
         self.vat_amount = vat_sum
         self.total_amount = (
             subtotal - discount_amt + vat_sum + round_off
-        ).quantize(Decimal('0.01'))
+        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         self.save(update_fields=[
             'subtotal', 'vat_amount', 'total_amount', 'discount_applied',
         ])
@@ -834,7 +834,7 @@ class VendorBill(BaseModel):
 
         result = []
         for acc, amount in buckets.values():
-            amount = amount.quantize(Decimal('0.01'))
+            amount = amount.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if amount == 0:
                 continue
             label = 'Expense' if acc.pk == default_expense.pk else acc.name
@@ -1187,12 +1187,12 @@ class VendorBillItem(models.Model):
         if self.is_vat_inclusive and self.vat_rate > 0:
             # VAT-inclusive: Back-calculate net amount and VAT
             divisor = 1 + (self.vat_rate / 100)
-            self.total = (gross / divisor).quantize(Decimal('0.01'))
-            self.vat_amount = (gross - self.total).quantize(Decimal('0.01'))
+            self.total = (gross / divisor).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            self.vat_amount = (gross - self.total).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         else:
             # VAT-exclusive: Standard calculation
             self.total = gross
-            self.vat_amount = (self.total * (self.vat_rate / 100)).quantize(Decimal('0.01'))
+            self.vat_amount = (self.total * (self.vat_rate / 100)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         
         super().save(*args, **kwargs)
 
@@ -1538,7 +1538,7 @@ class DebitNote(BaseModel):
         max_allowed = min(
             self.original_bill.balance,
             self.original_bill.total_amount - prior_posted,
-        ).quantize(Decimal('0.01'))
+        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         if self.total > max_allowed:
             raise ValidationError(
                 f'Debit note amount AED {self.total:,.2f} exceeds remaining payable balance '
@@ -2277,7 +2277,7 @@ class ExpenseClaimItem(models.Model):
         # VAT is calculated whenever a tax code is selected; the receipt is kept
         # for records/audit and no longer gates the VAT amount.
         if self.tax_code:
-            self.vat_amount = (self.amount * (self.tax_code.rate / 100)).quantize(Decimal('0.01'))
+            self.vat_amount = (self.amount * (self.tax_code.rate / 100)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         else:
             self.vat_amount = Decimal('0.00')
         super().save(*args, **kwargs)
