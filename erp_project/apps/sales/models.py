@@ -12,7 +12,7 @@ import uuid
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from apps.core.models import BaseModel
 from apps.core.utils import generate_number
 from apps.crm.models import Customer
@@ -325,8 +325,8 @@ class Estimate(BaseModel):
             if base <= 0 and line.inventory_item_id:
                 base = line.inventory_item.selling_price or Decimal('0')
             qty = line.quantity or Decimal('0')
-            total += (base * qty).quantize(Decimal('0.01'))
-        return total.quantize(Decimal('0.01'))
+            total += (base * qty).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        return total.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
     def total_cost(self) -> Decimal:
         """Alias for :meth:`project_budget` (historical name)."""
@@ -340,21 +340,21 @@ class Estimate(BaseModel):
         if not items:
             return Decimal('0.00')
         vat_without_discount = sum(
-            (item.total * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'))
+            (item.total * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             for item in items
         )
         vat_reduction = (vat_without_discount - (self.vat_amount or Decimal('0.00'))).quantize(
-            Decimal('0.01')
+            Decimal('0.01'), rounding=ROUND_HALF_UP
         )
-        return (self.discount_applied + vat_reduction).quantize(Decimal('0.01'))
+        return (self.discount_applied + vat_reduction).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
     def compute_discount_amount(self, subtotal: Decimal) -> Decimal:
         """Discount applied to subtotal (excl. VAT) before tax."""
         subtotal = subtotal if isinstance(subtotal, Decimal) else Decimal(str(subtotal or '0'))
         if self.discount_type == 'percent' and self.discount_value > 0:
-            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'))
+            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         if self.discount_type == 'amount' and self.discount_value > 0:
-            return min(self.discount_value, subtotal).quantize(Decimal('0.01'))
+            return min(self.discount_value, subtotal).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         return Decimal('0.00')
 
     @staticmethod
@@ -367,9 +367,9 @@ class Estimate(BaseModel):
         last_idx = len(items) - 1
         for idx, item in enumerate(items):
             if idx == last_idx:
-                allocations.append(remaining.quantize(Decimal('0.01')))
+                allocations.append(remaining.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
                 continue
-            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'))
+            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             allocations.append(share)
             remaining -= share
         return allocations
@@ -387,18 +387,18 @@ class Estimate(BaseModel):
         allocations = self.allocate_line_discounts(items, subtotal, discount_amt)
         result = []
         for item, line_disc in zip(items, allocations):
-            line_net = (item.total - line_disc).quantize(Decimal('0.01'))
+            line_net = (item.total - line_disc).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if self.prices_include_vat and item.vat_rate > 0:
                 from .vat_pricing import split_line_amounts
 
                 gross_after_disc = (
                     line_net * (Decimal('1') + item.vat_rate / Decimal('100'))
-                ).quantize(Decimal('0.01'))
+                ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 line_net, line_vat = split_line_amounts(
                     gross_after_disc, item.vat_rate, True
                 )
             else:
-                line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'))
+                line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             result.append((line_net, line_vat))
         return result, subtotal, discount_amt
 
@@ -429,7 +429,7 @@ class Estimate(BaseModel):
         self.vat_amount = vat_sum
         self.total_amount = (
             subtotal - discount_amt + vat_sum + round_off
-        ).quantize(Decimal('0.01'))
+        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         self.save(update_fields=['subtotal', 'vat_amount', 'total_amount', 'discount_applied'])
 
     @property
@@ -667,7 +667,7 @@ class EstimateItem(models.Model):
     @property
     def effective_quantity(self):
         mult = self.group_qty_multiplier if self.group_qty_multiplier else Decimal('1')
-        return (self.quantity * mult).quantize(Decimal('0.01'))
+        return (self.quantity * mult).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
     def compute_rate(self):
         """
@@ -679,10 +679,10 @@ class EstimateItem(models.Model):
         base = self.unit_price or Decimal('0')
         pv = self.profit_value or Decimal('0')
         if self.profit_type == 'percent':
-            return (base * (Decimal('1') + pv / Decimal('100'))).quantize(Decimal('0.01'))
+            return (base * (Decimal('1') + pv / Decimal('100'))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         if self.profit_type == 'amount':
-            return (base + pv).quantize(Decimal('0.01'))
-        return base.quantize(Decimal('0.01'))
+            return (base + pv).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        return base.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
     
     def save(self, *args, **kwargs):
         from .vat_pricing import line_uses_inclusive_pricing, split_line_amounts
@@ -914,9 +914,9 @@ class Invoice(BaseModel):
         """Discount applied to subtotal (excl. VAT) before tax."""
         subtotal = subtotal if isinstance(subtotal, Decimal) else Decimal(str(subtotal or '0'))
         if self.discount_type == 'percent' and self.discount_value > 0:
-            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'))
+            return (subtotal * self.discount_value / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         if self.discount_type == 'amount' and self.discount_value > 0:
-            return min(self.discount_value, subtotal).quantize(Decimal('0.01'))
+            return min(self.discount_value, subtotal).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         return Decimal('0.00')
 
     @staticmethod
@@ -929,9 +929,9 @@ class Invoice(BaseModel):
         last_idx = len(items) - 1
         for idx, item in enumerate(items):
             if idx == last_idx:
-                allocations.append(remaining.quantize(Decimal('0.01')))
+                allocations.append(remaining.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
                 continue
-            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'))
+            share = (discount_amt * item.total / subtotal).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             allocations.append(share)
             remaining -= share
         return allocations
@@ -949,18 +949,18 @@ class Invoice(BaseModel):
         allocations = self.allocate_line_discounts(items, subtotal, discount_amt)
         result = []
         for item, line_disc in zip(items, allocations):
-            line_net = (item.total - line_disc).quantize(Decimal('0.01'))
+            line_net = (item.total - line_disc).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if self.prices_include_vat and item.vat_rate > 0:
                 from .vat_pricing import split_line_amounts
 
                 gross_after_disc = (
                     line_net * (Decimal('1') + item.vat_rate / Decimal('100'))
-                ).quantize(Decimal('0.01'))
+                ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 line_net, line_vat = split_line_amounts(
                     gross_after_disc, item.vat_rate, True
                 )
             else:
-                line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'))
+                line_vat = (line_net * item.vat_rate / Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             result.append((line_net, line_vat))
         return result, subtotal, discount_amt
 
@@ -991,7 +991,7 @@ class Invoice(BaseModel):
         self.vat_amount = vat_sum
         self.total_amount = (
             subtotal - discount_amt + vat_sum + round_off
-        ).quantize(Decimal('0.01'))
+        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         self.save(update_fields=[
             'subtotal', 'vat_amount', 'total_amount', 'discount_applied',
         ])
@@ -1025,7 +1025,7 @@ class Invoice(BaseModel):
 
         result = []
         for acc, amount in buckets.values():
-            amount = amount.quantize(Decimal('0.01'))
+            amount = amount.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if amount == 0:
                 continue
             label = 'Sales' if acc.pk == default_sales.pk else acc.name
@@ -1035,7 +1035,7 @@ class Invoice(BaseModel):
             net_sales = (
                 self.subtotal - self.discount_applied
                 + (self.round_off if self.round_off is not None else Decimal('0.00'))
-            ).quantize(Decimal('0.01'))
+            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             result.append((default_sales, f"Sales - {self.invoice_number}", net_sales))
         return result
 
@@ -1807,14 +1807,14 @@ class CreditNoteLine(models.Model):
             gross = self.quantity * self.unit_price
             if self.invoice_line.is_vat_inclusive and self.vat_rate > 0:
                 divisor = 1 + (self.vat_rate / Decimal('100'))
-                self.line_total = (gross / divisor).quantize(Decimal('0.01'))
-                self.line_vat = (gross - self.line_total).quantize(Decimal('0.01'))
+                self.line_total = (gross / divisor).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                self.line_vat = (gross - self.line_total).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             else:
                 self.line_total = gross
-                self.line_vat = (self.line_total * (self.vat_rate / Decimal('100'))).quantize(Decimal('0.01'))
+                self.line_vat = (self.line_total * (self.vat_rate / Decimal('100'))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         elif self.line_total is None or self.line_vat is None:
             gross = self.quantity * self.unit_price
-            self.line_total = gross.quantize(Decimal('0.01'))
-            self.line_vat = (self.line_total * (self.vat_rate / Decimal('100'))).quantize(Decimal('0.01'))
+            self.line_total = gross.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            self.line_vat = (self.line_total * (self.vat_rate / Decimal('100'))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         super().save(*args, **kwargs)
 
