@@ -4,7 +4,7 @@ Advances — Customer Advance, Vendor Advance, Security Cheque Outward
 All models post journal entries using existing JournalEntry + JournalEntryLine
 and AccountMapping exactly as other modules do.
 """
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -186,12 +186,12 @@ class CustomerAdvance(BaseModel):
     @property
     def balance(self):
         """Unapplied amount (on Customer Advance account 2310)."""
-        return (self.amount - self.applied_amount).quantize(Decimal('0.01'))
+        return (self.amount - self.applied_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
     def save(self, *args, **kwargs):
         if not self.advance_number:
             self.advance_number = generate_number('CUSTOMER_ADVANCE', CustomerAdvance, 'advance_number')
-        self.total_amount = (self.amount + self.vat_amount).quantize(Decimal('0.01'))
+        self.total_amount = (self.amount + self.vat_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         super().save(*args, **kwargs)
         if self.project_id and self.is_active:
             from apps.projects.operation_access import maybe_auto_approve_project_financial_unlock
@@ -375,20 +375,20 @@ class CustomerAdvance(BaseModel):
             # 1. Un-apply every active application.
             apps_qs = advance.applications.select_related('invoice').filter(is_active=True)
             for app in apps_qs:
-                net_applied = (app.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'))
+                net_applied = (app.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 if advance.amount > 0 and advance.vat_amount > 0:
                     vat_applied = (
                         net_applied * advance.vat_amount / advance.amount
-                    ).quantize(Decimal('0.01'))
+                    ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 else:
                     vat_applied = Decimal('0.00')
-                gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'))
+                gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
                 if app.journal_entry_id and app.journal_entry.status == 'posted':
                     app.journal_entry.reverse(user, reason=f'Reverse advance {advance.advance_number}')
 
                 invoice = Invoice.objects.select_for_update().get(pk=app.invoice_id)
-                new_paid = (invoice.paid_amount - gross_applied).quantize(Decimal('0.01'))
+                new_paid = (invoice.paid_amount - gross_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 if new_paid < 0:
                     new_paid = Decimal('0.00')
                 if new_paid >= invoice.total_amount and invoice.total_amount > 0:
@@ -509,22 +509,22 @@ class CustomerAdvanceApplication(BaseModel):
             if app.amount_applied <= 0:
                 raise ValidationError('Amount to apply must be greater than zero.')
 
-            advance_balance = (advance.amount - advance.applied_amount).quantize(Decimal('0.01'))
+            advance_balance = (advance.amount - advance.applied_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if app.amount_applied > advance_balance:
                 raise ValidationError(
                     f'Amount exceeds advance balance (AED {advance_balance:,.2f}).'
                 )
 
-            net_applied = app.amount_applied.quantize(Decimal('0.01'))
+            net_applied = app.amount_applied.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if advance.amount > 0 and advance.vat_amount > 0:
                 vat_applied = (
                     net_applied * advance.vat_amount / advance.amount
-                ).quantize(Decimal('0.01'))
+                ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             else:
                 vat_applied = Decimal('0.00')
-            gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'))
+            gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-            inv_balance = (invoice.total_amount - invoice.paid_amount).quantize(Decimal('0.01'))
+            inv_balance = (invoice.total_amount - invoice.paid_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if gross_applied > inv_balance:
                 raise ValidationError(
                     f'Application total AED {gross_applied:,.2f} (incl. VAT) exceeds '
@@ -586,7 +586,7 @@ class CustomerAdvanceApplication(BaseModel):
             CustomerAdvance.objects.filter(pk=advance.pk).update(
                 applied_amount=F('applied_amount') + net_applied,
             )
-            new_paid = (invoice.paid_amount + gross_applied).quantize(Decimal('0.01'))
+            new_paid = (invoice.paid_amount + gross_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             new_status = 'paid' if new_paid >= invoice.total_amount else 'partial'
             Invoice.objects.filter(pk=invoice.pk).update(
                 paid_amount=F('paid_amount') + gross_applied,
@@ -742,12 +742,12 @@ class VendorAdvance(BaseModel):
 
     @property
     def balance(self):
-        return (self.amount - self.applied_amount).quantize(Decimal('0.01'))
+        return (self.amount - self.applied_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
     def save(self, *args, **kwargs):
         if not self.advance_number:
             self.advance_number = generate_number('VENDOR_ADVANCE', VendorAdvance, 'advance_number')
-        self.total_amount = (self.amount + self.vat_amount).quantize(Decimal('0.01'))
+        self.total_amount = (self.amount + self.vat_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         super().save(*args, **kwargs)
 
     def post_to_accounting(self, user=None):
@@ -941,20 +941,20 @@ class VendorAdvance(BaseModel):
             # 1. Un-apply every active application.
             apps_qs = advance.applications.select_related('bill').filter(is_active=True)
             for app in apps_qs:
-                net_applied = (app.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'))
+                net_applied = (app.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 if advance.amount > 0 and advance.vat_amount > 0:
                     vat_applied = (
                         net_applied * advance.vat_amount / advance.amount
-                    ).quantize(Decimal('0.01'))
+                    ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 else:
                     vat_applied = Decimal('0.00')
-                gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'))
+                gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
                 if app.journal_entry_id and app.journal_entry.status == 'posted':
                     app.journal_entry.reverse(user, reason=f'Reverse advance {advance.advance_number}')
 
                 bill = VendorBill.objects.select_for_update().get(pk=app.bill_id)
-                new_paid = (bill.paid_amount - gross_applied).quantize(Decimal('0.01'))
+                new_paid = (bill.paid_amount - gross_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
                 if new_paid < 0:
                     new_paid = Decimal('0.00')
                 if new_paid >= bill.total_amount and bill.total_amount > 0:
@@ -1075,22 +1075,22 @@ class VendorAdvanceApplication(BaseModel):
             if app.amount_applied <= 0:
                 raise ValidationError('Amount to apply must be greater than zero.')
 
-            advance_balance = (advance.amount - advance.applied_amount).quantize(Decimal('0.01'))
+            advance_balance = (advance.amount - advance.applied_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if app.amount_applied > advance_balance:
                 raise ValidationError(
                     f'Amount exceeds advance balance (AED {advance_balance:,.2f}).'
                 )
 
-            net_applied = app.amount_applied.quantize(Decimal('0.01'))
+            net_applied = app.amount_applied.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if advance.amount > 0 and advance.vat_amount > 0:
                 vat_applied = (
                     net_applied * advance.vat_amount / advance.amount
-                ).quantize(Decimal('0.01'))
+                ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             else:
                 vat_applied = Decimal('0.00')
-            gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'))
+            gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-            bill_balance = (bill.total_amount - bill.paid_amount).quantize(Decimal('0.01'))
+            bill_balance = (bill.total_amount - bill.paid_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if gross_applied > bill_balance:
                 raise ValidationError(
                     f'Application total AED {gross_applied:,.2f} (incl. VAT) exceeds '
@@ -1152,7 +1152,7 @@ class VendorAdvanceApplication(BaseModel):
             VendorAdvance.objects.filter(pk=advance.pk).update(
                 applied_amount=F('applied_amount') + net_applied,
             )
-            new_paid = (bill.paid_amount + gross_applied).quantize(Decimal('0.01'))
+            new_paid = (bill.paid_amount + gross_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             new_status = 'paid' if new_paid >= bill.total_amount else 'partial'
             VendorBill.objects.filter(pk=bill.pk).update(
                 paid_amount=F('paid_amount') + gross_applied,
