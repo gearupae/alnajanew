@@ -145,6 +145,7 @@ class ItemForm(forms.ModelForm):
             'condition_status', 'condition_notes', 'track_by_serial',
             'storage_location_master', 'storage_location', 'barcode',
             'brand', 'serial_batch_number', 'purchase_date', 'warranty_expiry',
+            'product', 'size',
         ]
         widgets = {
             'item_groups': forms.SelectMultiple(
@@ -181,7 +182,7 @@ class ItemForm(forms.ModelForm):
         if not self.instance.pk:
             self.fields['is_active'].initial = True
         for field_name, field in self.fields.items():
-            if field_name in ['category', 'item_type', 'status', 'tax_code', 'condition_status', 'storage_location_master', 'item_groups']:
+            if field_name in ['category', 'item_type', 'status', 'tax_code', 'condition_status', 'storage_location_master', 'item_groups', 'product']:
                 if field_name == 'item_groups':
                     # Select2 multi-select — initialized in item_form.html extra_js (not generic .select2)
                     field.widget.attrs['class'] = 'form-select item-groups-multiselect'
@@ -207,6 +208,12 @@ class ItemForm(forms.ModelForm):
         self.fields['category'].queryset = Category.objects.filter(is_active=True).order_by('name')
         self.fields['item_groups'].queryset = ItemGroup.objects.all().order_by('name')
         self.fields['item_groups'].required = False
+        from .models import Product
+        self.fields['product'].queryset = Product.objects.filter(is_active=True).order_by('name')
+        self.fields['product'].required = False
+        self.fields['product'].empty_label = '— None (stand-alone item) —'
+        self.fields['size'].required = False
+        self.fields['size'].widget.attrs.setdefault('placeholder', 'e.g. 90 cm, 1/2"')
         self.fields['storage_location_master'].queryset = StorageLocation.objects.filter(is_active=True)
         self.fields['storage_location_master'].required = False
         self.fields['storage_location_master'].label = 'Storage location master'

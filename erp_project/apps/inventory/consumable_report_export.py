@@ -82,7 +82,14 @@ def _cell_text(row: dict, col: dict):
     if key not in row:
         return ''
     v = row[key]
+    if v is None or v == '':
+        return ''
     fmt = col.get('format')
+    if fmt in ('money', 'number') and not isinstance(v, (int, float)):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return str(v)
     if fmt == 'money':
         return f"{v:,.2f}"
     if fmt == 'number' and isinstance(v, float):

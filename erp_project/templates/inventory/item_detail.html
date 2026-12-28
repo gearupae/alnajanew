@@ -173,9 +173,23 @@
     <div class="overview-value font-monospace">{{ item.barcode|default:"—" }}</div>
 </div>
                     <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Product</div>
+    <div class="overview-value">{% if item.product %}<a href="{% url 'inventory:product_detail' item.product.pk %}" class="text-decoration-none">{{ item.product.name }}</a>{% else %}—{% endif %}</div>
+</div>
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Size / specification</div>
+    <div class="overview-value">{{ item.size|default:"—" }}</div>
+</div>
+                    <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Brand</div>
     <div class="overview-value">{{ item.brand|default:"—" }}</div>
 </div>
+{% if item.legacy_codes %}
+                    <div class="col-6 col-md-4 col-xl-3">
+    <div class="overview-label">Merged codes</div>
+    <div class="overview-value font-monospace small">{{ item.legacy_codes }}</div>
+</div>
+{% endif %}
                     <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Serial / batch number</div>
     <div class="overview-value">{{ item.serial_batch_number|default:"—" }}</div>

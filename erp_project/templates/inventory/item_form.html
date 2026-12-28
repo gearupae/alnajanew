@@ -112,6 +112,16 @@
                     {% if form.brand.errors %}<div class="text-danger small">{{ form.brand.errors|join:", " }}</div>{% endif %}
                 </div>
                 <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Product <span class="text-muted small">(parent)</span></label>
+                    {{ form.product }}
+                    <div class="form-text">Group brand/size variants under one product.</div>
+                </div>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="form-label">Size / specification</label>
+                    {{ form.size }}
+                    {% if form.size.errors %}<div class="text-danger small">{{ form.size.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label">Groups</label>
                     {{ form.item_groups }}
                 </div>

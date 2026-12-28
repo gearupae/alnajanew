@@ -106,7 +106,15 @@ def _item_base_qs():
         is_active=True,
         item_type='product',
         status='active',
-    ).select_related('category', 'storage_location_master')
+    ).select_related('category', 'storage_location_master', 'product')
+
+
+def _variant_fields(item) -> dict:
+    return {
+        'product': item.product.name if item.product_id else item.name,
+        'size': item.size or '',
+        'brand': item.brand or '',
+    }
 
 
 def _attach_valuation_to_rows(rows: list[dict]) -> Decimal:
@@ -130,6 +138,9 @@ def _attach_valuation_to_rows(rows: list[dict]) -> Decimal:
 
 LOW_STOCK_TABLE_COLUMNS = [
     {'key': 'item_code', 'label': 'Item Code', 'hint': 'ERP item code'},
+    {'key': 'product', 'label': 'Product', 'hint': 'Parent product (variants grouped)'},
+    {'key': 'size', 'label': 'Size / Spec', 'hint': 'Variant size or specification'},
+    {'key': 'brand', 'label': 'Brand', 'hint': 'Variant brand'},
     {'key': 'item_name', 'label': 'Item Name', 'hint': 'Product / consumable name'},
     {'key': 'category', 'label': 'Category', 'hint': 'Inventory category'},
     {'key': 'location', 'label': 'Storage Location', 'hint': 'Warehouse shelf or bin'},
@@ -151,6 +162,9 @@ def _low_stock_rows_from_summary(rows: list[dict]) -> list[dict]:
             {
                 'item_id': r.get('item_id'),
                 'item_code': r.get('item_code', '') or '',
+                'product': r.get('product', ''),
+                'size': r.get('size', ''),
+                'brand': r.get('brand', ''),
                 'item_name': r['item_name'],
                 'category': r.get('category', ''),
                 'location': r.get('location', ''),
@@ -168,7 +182,7 @@ def _low_stock_rows_from_summary(rows: list[dict]) -> list[dict]:
 
 def _low_stock_table_payload(rows: list[dict], title: str = 'Low stock items') -> dict[str, Any]:
     low_rows = _low_stock_rows_from_summary(rows)
-    low_grand = sum(Decimal(str(r.get('total_value', 0))) for r in low_rows).quantize(Decimal('0.01'))
+    low_grand = sum((Decimal(str(r.get('total_value', 0))) for r in low_rows), Decimal('0')).quantize(Decimal('0.01'))
     return {
         'title': title,
         'columns': LOW_STOCK_TABLE_COLUMNS,
@@ -185,7 +199,11 @@ def report_stock_summary(date_from: date, date_to: date) -> dict[str, Any]:
     recv_m = _period_received_map(date_from, date_to)
     iss_m = _period_issued_map(date_from, date_to)
     rows = []
-    for item in _item_base_qs().order_by('name'):
+    items = sorted(
+        _item_base_qs(),
+        key=lambda i: ((i.product.name if i.product_id else i.name).casefold(), i.size.casefold(), i.brand.casefold()),
+    )
+    for item in items:
         oid = item.id
         opening = opening_m.get(oid, Decimal('0'))
         received = recv_m.get(oid, Decimal('0'))
@@ -196,6 +214,7 @@ def report_stock_summary(date_from: date, date_to: date) -> dict[str, Any]:
             {
                 'item_id': item.id,
                 'item_code': item.item_code,
+                **_variant_fields(item),
                 'item_name': item.name,
                 'category': item.category.name if item.category_id else '',
                 'unit': item.unit,
@@ -217,6 +236,9 @@ def report_stock_summary(date_from: date, date_to: date) -> dict[str, Any]:
         'description': 'Opening, movements, and closing quantity per active product for the selected date range. Values use purchase / average cost.',
         'columns': [
             {'key': 'item_code', 'label': 'Item Code', 'hint': 'ERP item code'},
+            {'key': 'product', 'label': 'Product', 'hint': 'Parent product (variants grouped)'},
+            {'key': 'size', 'label': 'Size / Spec', 'hint': 'Variant size or specification'},
+            {'key': 'brand', 'label': 'Brand', 'hint': 'Variant brand'},
             {'key': 'item_name', 'label': 'Item Name', 'hint': 'Product / consumable name'},
             {'key': 'category', 'label': 'Category', 'hint': 'Inventory category'},
             {'key': 'location', 'label': 'Storage Location', 'hint': 'Shelf, bin, or warehouse location'},
@@ -258,6 +280,9 @@ def report_stock_balance(date_from: date, date_to: date) -> dict[str, Any]:
             {
                 'item_id': r['item_id'],
                 'item_code': r.get('item_code', ''),
+                'product': r.get('product', ''),
+                'size': r.get('size', ''),
+                'brand': r.get('brand', ''),
                 'item_name': r['item_name'],
                 'category': r['category'],
                 'location': r['location'],
@@ -277,6 +302,9 @@ def report_stock_balance(date_from: date, date_to: date) -> dict[str, Any]:
         'description': 'Period movement summary: opening, total in/out, and closing balance per item.',
         'columns': [
             {'key': 'item_code', 'label': 'Item Code', 'hint': 'ERP item code'},
+            {'key': 'product', 'label': 'Product', 'hint': 'Parent product (variants grouped)'},
+            {'key': 'size', 'label': 'Size / Spec', 'hint': 'Variant size or specification'},
+            {'key': 'brand', 'label': 'Brand', 'hint': 'Variant brand'},
             {'key': 'item_name', 'label': 'Item Name', 'hint': 'Product name'},
             {'key': 'category', 'label': 'Category', 'hint': 'Inventory category'},
             {'key': 'location', 'label': 'Storage Location', 'hint': 'Shelf or warehouse location'},
@@ -313,6 +341,9 @@ def report_inventory_valuation(date_from: date, date_to: date) -> dict[str, Any]
             {
                 'item_id': r['item_id'],
                 'item_code': item.item_code,
+                'product': r.get('product', ''),
+                'size': r.get('size', ''),
+                'brand': r.get('brand', ''),
                 'item_name': r['item_name'],
                 'category': r['category'],
                 'unit': r['unit'],
@@ -332,6 +363,9 @@ def report_inventory_valuation(date_from: date, date_to: date) -> dict[str, Any]
         'valuation_method': method_label,
         'columns': [
             {'key': 'item_code', 'label': 'Item Code', 'hint': 'ERP item code'},
+            {'key': 'product', 'label': 'Product', 'hint': 'Parent product (variants grouped)'},
+            {'key': 'size', 'label': 'Size / Spec', 'hint': 'Variant size or specification'},
+            {'key': 'brand', 'label': 'Brand', 'hint': 'Variant brand'},
             {'key': 'item_name', 'label': 'Item Name', 'hint': 'Product name'},
             {'key': 'category', 'label': 'Category', 'hint': 'Inventory category'},
             {'key': 'location', 'label': 'Storage Location', 'hint': 'Shelf or warehouse location'},
@@ -361,6 +395,7 @@ def report_warranty(date_from: date, date_to: date, warranty_filter: str) -> dic
             rows.append(
                 {
                     'item_code': item.item_code,
+                    **_variant_fields(item),
                     'item_name': item.name,
                     'brand': item.brand or '',
                     'serial_batch': item.serial_batch_number or '',
@@ -388,6 +423,7 @@ def report_warranty(date_from: date, date_to: date, warranty_filter: str) -> dic
         rows.append(
             {
                 'item_code': item.item_code,
+                **_variant_fields(item),
                 'item_name': item.name,
                 'brand': item.brand or '',
                 'serial_batch': item.serial_batch_number or '',
@@ -406,8 +442,10 @@ def report_warranty(date_from: date, date_to: date, warranty_filter: str) -> dic
         'description': 'Warranty status snapshot (not limited by date range). Use the warranty filter for expired / expiring items.',
         'columns': [
             {'key': 'item_code', 'label': 'Item Code', 'hint': 'ERP item code'},
+            {'key': 'product', 'label': 'Product', 'hint': 'Parent product (variants grouped)'},
+            {'key': 'size', 'label': 'Size / Spec', 'hint': 'Variant size or specification'},
+            {'key': 'brand', 'label': 'Brand', 'hint': 'Variant brand'},
             {'key': 'item_name', 'label': 'Item Name', 'hint': 'Product name'},
-            {'key': 'brand', 'label': 'Brand', 'hint': 'Manufacturer or brand'},
             {'key': 'location', 'label': 'Storage Location', 'hint': 'Current storage location'},
             {'key': 'barcode', 'label': 'Barcode', 'hint': 'Barcode or asset tag'},
             {'key': 'serial_batch', 'label': 'Serial / Batch', 'hint': 'Serial or batch number'},
@@ -576,6 +614,9 @@ def report_inventory_analytics(date_from: date, date_to: date) -> dict[str, Any]
         },
         'columns': [
             {'key': 'item_code', 'label': 'Item Code', 'hint': 'ERP item code'},
+            {'key': 'product', 'label': 'Product', 'hint': 'Parent product (variants grouped)'},
+            {'key': 'size', 'label': 'Size / Spec', 'hint': 'Variant size or specification'},
+            {'key': 'brand', 'label': 'Brand', 'hint': 'Variant brand'},
             {'key': 'item_name', 'label': 'Item Name', 'hint': 'Product name'},
             {'key': 'category', 'label': 'Category', 'hint': 'Inventory category'},
             {'key': 'location', 'label': 'Storage Location', 'hint': 'Shelf or warehouse'},
@@ -587,6 +628,9 @@ def report_inventory_analytics(date_from: date, date_to: date) -> dict[str, Any]
             {
                 'item_id': r['item_id'],
                 'item_code': r.get('item_code', ''),
+                'product': r.get('product', ''),
+                'size': r.get('size', ''),
+                'brand': r.get('brand', ''),
                 'item_name': r['item_name'],
                 'category': r['category'],
                 'location': r['location'],
@@ -600,8 +644,67 @@ def report_inventory_analytics(date_from: date, date_to: date) -> dict[str, Any]
     }
 
 
+def report_product_summary(date_from: date, date_to: date) -> dict[str, Any]:
+    """One line per product: variants, brands, combined closing qty and value.
+    Each variant (brand + size) follows its product as an indented line."""
+    summary = report_stock_summary(date_from, date_to)
+    groups: dict[str, dict] = {}
+    order: list[str] = []
+    for r in summary['rows']:
+        key = r['product']
+        if key not in groups:
+            groups[key] = {'rows': [], 'category': r['category'], 'unit': r['unit']}
+            order.append(key)
+        groups[key]['rows'].append(r)
+    rows = []
+    grand = Decimal('0')
+    for key in order:
+        g = groups[key]
+        qty = sum(Decimal(str(r['closing'])) for r in g['rows'])
+        val = sum(Decimal(str(r.get('total_value', 0))) for r in g['rows']).quantize(Decimal('0.01'))
+        low = sum(1 for r in g['rows'] if r.get('status') == 'Low')
+        grand += val
+        brands = sorted({r['brand'] for r in g['rows'] if r['brand']})
+        rows.append({
+            'line': 'Product', 'product': key, 'size': f"{len(g['rows'])} variant(s)",
+            'brand': ', '.join(brands), 'item_code': '', 'category': g['category'], 'unit': g['unit'],
+            'closing': float(qty), 'unit_cost': None, 'total_value': float(val),
+            'status': f'{low} low' if low else 'OK', 'status_key': 'danger' if low else 'success',
+        })
+        if len(g['rows']) > 1:
+            for r in g['rows']:
+                rows.append({
+                    'line': 'Variant', 'product': '', 'size': r['size'] or r['item_name'],
+                    'brand': r['brand'], 'item_code': r['item_code'], 'category': '', 'unit': r['unit'],
+                    'closing': r['closing'], 'unit_cost': r.get('unit_cost', 0),
+                    'total_value': r.get('total_value', 0),
+                    'status': r.get('status', ''), 'status_key': r.get('status_key', ''),
+                })
+    return {
+        'report': 'product_summary',
+        'title': 'Product Stock Summary',
+        'description': 'Stock per product with its brand / size variants. Product lines show combined qty and value.',
+        'columns': [
+            {'key': 'line', 'label': 'Line', 'hint': 'Product total or variant'},
+            {'key': 'product', 'label': 'Product', 'hint': 'Parent product'},
+            {'key': 'size', 'label': 'Size / Spec', 'hint': 'Variant size (product line: variant count)'},
+            {'key': 'brand', 'label': 'Brand', 'hint': 'Brand(s)'},
+            {'key': 'item_code', 'label': 'Item Code', 'hint': 'Variant item code'},
+            {'key': 'category', 'label': 'Category', 'hint': 'Inventory category'},
+            {'key': 'unit', 'label': 'UoM', 'hint': 'Unit of measure'},
+            {'key': 'closing', 'label': 'Qty on Hand', 'format': 'number', 'hint': 'Closing qty at period end'},
+            {'key': 'unit_cost', 'label': 'Unit Cost (AED)', 'format': 'money', 'hint': 'Variant cost per unit'},
+            {'key': 'total_value', 'label': 'Stock Value (AED)', 'format': 'money', 'hint': 'Qty × unit cost'},
+            {'key': 'status', 'label': 'Stock Status', 'hint': 'Low / OK vs minimum'},
+        ],
+        'rows': rows,
+        'footer': {'grand_total_value': float(grand.quantize(Decimal('0.01')))},
+    }
+
+
 REPORT_BUILDERS = {
     'stock_summary': report_stock_summary,
+    'product_summary': report_product_summary,
     'low_stock': report_low_stock,
     'inventory_analytics': report_inventory_analytics,
     'inventory_valuation': report_inventory_valuation,

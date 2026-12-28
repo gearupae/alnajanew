@@ -191,6 +191,39 @@ class ItemGroupMembership(models.Model):
         return f'{self.group.name} — {self.item.item_code} × {self.default_quantity}'
 
 
+class Product(BaseModel):
+    """Parent product grouping brand/size variants (each variant is an Item).
+
+    Stock, prices and documents stay on the variant Items; the product only
+    groups them so the item list can show one line with the combined qty.
+    """
+    name = models.CharField(max_length=200, unique=True)
+    category = models.ForeignKey(
+        Category, on_delete=models.SET_NULL, null=True, blank=True, related_name='products',
+    )
+    unit = models.CharField(max_length=20, blank=True, default='')
+    description = models.TextField(blank=True)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name = 'Product'
+        verbose_name_plural = 'Products'
+
+    def __str__(self):
+        return self.name
+
+    def active_variants(self):
+        return self.variants.filter(is_active=True).order_by('brand', 'size', 'item_code')
+
+    @property
+    def total_qty(self):
+        from django.db.models import Sum
+        return Stock.objects.filter(
+            item__product=self, item__is_active=True,
+        ).aggregate(q=Sum('quantity'))['q'] or Decimal('0.00')
+
+
 class Item(BaseModel):
     """
     Inventory Item model.
@@ -373,6 +406,15 @@ class Item(BaseModel):
     WHOLE_QUANTITY_UNITS = frozenset({
         'pcs', 'pc', 'piece', 'pieces', 'box', 'set', 'pair', 'unit', 'ea', 'each',
     })
+
+    # Product / variant (brand + size). Each Item is one variant of a Product.
+    product = models.ForeignKey(
+        'Product', on_delete=models.SET_NULL, null=True, blank=True, related_name='variants',
+    )
+    size = models.CharField(max_length=120, blank=True, default='',
+                            help_text='Size / specification of this variant, e.g. 90 cm, 1/2".')
+    legacy_codes = models.CharField(max_length=500, blank=True, default='',
+                                    help_text='Codes of items merged into this one (searchable).')
 
     # Warranty / batch (warranty report)
     brand = models.CharField(max_length=120, blank=True, default='')
@@ -1468,3 +1510,28 @@ class ConsumableRequestAttachment(models.Model):
     class Meta:
         ordering = ['-uploaded_at']
 
+
+class ItemMergeLog(models.Model):
+    """Audit trail: one row per item merged into another (stock added, history re-pointed)."""
+    source_item = models.ForeignKey(
+        'Item', on_delete=models.PROTECT, related_name='merged_away_logs',
+    )
+    target_item = models.ForeignKey(
+        'Item', on_delete=models.PROTECT, related_name='merged_in_logs',
+    )
+    source_code = models.CharField(max_length=50)
+    source_name = models.CharField(max_length=200)
+    stock_moved = models.JSONField(default=dict, blank=True)
+    references_moved = models.JSONField(default=dict, blank=True)
+    note = models.CharField(max_length=300, blank=True, default='')
+    merged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+',
+    )
+    merged_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-merged_at']
+
+    def __str__(self):
+        return f'{self.source_code} → {self.target_item.item_code}'

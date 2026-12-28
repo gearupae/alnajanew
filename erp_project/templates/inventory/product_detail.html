@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-2">
+                <li class="breadcrumb-item"><a href="{% url 'inventory:item_list' %}">Items</a></li>
+                <li class="breadcrumb-item active">{{ product.name }}</li>
+            </ol>
+        </nav>
+        <h4 class="mb-1 fw-bold"><i class="fas fa-layer-group me-2 text-primary"></i>{{ product.name }}</h4>
+        <p class="text-muted mb-0">
+            {{ product.category.name|default:"No category" }}
+            {% if product.unit %} · Unit: {{ product.unit }}{% endif %}
+            {% if brands %} · Brands: {{ brands|join:", " }}{% endif %}
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if can_edit %}
+        <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#productEdit">
+            <i class="fas fa-edit me-1"></i>Edit product
+        </button>
+        {% endif %}
+        {% if can_create %}
+        <a href="{% url 'inventory:item_create' %}?product={{ product.pk }}" class="btn btn-primary">
+            <i class="fas fa-plus me-1"></i>Add variant (brand / size)
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+{% if can_edit %}
+<div class="collapse mb-3" id="productEdit">
+    <div class="card card-body">
+        <form method="post" class="row g-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="edit">
+            <div class="col-md-4">
+                <label class="form-label">Product name</label>
+                <input type="text" name="name" class="form-control" value="{{ product.name }}" required maxlength="200">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Category</label>
+                <select name="category" class="form-select">
+                    <option value="">—</option>
+                    {% for c in categories %}<option value="{{ c.pk }}" {% if c.pk == product.category_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Unit</label>
+                <input type="text" name="unit" class="form-control" value="{{ product.unit }}" maxlength="20">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Description</label>
+                <input type="text" name="description" class="form-control" value="{{ product.description }}">
+            </div>
+            <div class="col-12">
+                <button class="btn btn-primary"><i class="fas fa-save me-1"></i>Save</button>
+                <span class="small text-muted ms-2">Variant item names are not renamed automatically.</span>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Variants</div><div class="fs-5 fw-bold">{{ variants|length }}</div></div></div>
+    <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Total stock</div><div class="fs-5 fw-bold">{{ total_qty|floatformat:"-2" }} {{ product.unit }}</div></div></div>
+    <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Stock value (at purchase price)</div><div class="fs-5 fw-bold">AED {{ total_value|floatformat:2|intcomma }}</div></div></div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Item Code</th>
+                        <th>Size / Spec</th>
+                        <th>Brand</th>
+                        {% for w in warehouses %}<th class="text-end">{{ w.name }}</th>{% endfor %}
+                        <th class="text-end">Total Qty</th>
+                        <th class="text-end">Purchase</th>
+                        <th class="text-end">Selling</th>
+                        <th class="text-end">Min Selling</th>
+                        <th class="text-end">Max Selling</th>
+                        <th class="text-end">Value</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for v in variants %}
+                    <tr>
+                        <td class="text-nowrap"><a href="{% url 'inventory:item_detail' v.pk %}" class="fw-medium text-decoration-none">{{ v.item_code }}</a>
+                            {% if v.legacy_codes %}<div class="small text-muted">merged: {{ v.legacy_codes }}</div>{% endif %}</td>
+                        <td>{{ v.size|default:"—" }}</td>
+                        <td>{{ v.brand|default:"—" }}</td>
+                        {% for q in v.wh_qty %}<td class="text-end">{% if q %}{{ q|floatformat:"-2" }}{% else %}<span class="text-muted">0</span>{% endif %}</td>{% endfor %}
+                        <td class="text-end fw-semibold{% if v.qty < v.minimum_stock %} text-danger{% endif %}">{{ v.qty|floatformat:"-2" }} <span class="small text-muted">{{ v.unit }}</span></td>
+                        <td class="text-end">{{ v.purchase_price|floatformat:2 }}</td>
+                        <td class="text-end">{{ v.selling_price|floatformat:2 }}</td>
+                        <td class="text-end">{{ v.minimum_selling_price|floatformat:2 }}</td>
+                        <td class="text-end">{{ v.maximum_selling_price|floatformat:2 }}</td>
+                        <td class="text-end">{{ v.value|floatformat:2|intcomma }}</td>
+                        <td class="text-nowrap">
+                            {% if can_edit %}<a href="{% url 'inventory:item_edit' v.pk %}" class="btn btn-sm btn-outline-primary" title="Edit variant"><i class="fas fa-edit"></i></a>{% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="20" class="text-center text-muted py-4">No active variants.</td></tr>
+                    {% endfor %}
+                </tbody>
+                {% if variants %}
+                <tfoot class="table-light fw-semibold">
+                    <tr>
+                        <td colspan="3">Total</td>
+                        {% for t in wh_totals %}<td class="text-end">{{ t|floatformat:"-2" }}</td>{% endfor %}
+                        <td class="text-end">{{ total_qty|floatformat:"-2" }}</td>
+                        <td colspan="4"></td>
+                        <td class="text-end">{{ total_value|floatformat:2|intcomma }}</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if can_merge and variants|length > 1 %}
+<div class="card mb-4">
+    <div class="card-body">
+        <h6 class="fw-semibold mb-2"><i class="fas fa-compress-alt me-2"></i>Merge duplicate variants</h6>
+        <p class="small text-muted mb-3">Use only when two lines are the same brand and size. The first item's stock is
+            <strong>added</strong> to the second, its past documents and movements move to the second, and the first item is
+            deactivated (kept for audit).</p>
+        <form method="post" class="row g-2 align-items-end" onsubmit="return confirm('Merge these two variants? Stock is added and history moved. This cannot be undone from the screen.');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="merge">
+            <div class="col-md-5">
+                <label class="form-label small">Merge this</label>
+                <select name="source" class="form-select" required>
+                    {% for v in variants %}<option value="{{ v.pk }}">{{ v.item_code }} — {{ v.size|default:v.name }} {% if v.brand %}({{ v.brand }}){% endif %} · qty {{ v.qty|floatformat:"-2" }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small">into</label>
+                <select name="target" class="form-select" required>
+                    {% for v in variants %}<option value="{{ v.pk }}" {% if forloop.counter == 2 %}selected{% endif %}>{{ v.item_code }} — {{ v.size|default:v.name }} {% if v.brand %}({{ v.brand }}){% endif %} · qty {{ v.qty|floatformat:"-2" }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2"><button class="btn btn-warning w-100">Merge</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if merge_logs %}
+<div class="card">
+    <div class="card-body">
+        <h6 class="fw-semibold mb-2"><i class="fas fa-history me-2"></i>Merge history</h6>
+        <table class="table table-sm mb-0">
+            <thead><tr><th>When</th><th>Merged item</th><th>Into</th><th>Stock added</th><th>Records moved</th><th>By</th><th>Note</th></tr></thead>
+            <tbody>
+                {% for m in merge_logs %}
+                <tr>
+                    <td class="text-nowrap">{{ m.merged_at|date:"d/m/Y H:i" }}</td>
+                    <td>{{ m.source_code }} <span class="small text-muted">{{ m.source_name }}</span></td>
+                    <td>{{ m.target_item.item_code }}</td>
+                    <td class="small">{% for w, q in m.stock_moved.items %}{{ w }}: {{ q }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+                    <td class="small">{% for k, n in m.references_moved.items %}{{ k }}: {{ n }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+                    <td class="small">{{ m.merged_by|default:"system" }}</td>
+                    <td class="small text-muted">{{ m.note }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

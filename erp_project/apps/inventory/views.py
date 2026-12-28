@@ -264,7 +264,9 @@ class ItemListView(PermissionRequiredMixin, ListView):
         if search:
             from .search import apply_text_search
 
-            queryset = apply_text_search(queryset, search, 'item_code', 'name')
+            queryset = apply_text_search(
+                queryset, search, 'item_code', 'name', 'brand', 'size', 'legacy_codes', 'product__name',
+            )
 
         category = self.request.GET.get('category')
         if category:
@@ -287,7 +289,9 @@ class ItemListView(PermissionRequiredMixin, ListView):
         return queryset
 
     def get_queryset(self):
-        queryset = self._build_item_list_queryset()
+        """Entries for the list: one row per Product (its filtered variants
+        beneath, combined stock) plus stand-alone items without a product."""
+        queryset = self._build_item_list_queryset().select_related('product')
 
         if self.request.GET.get('low_stock') == '1':
             queryset = queryset.filter(
@@ -295,7 +299,36 @@ class ItemListView(PermissionRequiredMixin, ListView):
                 total_stock_calc__lt=F('minimum_stock'),
             )
 
-        return queryset.order_by('-item_code')
+        entries, by_product = [], {}
+        for item in queryset.order_by('brand', 'size', 'item_code'):
+            if item.product_id:
+                entry = by_product.get(item.product_id)
+                if entry is None:
+                    entry = by_product[item.product_id] = {
+                        'kind': 'product', 'product': item.product, 'variants': [],
+                        'sort': item.product.name.casefold(),
+                    }
+                    entries.append(entry)
+                entry['variants'].append(item)
+            else:
+                entries.append({'kind': 'item', 'item': item, 'sort': item.name.casefold()})
+
+        zero = Decimal('0')
+        for e in entries:
+            if e['kind'] != 'product':
+                continue
+            vs = e['variants']
+            e['qty'] = sum((v.total_stock_calc or zero for v in vs), zero)
+            e['low'] = any((v.total_stock_calc or zero) < (v.minimum_stock or zero) for v in vs)
+            pps = [v.purchase_price for v in vs]
+            sps = [v.selling_price for v in vs]
+            e['pp_min'], e['pp_max'] = min(pps), max(pps)
+            e['sp_min'], e['sp_max'] = min(sps), max(sps)
+            e['warehouses'] = sorted({sr.warehouse.name for v in vs for sr in v.active_stock_records})
+            e['brands'] = sorted({v.brand for v in vs if v.brand})
+            e['category'] = e['product'].category or vs[0].category
+        entries.sort(key=lambda e: e['sort'])
+        return entries
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -339,6 +372,91 @@ class ItemListView(PermissionRequiredMixin, ListView):
 
 
 @login_required
+def product_detail(request, pk):
+    """Product page: every brand/size variant with its own qty and prices."""
+    from .item_merge import merge_items
+    from .models import ItemMergeLog, Product
+
+    user = request.user
+    if not (user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'view')):
+        return HttpResponseForbidden('Permission denied.')
+    product = get_object_or_404(Product.objects.select_related('category'), pk=pk)
+    can_edit = user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'edit')
+    can_merge = user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'delete')
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'edit' and can_edit:
+            name = (request.POST.get('name') or '').strip()
+            if not name:
+                messages.error(request, 'Product name is required.')
+            elif Product.objects.filter(name__iexact=name).exclude(pk=product.pk).exists():
+                messages.error(request, f'Another product is already named "{name}".')
+            else:
+                product.name = name[:200]
+                cat = request.POST.get('category') or ''
+                product.category_id = int(cat) if cat.isdigit() else None
+                product.unit = (request.POST.get('unit') or '').strip()[:20]
+                product.description = (request.POST.get('description') or '').strip()
+                product.save()
+                messages.success(request, 'Product updated.')
+        elif action == 'merge' and can_merge:
+            src = product.variants.filter(pk=request.POST.get('source'), is_active=True).first()
+            tgt = product.variants.filter(pk=request.POST.get('target'), is_active=True).first()
+            if not src or not tgt or src.pk == tgt.pk:
+                messages.error(request, 'Pick two different variants of this product to merge.')
+            else:
+                try:
+                    merge_items(src, tgt, user=user, note='Merged from product page')
+                    messages.success(
+                        request,
+                        f'{src.item_code} merged into {tgt.item_code}: stock added, history moved.',
+                    )
+                except ValidationError as exc:
+                    messages.error(request, '; '.join(exc.messages))
+        return redirect('inventory:product_detail', pk=product.pk)
+
+    variants = list(
+        annotate_item_available_stock(product.variants.filter(is_active=True))
+        .order_by('brand', 'size', 'item_code')
+    )
+    stock_rows = Stock.objects.filter(item__in=variants).select_related('warehouse')
+    qty = {}
+    warehouses = {}
+    for st in stock_rows:
+        if st.quantity:
+            qty[(st.item_id, st.warehouse_id)] = st.quantity
+            warehouses[st.warehouse_id] = st.warehouse
+    warehouses = sorted(warehouses.values(), key=lambda w: w.name)
+    zero = Decimal('0')
+    total_qty = total_value = zero
+    for v in variants:
+        v.wh_qty = [qty.get((v.pk, w.pk), zero) for w in warehouses]
+        v.qty = sum(v.wh_qty, zero)
+        v.value = v.qty * (v.purchase_price or zero)
+        total_qty += v.qty
+        total_value += v.value
+    wh_totals = [sum((qty.get((v.pk, w.pk), zero) for v in variants), zero) for w in warehouses]
+
+    return render(request, 'inventory/product_detail.html', {
+        'title': product.name,
+        'product': product,
+        'variants': variants,
+        'warehouses': warehouses,
+        'wh_totals': wh_totals,
+        'total_qty': total_qty,
+        'total_value': total_value,
+        'brands': sorted({v.brand for v in variants if v.brand}),
+        'categories': Category.objects.filter(is_active=True).order_by('name'),
+        'merge_logs': ItemMergeLog.objects.filter(target_item__product=product).select_related(
+            'target_item', 'merged_by')[:50],
+        'can_edit': can_edit,
+        'can_merge': can_merge,
+        'can_create': user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'create'),
+    })
+
+
+@login_required
 def item_export_csv(request):
     """Export all active inventory items as CSV (reference for estimate line-item import)."""
     if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'inventory', 'view')):
@@ -368,11 +486,14 @@ def item_export_csv(request):
             'barcode',
             'storage_location',
             'condition_status',
+            'product',
+            'size',
+            'brand',
         ]
     )
     qs = (
         Item.objects.filter(is_active=True)
-        .select_related('category', 'tax_code', 'storage_location_master')
+        .select_related('category', 'tax_code', 'storage_location_master', 'product')
         .prefetch_related('item_groups')
         .order_by('item_code')
     )
@@ -398,6 +519,9 @@ def item_export_csv(request):
                 item.barcode or '',
                 item.get_storage_shelf_label(),
                 item.condition_status,
+                item.product.name if item.product_id else '',
+                item.size,
+                item.brand,
             ]
         )
     return response
@@ -515,8 +639,10 @@ def _item_picker_result(item):
         qty = Decimal('0.00')
     return {
         'id': item.pk,
-        'text': f'{item.item_code} — {item.name}',
+        'text': f'{item.item_code} — {item.name}' + (f' ({item.brand})' if item.brand else ''),
         'name': item.name,
+        'product': item.product.name if item.product_id else '',
+        'size': item.size or '',
         'item_code': item.item_code,
         'item_type': item.item_type,
         'item_type_label': type_label,
@@ -552,7 +678,7 @@ def item_picker_search(request):
     selected_ids = [int(x) for x in selected_raw.split(',') if x.isdigit()]
     item_type = (request.GET.get('item_type') or '').strip()
 
-    qs = annotate_item_available_stock(Item.usable()).order_by('item_code', 'name')
+    qs = annotate_item_available_stock(Item.usable().select_related('product')).order_by('item_code', 'name')
     if item_type:
         qs = qs.filter(item_type=item_type)
     if exclude_ids:
@@ -560,7 +686,7 @@ def item_picker_search(request):
     if q:
         from .search import apply_text_search
 
-        qs = apply_text_search(qs, q, 'item_code', 'name', 'brand')
+        qs = apply_text_search(qs, q, 'item_code', 'name', 'brand', 'size', 'legacy_codes', 'product__name')
 
     results = []
     seen = set()
@@ -984,7 +1110,27 @@ class ItemCreateView(CreatePermissionMixin, CreateView):
         kwargs = super().get_form_kwargs()
         kwargs['user'] = self.request.user
         return kwargs
-    
+
+    def get_initial(self):
+        """Prefill from 'Add variant' on a product page (?product=&size=&brand=)."""
+        initial = super().get_initial()
+        pid = (self.request.GET.get('product') or '').strip()
+        if pid.isdigit():
+            from .models import Product
+            product = Product.objects.filter(pk=int(pid)).first()
+            if product:
+                size = (self.request.GET.get('size') or '').strip()
+                initial.update({
+                    'product': product.pk,
+                    'size': size,
+                    'brand': (self.request.GET.get('brand') or '').strip(),
+                    'name': f'{product.name} {size}'.strip(),
+                    'category': product.category_id,
+                    'unit': product.unit or 'pcs',
+                    'item_type': 'product',
+                })
+        return initial
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['title'] = 'Create Item'
