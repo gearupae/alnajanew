@@ -50,7 +50,7 @@
     </div>
 </div>
 
-{% if form.errors or items_formset.non_form_errors %}
+{% if form.errors or items_formset.non_form_errors or items_formset.errors %}
 <div class="alert alert-danger mb-4">
     <h6 class="alert-heading mb-2"><i class="fas fa-exclamation-triangle me-2"></i>Please correct the errors below:</h6>
     {% for field, errors in form.errors.items %}
@@ -59,6 +59,11 @@
     {% if items_formset.non_form_errors %}
         <div>{{ items_formset.non_form_errors|join:", " }}</div>
     {% endif %}
+    {% for item_form in items_formset %}
+        {% for field, errors in item_form.errors.items %}
+            <div><strong>Item row {{ forloop.parentloop.counter }} — {{ field }}:</strong> {{ errors|join:", " }}</div>
+        {% endfor %}
+    {% endfor %}
 </div>
 {% endif %}
 

@@ -487,6 +487,10 @@ class ConsumableRequestItemForm(forms.ModelForm):
         else:
             self.fields['item'].queryset = product_qs.none()
         self.fields['item'].widget.attrs['class'] = 'form-select consumable-item-select'
+        # Blank rows (e.g. the trailing auto-added row, or a half-filled row with
+        # no item picked) are ignored on save rather than raising "item required",
+        # so they never silently block the whole form.
+        self.fields['item'].required = False
         self.fields['quantity'].widget.attrs.update({
             'class': 'form-control',
             'step': '1',
@@ -498,8 +502,12 @@ class ConsumableRequestItemForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         item = cleaned.get('item')
+        # A row with no item is a placeholder — skip quantity validation; the
+        # formset drops it on save instead of erroring.
+        if not item:
+            return cleaned
         qty = cleaned.get('quantity')
-        if item and qty is not None:
+        if qty is not None:
             normalized = Item.normalize_quantity(item, qty)
             if item.requires_whole_quantity() and qty != normalized:
                 raise forms.ValidationError(
@@ -509,10 +517,52 @@ class ConsumableRequestItemForm(forms.ModelForm):
         return cleaned
 
 
+def consumable_line_is_empty(cleaned_data):
+    """True when a request line has no item selected (a placeholder row)."""
+    if not cleaned_data or cleaned_data.get('DELETE'):
+        return False
+    return not cleaned_data.get('item')
+
+
+class ConsumableRequestItemInlineFormSet(forms.BaseInlineFormSet):
+    """Ignore item-less placeholder rows and require at least one real item."""
+
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        real_lines = 0
+        for form in self.forms:
+            if not form.cleaned_data or form.cleaned_data.get('DELETE'):
+                continue
+            if consumable_line_is_empty(form.cleaned_data):
+                if form.instance.pk:
+                    form.cleaned_data['DELETE'] = True
+                continue
+            real_lines += 1
+        if real_lines == 0:
+            raise forms.ValidationError('Add at least one item to the request.')
+
+    def save_new_objects(self, commit=True):
+        self.new_objects = []
+        for form in self.extra_forms:
+            if not form.has_changed():
+                continue
+            if not form.cleaned_data or form.cleaned_data.get('DELETE'):
+                continue
+            if consumable_line_is_empty(form.cleaned_data):
+                continue
+            self.new_objects.append(self.save_new(form, commit=commit))
+            if not commit:
+                self.saved_forms.append(form)
+        return self.new_objects
+
+
 ConsumableRequestItemFormSet = forms.inlineformset_factory(
     ConsumableRequest,
     ConsumableRequestItem,
     form=ConsumableRequestItemForm,
+    formset=ConsumableRequestItemInlineFormSet,
     extra=0,
     can_delete=True,
     min_num=1,
