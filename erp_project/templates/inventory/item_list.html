@@ -123,7 +123,7 @@
                         <th class="text-nowrap erp-col-tight">Code</th>
                         <th class="text-nowrap">Name</th>
                         <th class="text-nowrap">Category</th>
-                        <th class="text-nowrap">Group</th>
+                        <th class="text-nowrap">Brands</th>
                         <th class="text-nowrap erp-col-tight">Type</th>
                         <th class="text-nowrap">Location</th>
                         <th class="text-end text-nowrap erp-col-tight">Purchase Price</th>
@@ -138,17 +138,16 @@
                     {% for entry in items %}
                     {% if entry.kind == 'product' %}
                     {% with p=entry.product %}
-                    <tr class="product-row" role="button" data-bs-toggle="collapse" data-bs-target=".product-variants-{{ p.pk }}" aria-expanded="false" style="cursor:pointer;">
-                        <td class="text-nowrap erp-col-tight">
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ entry.variants|length }} variant{{ entry.variants|length|pluralize }}</span>
-                        </td>
+                    <tr role="button" style="cursor:pointer;" onclick="if(!event.target.closest('a,button')) window.location='{% url 'inventory:product_detail' p.pk %}';">
+                        <td class="text-nowrap erp-col-tight small text-muted">{{ entry.variants|length }} size{{ entry.variants|length|pluralize }}</td>
                         <td class="erp-ellipsis fw-semibold" title="{{ p.name|escape }}">
-                            <i class="fas fa-chevron-right small text-muted me-1 product-chevron"></i>
-                            <a href="{% url 'inventory:product_detail' p.pk %}" class="text-decoration-none" onclick="event.stopPropagation();">{{ p.name }}</a>
-                            {% if entry.brands %}<span class="small text-muted ms-1">{{ entry.brands|join:", " }}</span>{% endif %}
+                            <a href="{% url 'inventory:product_detail' p.pk %}" class="text-decoration-none">{{ p.name }}</a>
                         </td>
                         <td class="erp-ellipsis">{{ entry.category.name|default:"-" }}</td>
-                        <td class="erp-ellipsis small"><span class="text-muted">—</span></td>
+                        <td class="erp-ellipsis small" title="{{ entry.brands|join:', ' }}">
+                            {% if entry.brands %}<span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ entry.brands|length }} brand{{ entry.brands|length|pluralize }}</span>
+                            <span class="text-muted ms-1">{{ entry.brands|join:", "|truncatechars:40 }}</span>{% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
                         <td class="erp-col-tight"><span class="badge" style="background:#dbeafe;color:#1e40af;">Product</span></td>
                         <td class="erp-ellipsis">
                             {% for w in entry.warehouses %}<span class="badge bg-light text-dark border me-1 mb-1"><i class="fas fa-warehouse me-1 text-muted" style="font-size:0.7em;"></i>{{ w }}</span>{% empty %}<span class="text-muted small">-</span>{% endfor %}
@@ -156,17 +155,15 @@
                         <td class="text-end text-nowrap erp-col-tight">{% if entry.pp_min == entry.pp_max %}{{ entry.pp_min|floatformat:2 }}{% else %}{{ entry.pp_min|floatformat:2 }} – {{ entry.pp_max|floatformat:2 }}{% endif %}</td>
                         <td class="text-end text-nowrap erp-col-tight">{% if entry.sp_min == entry.sp_max %}{{ entry.sp_min|floatformat:2 }}{% else %}{{ entry.sp_min|floatformat:2 }} – {{ entry.sp_max|floatformat:2 }}{% endif %}</td>
                         <td class="text-end text-nowrap erp-col-tight fw-semibold{% if entry.low %} text-danger{% endif %}">{{ entry.qty|floatformat:"-2" }}</td>
-                        <td class="erp-col-tight"><span class="badge bg-secondary">-</span></td>
+                        <td class="erp-col-tight"><span class="text-muted small">-</span></td>
                         <td class="erp-col-tight"><span class="badge badge-active">Active</span></td>
                         <td class="erp-col-tight">
                             <div class="d-flex justify-content-center gap-1 flex-nowrap">
-                                <a href="{% url 'inventory:product_detail' p.pk %}" class="btn btn-sm btn-outline-secondary" title="Open product" onclick="event.stopPropagation();"><i class="fas fa-layer-group"></i></a>
+                                <a href="{% url 'inventory:product_detail' p.pk %}" class="btn btn-sm btn-outline-secondary" title="Open product"><i class="fas fa-eye"></i></a>
+                                {% if can_edit %}<a href="{% url 'inventory:product_edit' p.pk %}" class="btn btn-sm btn-outline-primary" title="Edit / add brand or size"><i class="fas fa-edit"></i></a>{% endif %}
                             </div>
                         </td>
                     </tr>
-                    {% for item in entry.variants %}
-                    {% include 'inventory/_item_row.html' with item=item variant=True product_pk=p.pk %}
-                    {% endfor %}
                     {% endwith %}
                     {% else %}
                     {% include 'inventory/_item_row.html' with item=entry.item variant=False %}
@@ -235,16 +232,4 @@
 
 {% endblock %}
 
-{% block extra_js %}
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.product-row').forEach(function (row) {
-        var target = row.getAttribute('data-bs-target');
-        document.querySelectorAll(target).forEach(function (el) {
-            el.addEventListener('show.bs.collapse', function () { row.querySelector('.product-chevron').classList.replace('fa-chevron-right', 'fa-chevron-down'); });
-            el.addEventListener('hide.bs.collapse', function () { row.querySelector('.product-chevron').classList.replace('fa-chevron-down', 'fa-chevron-right'); });
-        });
-    });
-});
-</script>
-{% endblock %}
+

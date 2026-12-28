@@ -189,6 +189,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_variant_picker_js.html' %}
 <script>
 const CONSUMABLE_ITEM_SEARCH_URL = '{% url "inventory:item_picker_search" %}';
 const CONSUMABLE_PROJECT_SEARCH_URL = '{% url "projects:project_picker_search" %}';
@@ -382,6 +383,7 @@ function mountConsumableItemSelect2(selectEl) {
     if (current) {
         $el.val(current).trigger('change.select2');
     }
+    if (window.VariantPicker) VariantPicker.attach(selectEl, { itemType: 'product' });
 }
 
 function initConsumableItemSelect2(selectEl) {

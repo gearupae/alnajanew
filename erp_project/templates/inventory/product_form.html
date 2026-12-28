@@ -233,6 +233,25 @@
         }
     });
 
+    // Same formula as the item form: selling = min = purchase + 40%, max = purchase + 100%.
+    // Fills when the purchase price is typed; each field can still be changed afterwards.
+    const SELLING_MARKUP_PCT = 40, MAX_MARKUP_PCT = 100;
+    const money = function (x) { return (Math.round((x + Number.EPSILON) * 100) / 100).toFixed(2); };
+    cards.addEventListener('input', function (ev) {
+        if (!ev.target.matches('input[name$="-purchase_price"]')) return;
+        const tr = ev.target.closest('.variant-row');
+        const purchase = parseFloat(String(ev.target.value).replace(/,/g, ''));
+        if (!tr || !(purchase > 0)) return;
+        const sell = money(purchase * (1 + SELLING_MARKUP_PCT / 100));
+        const max = money(purchase * (1 + MAX_MARKUP_PCT / 100));
+        const set = function (suffix, v) { const el = tr.querySelector('[name$="-' + suffix + '"]'); if (el) el.value = v; };
+        set('selling_price', sell);
+        set('min_price', sell);
+        set('max_price', max);
+        set('min_type', 'amount');
+        set('max_type', 'amount');
+    });
+
     cards.addEventListener('change', function (ev) {
         if (ev.target.matches('.remove-existing')) {
             ev.target.closest('.variant-row').classList.toggle('row-removed', ev.target.checked);

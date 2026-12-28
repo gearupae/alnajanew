@@ -65,3 +65,33 @@ class VariantPickerTests(TestCase):
         form.fields['item'].queryset = Item.objects.filter(pk=self.v90.pk)
         labels = [label for _, label in form.fields['item'].choices]
         self.assertIn(picker_label(self.v90), labels)
+
+
+class VariantCatalogTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_superuser('admin2', 'b@example.com', 'x')
+        self.client.force_login(self.user)
+        p = Product.objects.create(name='Water')
+        Item.objects.create(name='Water Small', product=p, brand='Al Ain', size='Small', status='active')
+        Item.objects.create(name='Water Large', product=p, brand='Al Ain', size='Large', status='active')
+        Item.objects.create(name='Water Small Rivere', product=p, brand='Rivere', size='Small', status='active')
+        Item.objects.create(name='Fitting Service', item_type='service', status='active')
+
+    def test_catalog_lists_variants_with_brand_and_size(self):
+        r = self.client.get(reverse('inventory:item_variant_catalog'))
+        rows = r.json()['results']
+        water = [x for x in rows if x['product'] == 'Water']
+        self.assertEqual([(x['brand'], x['size']) for x in water],
+                         [('Al Ain', 'Large'), ('Al Ain', 'Small'), ('Rivere', 'Small')])
+        self.assertTrue(any(x['item_type'] == 'service' for x in rows))
+
+    def test_catalog_product_filter(self):
+        r = self.client.get(reverse('inventory:item_variant_catalog'), {'item_type': 'product'})
+        self.assertFalse(any(x['item_type'] == 'service' for x in r.json()['results']))
+
+    def test_forms_include_picker(self):
+        for name in ('sales:estimate_create', 'sales:invoice_create', 'purchase:pr_create',
+                     'purchase:po_create', 'inventory:consumable_request_create'):
+            r = self.client.get(reverse(name))
+            self.assertContains(r, 'window.VariantPicker', msg_prefix=name)
+            self.assertContains(r, 'VariantPicker.attach(', msg_prefix=name)

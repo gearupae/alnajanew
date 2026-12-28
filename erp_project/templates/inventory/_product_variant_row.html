@@ -6,7 +6,7 @@
         {% if row.item_code %}<div class="small text-muted mt-1">{{ row.item_code }}{% if row.status == 'pending_approval' %} · <span class="text-warning">pending approval</span>{% endif %}</div>{% endif %}
     </td>
     <td><input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-purchase_price" class="form-control form-control-sm" value="{{ row.purchase_price|default_if_none:'' }}" placeholder="0.00"></td>
-    <td><input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-selling_price" class="form-control form-control-sm" value="{{ row.selling_price|default_if_none:'' }}" placeholder="auto +40%"></td>
+    <td><input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-selling_price" class="form-control form-control-sm" value="{{ row.selling_price|default_if_none:'' }}" placeholder="auto"></td>
     <td>
         <div class="input-group input-group-sm bound-group">
             <input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-min_price" class="form-control" value="{{ row.min_price|default_if_none:'' }}" placeholder="0.00">

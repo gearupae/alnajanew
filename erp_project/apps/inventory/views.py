@@ -666,6 +666,33 @@ def _item_picker_result(item):
     }
 
 
+
+@login_required
+def item_variant_catalog(request):
+    """All usable items for the Item → Brand → Size picker (JSON, grouped client-side)."""
+    if not (
+        request.user.is_superuser
+        or any(
+            PermissionChecker.has_permission(request.user, mod, act)
+            for mod in ('inventory', 'sales', 'purchase', 'projects')
+            for act in ('view', 'create', 'edit')
+        )
+    ):
+        return JsonResponse({'results': []}, status=403)
+    from .picker import picker_sort_key
+
+    qs = annotate_item_available_stock(Item.usable().select_related('product'))
+    item_type = (request.GET.get('item_type') or '').strip()
+    if item_type in ('product', 'service'):
+        qs = qs.filter(item_type=item_type)
+    results = []
+    for item in sorted(qs, key=picker_sort_key):
+        row = _item_picker_result(item)
+        row['unit'] = item.unit or ''
+        results.append(row)
+    return JsonResponse({'results': results})
+
+
 @login_required
 def item_picker_search(request):
     """JSON search for item group membership picker (Select2 AJAX)."""

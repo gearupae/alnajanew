@@ -952,6 +952,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_variant_picker_js.html' %}
 {% include 'includes/line_items_reindex.html' %}
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
@@ -1468,6 +1469,7 @@ function initInventorySelect2(selectEl) {
     });
     syncInventoryFieldHeight(selectEl.closest('tr'));
     syncInventorySelectTitle(selectEl);
+    if (window.VariantPicker) VariantPicker.attach(selectEl);
 }
 
 function syncInventorySelectTitle(selectEl) {

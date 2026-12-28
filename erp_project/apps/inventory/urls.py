@@ -25,6 +25,7 @@ urlpatterns = [
     path('items/export/csv/', views.item_export_csv, name='item_export_csv'),
     path('groups/', views.item_group_manage, name='item_group_manage'),
     path('api/item-picker-search/', views.item_picker_search, name='item_picker_search'),
+    path('api/item-variant-catalog/', views.item_variant_catalog, name='item_variant_catalog'),
     path('items/create/', views.ItemCreateView.as_view(), name='item_create'),
     path('products/<int:pk>/', views.product_detail, name='product_detail'),
     path('products/new/', product_form.product_form, name='product_create'),

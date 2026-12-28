@@ -33,7 +33,9 @@ class ProductScreensTests(TestCase):
         self.assertEqual(r.status_code, 200)
         html = r.content.decode()
         self.assertIn('Pigtail Hose', html)
-        self.assertIn('2 variants', html)
+        self.assertIn('2 sizes', html)
+        self.assertIn('1 brand', html)
+        self.assertNotIn('collapse', html.split('<tbody', 1)[1].split('</tbody>', 1)[0])  # flat rows, no accordion
         self.assertIn('>110<', html.replace(' ', '').replace('\n', ''))  # combined qty
         self.assertIn('Cable Tie', html)  # stand-alone item still listed
         kinds = [e['kind'] for e in r.context['items']]

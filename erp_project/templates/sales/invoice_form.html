@@ -543,6 +543,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_variant_picker_js.html' %}
 {% include 'includes/line_items_reindex.html' %}
 <script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
 <script>
@@ -869,6 +870,7 @@ function initInvoiceInventorySelect2(selectEl, selectedId) {
         $el.val(current).trigger('change.select2');
     }
     bindInvoiceInventorySelectHandlers(selectEl);
+    if (window.VariantPicker) VariantPicker.attach(selectEl);
 }
 
 function initInvoiceRowInventorySelect(row) {

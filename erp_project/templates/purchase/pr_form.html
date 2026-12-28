@@ -315,6 +315,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_variant_picker_js.html' %}
 {{ pr_inventory_items_data|json_script:"pr-inventory-items-data" }}
 <script>
 const PR_INVENTORY_ITEMS = JSON.parse(document.getElementById('pr-inventory-items-data').textContent);
@@ -429,6 +430,7 @@ function initPrInventorySelect2(selectEl) {
         $el.val(current).trigger('change.select2');
     }
     bindPrInventorySelectHandlers(selectEl);
+    if (window.VariantPicker) VariantPicker.attach(selectEl);
 }
 
 function initAllPrInventorySelect2() {

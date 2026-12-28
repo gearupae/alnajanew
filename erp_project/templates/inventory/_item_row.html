@@ -1,19 +1,11 @@
-{# One inventory item row. variant=True renders it as a brand/size line under a product. #}
-<tr{% if variant %} class="collapse{% if request.GET.search or request.GET.low_stock %} show{% endif %} product-variants-{{ product_pk }} table-light"{% endif %}>
+{# One stand-alone inventory item row (items without a product). #}
+<tr>
                         <td class="text-nowrap erp-col-tight">
                             <a href="{% url 'inventory:item_detail' item.pk %}" class="fw-medium text-decoration-none">{{ item.item_code }}</a>
                         </td>
-                        <td class="erp-ellipsis" title="{{ item.name|escape }}">{% if variant %}<span class="text-muted me-1">↳</span><span class="fw-medium">{{ item.size|default:item.name }}</span>{% if item.brand %} <span class="badge bg-light text-dark border ms-1">{{ item.brand }}</span>{% endif %}{% if item.minimum_selling_price or item.maximum_selling_price %}<span class="small text-muted ms-2">min {{ item.minimum_selling_price|floatformat:2 }} · max {{ item.maximum_selling_price|floatformat:2 }}</span>{% endif %}{% else %}{{ item.name }}{% endif %}</td>
+                        <td class="erp-ellipsis" title="{{ item.name|escape }}">{{ item.name }}</td>
                         <td class="erp-ellipsis" title="{{ item.category.name|default:'-'|escape }}">{{ item.category.name|default:"-" }}</td>
-                        <td class="erp-ellipsis small" title="{% for g in item.item_groups.all %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% endfor %}">
-                            {% if item.item_groups.all %}
-                            {% for g in item.item_groups.all %}
-                            <span class="badge bg-light text-dark border me-1">{{ g.name }}</span>
-                            {% endfor %}
-                            {% else %}
-                            <span class="text-muted">—</span>
-                            {% endif %}
-                        </td>
+                        <td class="erp-ellipsis small">{% if item.brand %}<span class="badge bg-light text-dark border">{{ item.brand }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
                         <td class="erp-col-tight">
                             {% if item.item_type == 'product' %}
                             <span class="badge" style="background:#dbeafe;color:#1e40af;">Product</span>

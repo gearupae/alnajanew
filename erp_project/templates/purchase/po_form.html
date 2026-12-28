@@ -375,6 +375,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_variant_picker_js.html' %}
 {% include 'includes/line_items_reindex.html' %}
 {{ po_inventory_items_data|json_script:"po-inventory-items-data" }}
 <script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
@@ -593,6 +594,7 @@ function initPoInventorySelect2(selectEl) {
         $el.val(current).trigger('change.select2');
     }
     bindPoInventorySelectHandlers(selectEl);
+    if (window.VariantPicker) VariantPicker.attach(selectEl);
 }
 
 function initAllPoInventorySelect2() {
