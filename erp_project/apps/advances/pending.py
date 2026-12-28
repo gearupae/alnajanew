@@ -114,17 +114,17 @@ def create_pending_customer_applications(invoice, request):
         if net > bal:
             warnings.append(f'{adv.advance_number}: amount capped to balance AED {bal:,.2f}.')
             net = bal
-        vat = Decimal('0.00')
-        if adv.amount > 0 and adv.vat_amount > 0:
-            vat = (net * adv.vat_amount / adv.amount).quantize(Q2)
-        gross = (net + vat).quantize(Q2)
-        if committed_gross + gross > inv_total + Q2:
+        fit = adv.max_net_for_gross(inv_total - committed_gross)
+        if fit <= 0:
             warnings.append(
                 f'{adv.advance_number}: skipped — would exceed the invoice total '
                 f'(AED {inv_total:,.2f}).'
             )
             continue
-        committed_gross += gross
+        if net > fit:
+            warnings.append(f'{adv.advance_number}: amount capped to AED {fit:,.2f} to fit the invoice total.')
+            net = fit
+        committed_gross += adv.split_applied(net)[1]
         CustomerAdvanceApplication.objects.create(
             advance=adv,
             invoice=invoice,
@@ -155,13 +155,17 @@ def create_pending_vendor_applications(bill, request):
         if amt > bal:
             warnings.append(f'{adv.advance_number}: amount capped to balance AED {bal:,.2f}.')
             amt = bal
-        if committed + amt > bill_total + Q2:
+        fit = adv.max_net_for_gross(bill_total - committed)
+        if fit <= 0:
             warnings.append(
                 f'{adv.advance_number}: skipped — would exceed the bill total '
                 f'(AED {bill_total:,.2f}).'
             )
             continue
-        committed += amt
+        if amt > fit:
+            warnings.append(f'{adv.advance_number}: amount capped to AED {fit:,.2f} to fit the bill total.')
+            amt = fit
+        committed += adv.split_applied(amt)[1]
         VendorAdvanceApplication.objects.create(
             advance=adv,
             bill=bill,
@@ -253,9 +257,9 @@ def bill_advance_context(bill, has_permission):
         (bill.total_amount or Decimal('0.00')) - (bill.paid_amount or Decimal('0.00'))
     ).quantize(Q2)
     available = available_vendor_advances(bill.vendor) if bill.vendor_id else []
+    adv_by_id = VendorAdvance.objects.in_bulk([a['id'] for a in available])
     for a in available:
-        bal = Decimal(a['balance'])
-        suggested = min(bal, balance_due) if balance_due > 0 else Decimal('0.00')
+        suggested = adv_by_id[a['id']].max_net_for_gross(balance_due) if balance_due > 0 else Decimal('0.00')
         a['suggested'] = f'{suggested:.2f}'
     applied = (
         VendorAdvanceApplication.objects

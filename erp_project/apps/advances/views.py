@@ -1119,8 +1119,9 @@ def apply_advance_to_bill(request, bill_pk):
     if amt <= 0 or amt > bal:
         amt = bal
     bill_balance = (bill.total_amount - bill.paid_amount).quantize(Decimal('0.01'))
-    if amt > bill_balance:
-        amt = bill_balance
+    max_net = advance.max_net_for_gross(bill_balance)
+    if amt > max_net:
+        amt = max_net
     if amt <= 0:
         messages.error(request, 'Nothing to apply — the bill has no balance due.')
         return redirect('purchase:bill_detail', pk=bill_pk)

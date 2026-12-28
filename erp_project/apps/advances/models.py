@@ -41,11 +41,85 @@ def split_amount_vat(entered, prices_include_vat, rate=ADVANCE_VAT_RATE):
     return net, vat
 
 
+class AdvanceVatSplitMixin:
+    """VAT split for applying part of an advance (customer or vendor).
+
+    Each application takes VAT in proportion to the net applied, rounded
+    half-up. The application that uses up the advance takes exactly the VAT
+    still left on it, so the advance's VAT is cleared to the fil however many
+    partial applications there were.
+    """
+
+    def posted_vat_applied(self, exclude_pk=None):
+        total = Decimal('0.00')
+        qs = self.applications.filter(is_active=True, journal_entry__isnull=False)
+        if exclude_pk:
+            qs = qs.exclude(pk=exclude_pk)
+        for app in qs.select_related('journal_entry'):
+            total += app.posted_split()[1]
+        return total
+
+    def split_applied(self, net, exclude_pk=None):
+        """(vat, gross) for applying ``net`` of this advance."""
+        q = Decimal('0.01')
+        net = Decimal(net).quantize(q, rounding=ROUND_HALF_UP)
+        if self.amount > 0 and self.vat_amount > 0:
+            if self.pk and net >= self.balance > 0:
+                vat = self.vat_amount - self.posted_vat_applied(exclude_pk=exclude_pk)
+                vat = max(vat, Decimal('0.00')).quantize(q, rounding=ROUND_HALF_UP)
+            else:
+                vat = (net * self.vat_amount / self.amount).quantize(q, rounding=ROUND_HALF_UP)
+        else:
+            vat = Decimal('0.00')
+        return vat, (net + vat).quantize(q, rounding=ROUND_HALF_UP)
+
+    def max_net_for_gross(self, gross_limit):
+        """Largest net (<= balance) whose gross does not exceed ``gross_limit``.
+
+        Dividing by (1 + vat/net) and rounding down can land 0.01 short (e.g.
+        15,000 / 1.05 -> 14,285.70 when 14,285.71 grosses to exactly
+        15,000.00), which used to leave 0.01 due on the invoice/bill.
+        """
+        from decimal import ROUND_DOWN
+        q = Decimal('0.01')
+        gross_limit = Decimal(gross_limit).quantize(q, rounding=ROUND_HALF_UP)
+        bal = self.balance
+        if gross_limit <= 0 or bal <= 0:
+            return Decimal('0.00')
+        if self.split_applied(bal)[1] <= gross_limit:
+            return bal
+        ratio = Decimal('1')
+        if self.amount > 0 and self.vat_amount > 0:
+            ratio += self.vat_amount / self.amount
+        net = min(bal, (gross_limit / ratio).quantize(q, rounding=ROUND_DOWN))
+        while net + q < bal and self.split_applied(net + q)[1] <= gross_limit:
+            net += q
+        while net > 0 and self.split_applied(net)[1] > gross_limit:
+            net -= q
+        return net
+
+
+class AdvanceApplicationMixin:
+    def posted_split(self):
+        """(net, vat, gross) as actually posted in this application's journal."""
+        net = (self.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        je = self.journal_entry if self.journal_entry_id else None
+        if je is None:
+            vat, gross = self.advance.split_applied(net, exclude_pk=self.pk)
+            return net, vat, gross
+        gross = sum((ln.debit or Decimal('0.00')) for ln in je.lines.all())
+        if self.side == 'customer':
+            # Dr advance (net) + Dr VAT (vat) = Cr receivable (gross)
+            gross = sum((ln.credit or Decimal('0.00')) for ln in je.lines.all())
+        gross = gross.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        return net, (gross - net), gross
+
+
 # ---------------------------------------------------------------------------
 # MODULE 1 — Customer Advance
 # ---------------------------------------------------------------------------
 
-class CustomerAdvance(BaseModel):
+class CustomerAdvance(AdvanceVatSplitMixin, BaseModel):
     """
     Advance received from a customer before invoicing.
 
@@ -187,39 +261,6 @@ class CustomerAdvance(BaseModel):
     def balance(self):
         """Unapplied amount (on Customer Advance account 2310)."""
         return (self.amount - self.applied_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-    def split_applied(self, net):
-        """(vat, gross) for applying ``net`` of this advance — the same
-        proportional, half-up split used when posting/reversing an application."""
-        net = Decimal(net).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        if self.amount > 0 and self.vat_amount > 0:
-            vat = (net * self.vat_amount / self.amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        else:
-            vat = Decimal('0.00')
-        return vat, (net + vat).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-    def max_net_for_gross(self, gross_limit):
-        """Largest net (<= balance) whose rounded gross does not exceed
-        ``gross_limit``. Dividing by (1 + vat/net) and rounding down can land
-        0.01 short of the true maximum (e.g. 15,000 / 1.05 -> 14,285.70 when
-        14,285.71 grosses to exactly 15,000.00), leaving a 0.01 balance on both
-        the invoice and the advance."""
-        from decimal import ROUND_DOWN
-        gross_limit = Decimal(gross_limit).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        bal = self.balance
-        if gross_limit <= 0 or bal <= 0:
-            return Decimal('0.00')
-        ratio = Decimal('1')
-        if self.amount > 0 and self.vat_amount > 0:
-            ratio += self.vat_amount / self.amount
-        net = min(bal, (gross_limit / ratio).quantize(Decimal('0.01'), rounding=ROUND_DOWN))
-        step = Decimal('0.01')
-        # Walk up while the next cent still fits, then down if rounding overshot.
-        while net + step <= bal and self.split_applied(net + step)[1] <= gross_limit:
-            net += step
-        while net > 0 and self.split_applied(net)[1] > gross_limit:
-            net -= step
-        return net
 
     def save(self, *args, **kwargs):
         if not self.advance_number:
@@ -408,14 +449,8 @@ class CustomerAdvance(BaseModel):
             # 1. Un-apply every active application.
             apps_qs = advance.applications.select_related('invoice').filter(is_active=True)
             for app in apps_qs:
-                net_applied = (app.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                if advance.amount > 0 and advance.vat_amount > 0:
-                    vat_applied = (
-                        net_applied * advance.vat_amount / advance.amount
-                    ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                else:
-                    vat_applied = Decimal('0.00')
-                gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                # Undo exactly what this application posted.
+                net_applied, vat_applied, gross_applied = app.posted_split()
 
                 if app.journal_entry_id and app.journal_entry.status == 'posted':
                     app.journal_entry.reverse(user, reason=f'Reverse advance {advance.advance_number}')
@@ -480,7 +515,8 @@ class CustomerAdvanceAttachment(BaseModel):
         return self.filename or (self.file.name if self.file else str(self.pk))
 
 
-class CustomerAdvanceApplication(BaseModel):
+class CustomerAdvanceApplication(AdvanceApplicationMixin, BaseModel):
+    side = 'customer'
     """
     Application of a customer advance against a posted invoice.
 
@@ -549,13 +585,7 @@ class CustomerAdvanceApplication(BaseModel):
                 )
 
             net_applied = app.amount_applied.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            if advance.amount > 0 and advance.vat_amount > 0:
-                vat_applied = (
-                    net_applied * advance.vat_amount / advance.amount
-                ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            else:
-                vat_applied = Decimal('0.00')
-            gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            vat_applied, gross_applied = advance.split_applied(net_applied, exclude_pk=app.pk)
 
             inv_balance = (invoice.total_amount - invoice.paid_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if gross_applied > inv_balance:
@@ -634,7 +664,7 @@ class CustomerAdvanceApplication(BaseModel):
 # MODULE 2 — Vendor Advance
 # ---------------------------------------------------------------------------
 
-class VendorAdvance(BaseModel):
+class VendorAdvance(AdvanceVatSplitMixin, BaseModel):
     """
     Advance paid to a vendor before goods/services are billed.
 
@@ -974,14 +1004,8 @@ class VendorAdvance(BaseModel):
             # 1. Un-apply every active application.
             apps_qs = advance.applications.select_related('bill').filter(is_active=True)
             for app in apps_qs:
-                net_applied = (app.amount_applied or Decimal('0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                if advance.amount > 0 and advance.vat_amount > 0:
-                    vat_applied = (
-                        net_applied * advance.vat_amount / advance.amount
-                    ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-                else:
-                    vat_applied = Decimal('0.00')
-                gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                # Undo exactly what this application posted.
+                net_applied, vat_applied, gross_applied = app.posted_split()
 
                 if app.journal_entry_id and app.journal_entry.status == 'posted':
                     app.journal_entry.reverse(user, reason=f'Reverse advance {advance.advance_number}')
@@ -1046,7 +1070,8 @@ class VendorAdvanceAttachment(BaseModel):
         return self.filename or (self.file.name if self.file else str(self.pk))
 
 
-class VendorAdvanceApplication(BaseModel):
+class VendorAdvanceApplication(AdvanceApplicationMixin, BaseModel):
+    side = 'vendor'
     """
     Application of vendor advance against a posted vendor bill.
 
@@ -1115,13 +1140,7 @@ class VendorAdvanceApplication(BaseModel):
                 )
 
             net_applied = app.amount_applied.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            if advance.amount > 0 and advance.vat_amount > 0:
-                vat_applied = (
-                    net_applied * advance.vat_amount / advance.amount
-                ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            else:
-                vat_applied = Decimal('0.00')
-            gross_applied = (net_applied + vat_applied).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            vat_applied, gross_applied = advance.split_applied(net_applied, exclude_pk=app.pk)
 
             bill_balance = (bill.total_amount - bill.paid_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
             if gross_applied > bill_balance:
