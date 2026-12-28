@@ -3022,6 +3022,15 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
         context['invoice_approve_url'] = reverse('sales:invoice_approve', args=[self.object.pk])
         # Allow posting draft invoices (after approval when configured)
         context['can_post'] = user_can_post_invoice(self.request.user, self.object)
+        from .invoice_stock import invoice_stock_shortages
+        context['stock_shortages'] = (
+            invoice_stock_shortages(self.object)
+            if self.object.status in Invoice.PRE_ACCOUNTING_STATUSES else []
+        )
+        from apps.inventory.models import StockMovement
+        context['stock_movements'] = StockMovement.objects.filter(
+            reference=self.object.invoice_number, source__in=('sales', 'return'), stock_applied=True,
+        ).select_related('item', 'warehouse').order_by('pk')
         from .models import CreditNote
         context['can_create_credit_note'] = (
             has_permission
@@ -3168,7 +3177,8 @@ def invoice_post(request, pk):
         for _e in _adv_errs:
             messages.warning(request, f'Advance not applied — {_e}')
     except ValidationError as e:
-        messages.error(request, str(e))
+        for msg in e.messages:
+            messages.error(request, msg)
     except Exception as e:
         import traceback
         traceback.print_exc()

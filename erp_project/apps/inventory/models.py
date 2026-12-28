@@ -779,6 +779,9 @@ class Stock(BaseModel):
     class Meta:
         unique_together = ['item', 'warehouse']
         ordering = ['warehouse', 'item']
+        constraints = [
+            models.CheckConstraint(check=models.Q(quantity__gte=0), name='stock_quantity_not_negative'),
+        ]
     
     def __str__(self):
         return f"{self.item.name} @ {self.warehouse.name}: {self.quantity}"
@@ -954,9 +957,14 @@ class StockMovement(BaseModel):
             self.save(update_fields=['stock_applied', 'approval_status', 'posted', 'journal_entry', 'updated_at'])
 
     def update_stock(self):
-        """Update stock levels based on movement type."""
-        # Get or create stock record
-        stock, created = Stock.objects.get_or_create(
+        """Update stock levels based on movement type (row locked, never below zero)."""
+        from django.db import transaction as db_transaction
+
+        with db_transaction.atomic():
+            self._apply_to_stock()
+
+    def _apply_to_stock(self):
+        stock, created = Stock.objects.select_for_update().get_or_create(
             item=self.item,
             warehouse=self.warehouse,
             defaults={'quantity': Decimal('0.00')}
@@ -966,7 +974,9 @@ class StockMovement(BaseModel):
             stock.quantity += self.quantity
         elif self.movement_type == 'out':
             if stock.quantity < self.quantity:
-                raise ValidationError(f"Insufficient stock. Available: {stock.quantity}")
+                raise ValidationError(
+                    f"Insufficient stock for {self.item.name}. Available: {stock.quantity}, requested: {self.quantity}"
+                )
             stock.quantity -= self.quantity
         elif self.movement_type == 'adjustment_plus':
             stock.quantity += self.quantity
@@ -982,7 +992,7 @@ class StockMovement(BaseModel):
             # Decrease from source
             stock.quantity -= self.quantity
             # Increase in destination
-            to_stock, _ = Stock.objects.get_or_create(
+            to_stock, _ = Stock.objects.select_for_update().get_or_create(
                 item=self.item,
                 warehouse=self.to_warehouse,
                 defaults={'quantity': Decimal('0.00')}
@@ -1036,7 +1046,9 @@ class StockMovement(BaseModel):
         )
         
         if self.movement_type == 'in':
-            # Stock In (GRN): Dr Inventory Asset, Cr GRN Clearing
+            # Stock In (GRN): Dr Inventory Asset, Cr GRN Clearing.
+            # Goods back from a reversed sale undo the cost instead: Cr COGS.
+            is_return = self.source == 'return'
             JournalEntryLine.objects.create(
                 journal_entry=journal,
                 account=inventory_account,
@@ -1046,8 +1058,8 @@ class StockMovement(BaseModel):
             )
             JournalEntryLine.objects.create(
                 journal_entry=journal,
-                account=grn_clearing,
-                description=f"GRN Clearing - {self.reference or self.movement_number}",
+                account=cogs_account if is_return else grn_clearing,
+                description=f"{'COGS returned' if is_return else 'GRN Clearing'} - {self.reference or self.movement_number}",
                 debit=Decimal('0.00'),
                 credit=self.total_cost,
             )

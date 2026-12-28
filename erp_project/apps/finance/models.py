@@ -1060,7 +1060,10 @@ class JournalEntry(BaseModel):
             # linked invoice back to an editable state so it can be corrected and
             # re-posted cleanly. Non-sales reversals (inventory, etc.) are untouched.
             if self.source_module == 'sales':
+                from apps.sales.invoice_stock import return_invoice_stock
+
                 for inv in list(self.sales_invoices.all()):
+                    return_invoice_stock(inv, user=user)
                     inv.status = 'draft'
                     inv.paid_amount = Decimal('0.00')
                     inv.journal_entry = None

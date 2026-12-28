@@ -9,7 +9,7 @@ VAT LOGIC (Tax Code Driven - SAP/Oracle Standard):
 """
 import uuid
 
-from django.db import models
+from django.db import models, transaction
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from decimal import Decimal, ROUND_HALF_UP
@@ -1039,9 +1039,10 @@ class Invoice(BaseModel):
             result.append((default_sales, f"Sales - {self.invoice_number}", net_sales))
         return result
 
+    @transaction.atomic
     def post_to_accounting(self, user=None):
         """
-        Post invoice to accounting - creates journal entry.
+        Post invoice to accounting and issue its products from stock, all or nothing.
         Uses Account Mapping (SAP/Oracle-style Account Determination) for account selection.
         
         Debit: Accounts Receivable (full amount)
@@ -1050,13 +1051,18 @@ class Invoice(BaseModel):
         """
         from apps.finance.models import JournalEntry, JournalEntryLine, Account, AccountType, AccountMapping, FiscalYear
 
-        if self.status not in self.POSTABLE_STATUSES:
+        # Lock the row: a double click must not post or deduct stock twice.
+        current = Invoice.objects.select_for_update().filter(pk=self.pk).values_list('status', flat=True).first()
+        if self.status not in self.POSTABLE_STATUSES or current not in self.POSTABLE_STATUSES:
             raise ValidationError("Only draft or approved invoices can be posted.")
 
         FiscalYear.validate_posting_allowed(self.invoice_date)
 
         if self.total_amount <= 0:
             raise ValidationError("Invoice amount must be greater than zero.")
+
+        from .invoice_stock import issue_invoice_stock
+        issue_invoice_stock(self, user=user)
         
         # Get accounts using Account Mapping (SAP/Oracle standard)
         # Fallback to hardcoded codes for backward compatibility
@@ -1179,7 +1185,8 @@ class Invoice(BaseModel):
         # on posting). Reverses proportional advance VAT so VAT is not doubled.
         try:
             from apps.advances.pending import apply_pending_customer_applications
-            self._advance_apply_result = apply_pending_customer_applications(self, user=user)
+            with transaction.atomic():
+                self._advance_apply_result = apply_pending_customer_applications(self, user=user)
         except Exception:
             self._advance_apply_result = ([], [])
 
