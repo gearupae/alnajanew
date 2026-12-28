@@ -191,7 +191,7 @@
                             <tr>
                                 <td>
                                     <a href="{% url 'inventory:item_detail' li.item.pk %}" class="text-decoration-none">
-                                        {{ li.item.item_code }} — {{ li.item.name }}
+                                        {{ li.item.item_code }} — {{ li.item.name }}{% if li.item.brand %} · {{ li.item.brand }}{% endif %}{% if li.item.size and li.item.size not in li.item.name %} · {{ li.item.size }}{% endif %}
                                     </a>
                                 </td>
                                 <td class="text-end">{{ li.quantity|floatformat:0 }} {{ li.item.unit }}</td>

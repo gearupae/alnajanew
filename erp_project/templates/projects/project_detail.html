@@ -367,7 +367,7 @@
                 #projectItemsTable .project-item-cell {
                     line-height: 1.25;
                     white-space: nowrap;
-                    max-width: 22rem;
+                    max-width: 36rem;
                     overflow: hidden;
                     text-overflow: ellipsis;
                 }
@@ -539,6 +539,8 @@
                                     <span class="item-code">{{ line.inventory_item.item_code }}</span>
                                     <span class="text-muted mx-1" aria-hidden="true">—</span>
                                     <span class="fw-medium">{{ line.inventory_item.name }}</span>
+                                    {% if line.inventory_item.brand %}<span class="text-muted small"> · {{ line.inventory_item.brand }}</span>{% endif %}
+                                    {% if line.inventory_item.size and line.inventory_item.size not in line.inventory_item.name %}<span class="text-muted small"> · {{ line.inventory_item.size }}</span>{% endif %}
                                     {% if line.description and line.description != line.inventory_item.name %}
                                     <span class="text-muted small"> · {{ line.description }}</span>
                                     {% endif %}

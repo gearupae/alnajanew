@@ -2,9 +2,14 @@
 {# after a line's existing item <select> is initialised. The original select stays the source #}
 {# of truth (it is submitted and its change handlers fill price/VAT/stock); it is only hidden. #}
 <style>
-    .vp-wrap { min-width: 220px; }
-    .vp-wrap .vp-row2 { display: flex; gap: .25rem; margin-top: .25rem; }
-    .vp-wrap .vp-row2 > span.select2-container, .vp-wrap .vp-row2 > select { flex: 1 1 50%; min-width: 0; }
+    /* Item, Brand and Size always sit side by side on one line; narrow screens scroll the table. */
+    .vp-wrap { display: flex; flex-wrap: nowrap; align-items: stretch; gap: .25rem; min-width: 25rem; }
+    .vp-wrap > .select2-container, .vp-wrap > select { flex: 1 1 0; min-width: 0; }
+    .vp-wrap > .vp-item, .vp-wrap > .vp-item + .select2-container { flex-grow: 1.7; }
+    .vp-wrap .select2-selection--single .select2-selection__rendered {
+        display: block !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis;
+    }
+    .vp-wrap > .vp-item + .select2-container .select2-selection__rendered { padding-right: 2.6rem !important; }
     .vp-hidden-original + .select2-container { display: none !important; }
     .vp-opt-meta { font-size: .75rem; color: #6b7280; }
 </style>
@@ -62,7 +67,10 @@ window.VariantPicker = (function () {
         if (g.variants.length === 1 && !g.variants[0].product_id) return g.variants[0].item_code + ' — ' + g.name;
         return g.name;
     }
-    function brandLabel(b) { return b || '(no brand)'; }
+    // Select2 treats an empty value as "nothing chosen", so unbranded variants need a real value.
+    const NO_BRAND = '__none__';
+    function brandValue(b) { return b || NO_BRAND; }
+    function brandLabel(b) { return b && b !== NO_BRAND ? b : '(no brand)'; }
     function sizeLabel(v) {
         return (v.size || v.name) + ' · ' + v.item_code;
     }
@@ -91,10 +99,8 @@ window.VariantPicker = (function () {
         wrap.className = 'vp-wrap';
         wrap.innerHTML =
             '<select class="form-select form-select-sm vp-item"><option value=""></option></select>' +
-            '<div class="vp-row2">' +
             '<select class="form-select form-select-sm vp-brand" disabled><option value=""></option></select>' +
-            '<select class="form-select form-select-sm vp-size" disabled><option value=""></option></select>' +
-            '</div>';
+            '<select class="form-select form-select-sm vp-size" disabled><option value=""></option></select>';
         selectEl.parentNode.insertBefore(wrap, selectEl);
         const itemSel = wrap.querySelector('.vp-item');
         const brandSel = wrap.querySelector('.vp-brand');
@@ -130,14 +136,26 @@ window.VariantPicker = (function () {
                     return $('<div><div>' + esc(d.text) + '</div><div class="vp-opt-meta">' + esc(bits.join(' · ')) + '</div></div>');
                 },
             }));
-            $(brandSel).select2(Object.assign({}, common, { placeholder: 'Brand…', minimumResultsForSearch: 0 }));
-            $(sizeSel).select2(Object.assign({}, common, { placeholder: 'Size…', minimumResultsForSearch: 0 }));
+            $(brandSel).select2(Object.assign({}, common, {
+                placeholder: 'Brand…',
+                minimumResultsForSearch: 0,
+                templateSelection: function (d) { return d.id ? brandLabel(d.id) : d.text; },
+            }));
+            $(sizeSel).select2(Object.assign({}, common, {
+                placeholder: 'Size…',
+                minimumResultsForSearch: 0,
+                // Closed box shows just the size; code and stock stay in the list and the tooltip.
+                templateSelection: function (d) {
+                    const v = d.id ? cat.byId[String(d.id)] : null;
+                    return v ? (v.size || v.item_code) : d.text;
+                },
+            }));
             if (disabled) { $(itemSel).prop('disabled', true); }
 
             function fillBrands(g) {
                 brandSel.innerHTML = '<option value=""></option>' + g.brands.map(function (b) {
                     const n = g.variants.filter(function (v) { return (v.brand || '') === b; }).length;
-                    return '<option value="' + esc(b) + '">' + esc(brandLabel(b)) + ' (' + n + ')</option>';
+                    return '<option value="' + esc(brandValue(b)) + '">' + esc(brandLabel(b)) + ' (' + n + ')</option>';
                 }).join('');
                 $(brandSel).prop('disabled', disabled || g.brands.length < 1).val('').trigger('change.select2');
             }
@@ -182,7 +200,7 @@ window.VariantPicker = (function () {
                 state.group = g;
                 fillBrands(g);
                 if (g.brands.length === 1) {
-                    $(brandSel).val(g.brands[0]).trigger('change.select2');
+                    $(brandSel).val(brandValue(g.brands[0])).trigger('change.select2');
                     const vs = fillSizes(g, g.brands[0]);
                     if (vs.length === 1) {
                         $(sizeSel).val(String(vs[0].id)).trigger('change.select2');
@@ -200,7 +218,7 @@ window.VariantPicker = (function () {
             $(itemSel).on('select2:clear', function () { state.group = null; clearBelow(); setVariant(''); });
             $(brandSel).on('select2:select', function () {
                 if (!state.group) return;
-                const vs = fillSizes(state.group, brandSel.value);
+                const vs = fillSizes(state.group, brandSel.value === NO_BRAND ? '' : brandSel.value);
                 if (vs.length === 1) {
                     $(sizeSel).val(String(vs[0].id)).trigger('change.select2');
                     setVariant(vs[0].id);
@@ -226,7 +244,7 @@ window.VariantPicker = (function () {
                 itemSel.appendChild(new Option(groupText(g), g.key, true, true));
                 $(itemSel).trigger('change.select2');
                 fillBrands(g);
-                $(brandSel).val(v.brand || '').trigger('change.select2');
+                $(brandSel).val(brandValue(v.brand)).trigger('change.select2');
                 fillSizes(g, v.brand || '');
                 $(sizeSel).val(String(v.id)).trigger('change.select2');
             }

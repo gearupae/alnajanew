@@ -87,7 +87,24 @@
     padding-left: 0.2rem;
     padding-right: 0.2rem;
 }
-/* Percent widths sum to 100% — keeps table inside card (no overflow-x scroll) */
+/* Header and body tables scroll sideways together when the screen is too narrow for one-line Item/Brand/Size */
+.line-items-scroll-block {
+    overflow-x: auto;
+}
+.line-items-head-wrap,
+.line-items-table-wrap {
+    min-width: 80rem;
+}
+.estimate-items-table .vp-wrap {
+    min-width: 0;
+}
+/* Tight side padding so the one-line item picker leaves room for the number columns */
+.main-content .estimate-items-table > thead > tr > th,
+.main-content .estimate-items-table > tbody > tr.item-row > td {
+    padding-left: 0.25rem !important;
+    padding-right: 0.25rem !important;
+}
+/* Percent widths are relative shares of the fixed-layout table */
 .estimate-items-table .items-col-drag {
     width: 2%;
     padding-left: 0.1rem !important;
@@ -147,8 +164,7 @@
     min-width: 0;
 }
 .estimate-items-table .items-col-inventory {
-    width: 19%;
-    min-width: 12rem;
+    width: 38%;
     position: relative;
     overflow: visible;
 }
@@ -279,13 +295,13 @@
 }
 /* Qty / Base / Profit / Profit # / Rate / Tax — a bit wider; totals 100% with other cols */
 .estimate-items-table .items-col-qty {
-    width: 7%;
+    width: 6.5%;
 }
 .estimate-items-table .items-col-base {
-    width: 9%;
+    width: 8%;
 }
 .estimate-items-table .items-col-profit {
-    width: 7%;
+    width: 6.5%;
 }
 .estimate-items-table .items-col-profit .form-select {
     font-size: 0.75rem;
@@ -293,10 +309,10 @@
     padding-right: 1.1rem;
 }
 .estimate-items-table .items-col-profit-num {
-    width: 6%;
+    width: 7%;
 }
 .estimate-items-table .items-col-rate {
-    width: 6%;
+    width: 8%;
 }
 .estimate-items-table .items-col-tax {
     width: 7%;
@@ -307,10 +323,10 @@
     padding-right: 1.1rem;
 }
 .estimate-items-table .items-col-net {
-    width: 6%;
+    width: 8%;
 }
 .estimate-items-table .items-col-gross {
-    width: 6%;
+    width: 8%;
 }
 .estimate-items-table .items-col-base,
 .estimate-items-table .items-col-profit-num {
