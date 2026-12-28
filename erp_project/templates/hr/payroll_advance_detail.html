@@ -11,6 +11,9 @@
         </nav>
         <h4 class="mb-1 fw-bold">{{ title }}</h4>
     </div>
+    {% if can_repay %}
+    <a href="{% url 'hr:payroll_advance_repay' advance.pk %}" class="btn btn-primary"><i class="bi bi-cash-coin me-1"></i>Record repayment</a>
+    {% endif %}
 </div>
 
 <div class="row g-3">
@@ -26,7 +29,12 @@
                     <tr><td class="text-muted">Monthly deduction</td><td>AED {{ advance.monthly_deduction|floatformat:2|intcomma }}</td></tr>
                     <tr><td class="text-muted">Repayment months</td><td>{{ advance.repayment_months }}</td></tr>
                     <tr><td class="text-muted">Issued</td><td>{{ advance.date_issued|date:"d M Y" }}</td></tr>
-                    <tr><td class="text-muted">Status</td><td><span class="badge bg-secondary">{{ advance.get_status_display }}</span></td></tr>
+                    <tr><td class="text-muted">Status</td><td><span class="badge bg-{% if advance.status == 'active' %}warning text-dark{% elif advance.status == 'fully_repaid' %}success{% else %}secondary{% endif %}">{{ advance.get_status_display }}</span></td></tr>
+                    <tr><td class="text-muted">Issue posting</td><td>
+                        {% if advance.issue_journal_id %}<a href="{% url 'finance:journal_detail' advance.issue_journal_id %}">{{ advance.issue_journal.entry_number }}</a>{% if advance.funding_account %} · from {{ advance.funding_account.name }}{% endif %}
+                        {% elif advance.is_opening_balance %}<span class="text-muted">Opening balance (no cash entry)</span>
+                        {% else %}<span class="text-muted">—</span>{% endif %}
+                    </td></tr>
                     {% if advance.approved_by %}
                     <tr><td class="text-muted">Approved by</td><td>{{ advance.approved_by.get_full_name|default:advance.approved_by.username }}</td></tr>
                     {% endif %}
@@ -45,21 +53,33 @@
             <div class="card-header fw-semibold">Repayment history</div>
             <div class="table-responsive">
                 <table class="table table-sm mb-0">
-                    <thead class="table-light"><tr><th>Date</th><th>Amount</th><th>Payroll</th><th>Notes</th></tr></thead>
+                    <thead class="table-light"><tr><th>Date</th><th class="text-end">Amount</th><th>Method</th><th>Source / journal</th><th>Notes</th><th></th></tr></thead>
                     <tbody>
                         {% for r in repayments %}
-                        <tr>
-                            <td>{{ r.date|date:"M Y" }}</td>
+                        <tr{% if r.status == 'reversed' %} class="text-muted text-decoration-line-through"{% endif %}>
+                            <td>{% if r.source == 'payroll' %}{{ r.date|date:"M Y" }}{% else %}{{ r.date|date:"d M Y" }}{% endif %}</td>
                             <td class="text-end">AED {{ r.amount|floatformat:2|intcomma }}</td>
+                            <td>{{ r.method_display }}{% if r.payment_account %}<div class="small text-muted">{{ r.payment_account.name }}</div>{% endif %}</td>
                             <td>
                                 {% if r.payroll_id %}
                                 <a href="{% url 'hr:payroll_detail' r.payroll_id %}">Payroll #{{ r.payroll_id }}</a>
-                                {% else %}—{% endif %}
+                                {% else %}Direct{% endif %}
+                                {% if r.journal_entry_id %}<div class="small"><a href="{% url 'finance:journal_detail' r.journal_entry_id %}">{{ r.journal_entry.entry_number }}</a></div>{% endif %}
+                                {% if r.status == 'reversed' %}<div class="small"><span class="badge bg-secondary">Reversed</span>{% if r.reversal_journal_id %} <a href="{% url 'finance:journal_detail' r.reversal_journal_id %}">{{ r.reversal_journal.entry_number }}</a>{% endif %}</div>{% endif %}
                             </td>
-                            <td class="small text-muted">{{ r.notes|default:"—" }}</td>
+                            <td class="small text-muted">{{ r.notes|default:"—" }}{% if r.reversal_reason %}<div>Reversal: {{ r.reversal_reason }}</div>{% endif %}</td>
+                            <td class="text-end">
+                                {% if can_edit and r.source == 'direct' and r.status == 'posted' %}
+                                <form method="post" action="{% url 'hr:payroll_advance_repayment_reverse' r.pk %}" class="d-inline"
+                                      onsubmit="var why = prompt('Reason for reversing this repayment?'); if (!why) return false; this.reason.value = why; return true;">
+                                    {% csrf_token %}<input type="hidden" name="reason" value="">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Reverse</button>
+                                </form>
+                                {% endif %}
+                            </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="4" class="text-muted text-center py-3">No repayments yet (deductions apply when payroll is processed).</td></tr>
+                        <tr><td colspan="6" class="text-muted text-center py-3">No repayments yet. Recovered via payroll deduction or a direct repayment.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

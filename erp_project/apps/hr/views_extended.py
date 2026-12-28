@@ -25,6 +25,7 @@ from django.views.generic import (
     RedirectView,
     TemplateView,
     UpdateView,
+    View,
 )
 
 from apps.core.mixins import CreatePermissionMixin, PermissionRequiredMixin, UpdatePermissionMixin
@@ -36,6 +37,8 @@ from apps.hr.attendance_utils import (
     open_attendance_session,
 )
 from apps.hr.forms_extended import (
+    AdvanceDirectRepaymentForm,
+    AdvanceRepaymentReversalForm,
     EmployeeAdvanceForm,
     PayrollManualDeductionForm,
     PayrollSettingsForm,
@@ -947,8 +950,21 @@ class EmployeeAdvanceCreateView(CreatePermissionMixin, CreateView):
         return ctx
 
     def form_valid(self, form):
-        messages.success(self.request, 'Advance recorded.')
-        return super().form_valid(form)
+        from django.core.exceptions import ValidationError
+        from django.db import transaction
+
+        from apps.hr.advance_accounting import post_advance_issue
+
+        try:
+            with transaction.atomic():
+                self.object = form.save()
+                journal = post_advance_issue(self.object, user=self.request.user)
+        except ValidationError as exc:
+            for msg in exc.messages:
+                form.add_error(None, msg)
+            return self.form_invalid(form)
+        messages.success(self.request, f'Advance recorded and posted. Journal: {journal.entry_number}')
+        return HttpResponseRedirect(reverse('hr:payroll_advance_detail', args=[self.object.pk]))
 
 
 class EmployeeAdvanceDetailView(PermissionRequiredMixin, DetailView):
@@ -964,8 +980,88 @@ class EmployeeAdvanceDetailView(PermissionRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx['title'] = f'Advance — {self.object.employee.full_name}'
-        ctx['repayments'] = self.object.repayments.select_related('payroll').order_by('-date', '-pk')
+        ctx['repayments'] = self.object.repayments.select_related(
+            'payroll', 'payment_account', 'journal_entry', 'reversal_journal'
+        ).order_by('-date', '-pk')
+        can_edit = self.request.user.is_superuser or PermissionChecker.has_permission(
+            self.request.user, 'hr', 'edit'
+        )
+        ctx['can_edit'] = can_edit
+        ctx['can_repay'] = can_edit and self.object.status == EmployeeAdvance.STATUS_ACTIVE and (
+            self.object.amount_remaining > 0
+        )
         return ctx
+
+
+class EmployeeAdvanceRepaymentView(UpdatePermissionMixin, View):
+    """Record a direct (cash / bank) repayment of an advance, outside payroll."""
+
+    module_name = 'hr'
+    template_name = 'hr/payroll_advance_repayment_form.html'
+
+    def _advance(self, pk):
+        return get_object_or_404(EmployeeAdvance.objects.select_related('employee'), pk=pk, is_active=True)
+
+    def _render(self, request, advance, form):
+        return render(request, self.template_name, {
+            'advance': advance, 'form': form, 'title': f'Record repayment — {advance.employee.full_name}',
+        })
+
+    def get(self, request, pk):
+        advance = self._advance(pk)
+        form = AdvanceDirectRepaymentForm(advance=advance, initial={
+            'date': timezone.localdate(), 'amount': advance.amount_remaining, 'method': 'bank',
+        })
+        return self._render(request, advance, form)
+
+    def post(self, request, pk):
+        from django.core.exceptions import ValidationError
+
+        from apps.hr.advance_accounting import record_direct_repayment
+
+        advance = self._advance(pk)
+        form = AdvanceDirectRepaymentForm(request.POST, advance=advance)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                rep = record_direct_repayment(
+                    advance, amount=cd['amount'], date=cd['date'], payment_account=cd['payment_account'],
+                    notes=cd['notes'], user=request.user,
+                )
+            except ValidationError as exc:
+                for msg in exc.messages:
+                    form.add_error(None, msg)
+            else:
+                messages.success(
+                    request,
+                    f'Repayment of AED {rep.amount:,.2f} posted (journal {rep.journal_entry.entry_number}).',
+                )
+                return redirect('hr:payroll_advance_detail', pk=advance.pk)
+        return self._render(request, advance, form)
+
+
+class AdvanceRepaymentReverseView(UpdatePermissionMixin, View):
+    """Reverse a posted direct repayment (posted entries are never edited)."""
+
+    module_name = 'hr'
+
+    def post(self, request, pk):
+        from django.core.exceptions import ValidationError
+
+        from apps.hr.advance_accounting import reverse_direct_repayment
+
+        rep = get_object_or_404(AdvanceRepayment, pk=pk)
+        form = AdvanceRepaymentReversalForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, 'Give a reason for the reversal.')
+        else:
+            try:
+                reversal = reverse_direct_repayment(rep, reason=form.cleaned_data['reason'], user=request.user)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+            else:
+                messages.success(request, f'Repayment reversed (journal {reversal.entry_number}).')
+        return redirect('hr:payroll_advance_detail', pk=rep.advance_id)
 
 
 class PayrollDeductionListView(PermissionRequiredMixin, ListView):

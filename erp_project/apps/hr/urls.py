@@ -62,6 +62,12 @@ urlpatterns = [
     path('payroll/advances/', vx.EmployeeAdvanceListView.as_view(), name='payroll_advance_list'),
     path('payroll/advances/create/', vx.EmployeeAdvanceCreateView.as_view(), name='payroll_advance_create'),
     path('payroll/advances/<int:pk>/', vx.EmployeeAdvanceDetailView.as_view(), name='payroll_advance_detail'),
+    path('payroll/advances/<int:pk>/repay/', vx.EmployeeAdvanceRepaymentView.as_view(), name='payroll_advance_repay'),
+    path(
+        'payroll/advances/repayments/<int:pk>/reverse/',
+        vx.AdvanceRepaymentReverseView.as_view(),
+        name='payroll_advance_repayment_reverse',
+    ),
     path('payroll/deductions/', vx.PayrollDeductionListView.as_view(), name='payroll_deduction_list'),
     path('payroll/deductions/create/', vx.PayrollManualDeductionCreateView.as_view(), name='payroll_deduction_create'),
     path('payroll/api/deduction-preview/', vx.payroll_deduction_preview, name='payroll_deduction_preview'),

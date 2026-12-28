@@ -4240,6 +4240,7 @@ class AccountMapping(models.Model):
         ('payroll_wps_deduction', 'Payroll - WPS Deduction'),
         ('payroll_payment', 'Payroll Payment - Bank'),
         ('payroll_payment_clear', 'Payroll Payment - Clear Payable'),
+        ('payroll_employee_advance', 'Payroll - Employee Salary Advance (Receivable)'),
         
         # Banking
         ('bank_charges', 'Bank Charges Expense'),

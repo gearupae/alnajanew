@@ -395,13 +395,12 @@ def finalize_advance_repayments_for_payroll(payroll: Payroll) -> None:
             amount=amt,
             date=payroll.month,
             notes='',
+            source=AdvanceRepayment.SOURCE_PAYROLL,
+            journal_entry=payroll.journal_entry,
         )
-        adv.amount_repaid = (adv.amount_repaid + amt).quantize(Decimal('0.01'))
-        adv.amount_remaining = (adv.amount - adv.amount_repaid).quantize(Decimal('0.01'))
-        if adv.amount_remaining <= 0:
-            adv.amount_remaining = Decimal('0')
-            adv.status = EmployeeAdvance.STATUS_FULLY_REPAID
-        adv.save(update_fields=['amount_repaid', 'amount_remaining', 'status'])
+        from apps.hr.advance_accounting import _apply_recovery
+
+        _apply_recovery(adv, amt)
 
 
 def estimate_payroll_deductions_preview(

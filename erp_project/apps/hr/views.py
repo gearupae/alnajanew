@@ -1390,7 +1390,7 @@ def payroll_process(request, pk):
         journal = payroll.post_to_accounting(user=request.user)
         # Audit log with IP address
         audit_payroll_process(payroll, request.user, request=request)
-        from apps.finance.models import FinanceSettings
+        from apps.finance.models import AccountingSettings as FinanceSettings
 
         if FinanceSettings.should_auto_post('payroll'):
             messages.success(

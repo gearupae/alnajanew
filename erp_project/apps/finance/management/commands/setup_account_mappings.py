@@ -68,6 +68,7 @@ class Command(BaseCommand):
             'payroll_salary_expense', 'payroll_salary_payable', 'payroll_gratuity_expense',
             'payroll_gratuity_payable', 'payroll_pension_expense', 'payroll_pension_payable',
             'payroll_wps_deduction', 'payroll_payment', 'payroll_payment_clear',
+            'payroll_employee_advance',
         ],
         'banking': ['bank_charges', 'bank_interest_income', 'bank_interest_expense', 'bank_transfer'],
         'general': ['fx_gain', 'fx_loss', 'retained_earnings', 'opening_balance_equity', 'suspense', 'rounding'],

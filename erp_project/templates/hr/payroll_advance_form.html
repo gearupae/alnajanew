@@ -58,6 +58,14 @@
             {{ form.approved_by }}
         </div>
     </div>
+    <div class="row g-3 mb-1">
+        <div class="col-md-4">
+            <label class="form-label" for="{{ form.funding_account.id_for_label }}">{{ form.funding_account.label }}</label>
+            {{ form.funding_account.errors }}
+            {{ form.funding_account }}
+            <div class="form-text">Posts Dr Employee Advance / Cr this account.</div>
+        </div>
+    </div>
     <div class="row g-3 mb-3">
         <div class="col-md-4">
             <label class="form-label" for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>
