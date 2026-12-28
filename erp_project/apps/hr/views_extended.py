@@ -69,7 +69,7 @@ from apps.hr.payroll_allowances import (
 )
 from apps.hr.payslip_pdf import build_payslip_pdf, payslip_number
 from apps.hr.expiry_alerts import filter_by_tab, get_expiry_alerts, summarize_alerts
-from apps.hr.payroll_processing import apply_payroll_computations, estimate_payroll_deductions_preview
+from apps.hr.payroll_processing import estimate_payroll_deductions_preview, process_payroll
 from apps.hr.gosi_export_service import build_gosi_excel_bytes, collect_gosi_payload, gosi_xlsx_filename
 from apps.hr.wps_service import (
     build_uae_central_bank_sif,
@@ -575,12 +575,7 @@ def payroll_bulk_process_month(request):
     err = []
     for pr in qs:
         try:
-            from apps.hr.payroll_processing import validate_attendance_finalized_for_payroll
-
-            validate_attendance_finalized_for_payroll(pr)
-            apply_payroll_computations(pr)
-            pr.refresh_from_db()
-            pr.post_to_accounting(user=request.user)
+            process_payroll(pr, user=request.user)
             audit_payroll_process(pr, request.user, request=request)
             ok += 1
         except Exception as exc:

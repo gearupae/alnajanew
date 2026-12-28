@@ -313,7 +313,9 @@ class JournalEntryDetailView(PermissionRequiredMixin, DetailView):
         context['can_edit'] = has_edit_permission and self.object.is_editable
         context['can_delete'] = has_edit_permission and self.object.is_deletable
         context['can_post'] = has_edit_permission and self.object.is_editable and self.object.is_balanced and self.object.line_count >= 2
-        context['can_reverse'] = has_edit_permission and self.object.is_reversible
+        reversible = has_edit_permission and self.object.is_reversible
+        context['reversal_block'] = self.object.source_reversal_block if reversible else ''
+        context['can_reverse'] = reversible and not context['reversal_block']
         
         # Show reason why actions are blocked
         context['edit_restriction_reason'] = self.object.edit_restriction_reason
@@ -401,6 +403,10 @@ def journal_reverse(request, pk):
             messages.error(request, f'Cannot reverse - fiscal year {entry.fiscal_year.name} is closed.')
         else:
             messages.error(request, 'This journal entry cannot be reversed.')
+        return redirect('finance:journal_detail', pk=pk)
+
+    if entry.source_reversal_block:
+        messages.error(request, entry.source_reversal_block)
         return redirect('finance:journal_detail', pk=pk)
     
     reason = request.POST.get('reason', 'User requested reversal')

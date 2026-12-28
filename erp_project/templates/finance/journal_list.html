@@ -94,7 +94,7 @@
                             </a>
                             {% endif %}
                             {% endif %}
-                            {% if can_edit and entry.status == 'posted' and entry.is_reversible %}
+                            {% if can_edit and entry.status == 'posted' and entry.is_reversible and not entry.source_reversal_block %}
                             <button type="button" class="btn btn-action btn-outline-warning" title="Reverse" 
                                     data-bs-toggle="modal" data-bs-target="#reverseModal{{ entry.pk }}">
                                 <i class="fas fa-undo"></i>
@@ -151,7 +151,7 @@
 
 <!-- Reverse Modals -->
 {% for entry in entries %}
-{% if entry.status == 'posted' and entry.is_reversible %}
+{% if entry.status == 'posted' and entry.is_reversible and not entry.source_reversal_block %}
 <div class="modal fade" id="reverseModal{{ entry.pk }}" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
