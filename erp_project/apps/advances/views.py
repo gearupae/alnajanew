@@ -1041,7 +1041,7 @@ def available_vendor_advances_api(request, vendor_pk):
 @require_POST
 def apply_advance_to_invoice(request, invoice_pk):
     """Apply a chosen posted customer advance to this invoice (VAT-safe)."""
-    from decimal import Decimal, ROUND_DOWN
+    from decimal import Decimal
     from datetime import date as _date
     from apps.sales.models import Invoice
 
@@ -1067,10 +1067,7 @@ def apply_advance_to_invoice(request, invoice_pk):
         net = bal
     # Cap so the gross (net + proportional VAT) never exceeds the balance due.
     inv_balance = (invoice.total_amount - invoice.paid_amount).quantize(Decimal('0.01'))
-    ratio = Decimal('1')
-    if advance.amount > 0 and advance.vat_amount > 0:
-        ratio = Decimal('1') + advance.vat_amount / advance.amount
-    max_net = (inv_balance / ratio).quantize(Decimal('0.01'), rounding=ROUND_DOWN)
+    max_net = advance.max_net_for_gross(inv_balance)
     if net > max_net:
         net = max_net
     if net <= 0:

@@ -45,9 +45,7 @@ def available_customer_advances(customer):
         net = adv.balance
         if net <= 0:
             continue
-        vat = Decimal('0.00')
-        if adv.amount > 0 and adv.vat_amount > 0:
-            vat = (net * adv.vat_amount / adv.amount).quantize(Q2)
+        vat, _gross = adv.split_applied(net)
         out.append({
             'id': adv.pk,
             'number': adv.advance_number,
@@ -212,7 +210,6 @@ def apply_pending_vendor_applications(bill, user=None):
 # ---------------------------------------------------------------------------
 # Detail-page context: available + applied advances for a bill / invoice
 # ---------------------------------------------------------------------------
-from decimal import ROUND_DOWN  # noqa: E402
 
 _INVOICE_APPLYABLE = ('posted', 'sent', 'partial', 'overdue')
 _BILL_APPLYABLE = ('posted', 'pending', 'partial', 'overdue')
@@ -226,14 +223,11 @@ def invoice_advance_context(invoice, has_permission):
         (invoice.total_amount or Decimal('0.00')) - (invoice.paid_amount or Decimal('0.00'))
     ).quantize(Q2)
     available = available_customer_advances(invoice.customer) if invoice.customer_id else []
+    adv_by_id = CustomerAdvance.objects.in_bulk([a['id'] for a in available])
     for a in available:
-        net_bal = Decimal(a['net_balance'])
-        vat_bal = Decimal(a['vat_balance'])
-        ratio = Decimal('1')
-        if net_bal > 0 and vat_bal > 0:
-            ratio = (net_bal + vat_bal) / net_bal
-        max_net = (balance_due / ratio).quantize(Q2, rounding=ROUND_DOWN) if balance_due > 0 else Decimal('0.00')
-        suggested = min(net_bal, max_net) if max_net > 0 else Decimal('0.00')
+        # Largest net whose half-up gross fits the balance due — same split the
+        # apply step posts, so a full settlement leaves no 0.01 behind.
+        suggested = adv_by_id[a['id']].max_net_for_gross(balance_due) if balance_due > 0 else Decimal('0.00')
         a['suggested'] = f'{suggested:.2f}'
     applied = (
         CustomerAdvanceApplication.objects

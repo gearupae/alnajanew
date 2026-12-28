@@ -188,6 +188,39 @@ class CustomerAdvance(BaseModel):
         """Unapplied amount (on Customer Advance account 2310)."""
         return (self.amount - self.applied_amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
+    def split_applied(self, net):
+        """(vat, gross) for applying ``net`` of this advance — the same
+        proportional, half-up split used when posting/reversing an application."""
+        net = Decimal(net).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        if self.amount > 0 and self.vat_amount > 0:
+            vat = (net * self.vat_amount / self.amount).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        else:
+            vat = Decimal('0.00')
+        return vat, (net + vat).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    def max_net_for_gross(self, gross_limit):
+        """Largest net (<= balance) whose rounded gross does not exceed
+        ``gross_limit``. Dividing by (1 + vat/net) and rounding down can land
+        0.01 short of the true maximum (e.g. 15,000 / 1.05 -> 14,285.70 when
+        14,285.71 grosses to exactly 15,000.00), leaving a 0.01 balance on both
+        the invoice and the advance."""
+        from decimal import ROUND_DOWN
+        gross_limit = Decimal(gross_limit).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        bal = self.balance
+        if gross_limit <= 0 or bal <= 0:
+            return Decimal('0.00')
+        ratio = Decimal('1')
+        if self.amount > 0 and self.vat_amount > 0:
+            ratio += self.vat_amount / self.amount
+        net = min(bal, (gross_limit / ratio).quantize(Decimal('0.01'), rounding=ROUND_DOWN))
+        step = Decimal('0.01')
+        # Walk up while the next cent still fits, then down if rounding overshot.
+        while net + step <= bal and self.split_applied(net + step)[1] <= gross_limit:
+            net += step
+        while net > 0 and self.split_applied(net)[1] > gross_limit:
+            net -= step
+        return net
+
     def save(self, *args, **kwargs):
         if not self.advance_number:
             self.advance_number = generate_number('CUSTOMER_ADVANCE', CustomerAdvance, 'advance_number')
