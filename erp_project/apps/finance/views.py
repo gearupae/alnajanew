@@ -5281,6 +5281,29 @@ def ap_aging(request):
 
 
 @login_required
+def bankaccount_transactions_export(request, pk):
+    """Excel of every transaction in/out of one bank account, with party names."""
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'finance', 'view')):
+        messages.error(request, 'Permission denied.')
+        return redirect('dashboard')
+    from .bank_account_export import export_bank_account_transactions
+    bank_account = get_object_or_404(BankAccount.objects.select_related('gl_account'), pk=pk)
+    if not bank_account.gl_account_id:
+        messages.error(request, 'This bank account has no GL account linked.')
+        return redirect('finance:bankaccount_list')
+    start_date = request.GET.get('start_date') or None
+    end_date = request.GET.get('end_date') or None
+    company_name = ''
+    try:
+        from apps.settings_app.models import CompanySettings
+        cs = CompanySettings.objects.first()
+        company_name = getattr(cs, 'company_name', '') or ''
+    except Exception:
+        pass
+    return export_bank_account_transactions(bank_account, start_date, end_date, company_name)
+
+
+@login_required
 def bank_ledger(request):
     """Bank Ledger - Transactions for a specific bank account."""
     if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'finance', 'view')):

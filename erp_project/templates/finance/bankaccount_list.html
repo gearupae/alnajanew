@@ -47,6 +47,9 @@
                             <a href="{% url 'finance:bank_ledger' %}?bank={{ ba.pk }}" class="btn btn-sm btn-outline-primary">
                                 <i class="fas fa-book"></i> Ledger
                             </a>
+                            <a href="{% url 'finance:bankaccount_transactions_export' ba.pk %}" class="btn btn-sm btn-outline-success" title="Download all transactions (Excel)">
+                                <i class="fas fa-file-excel"></i>
+                            </a>
                         </td>
                     </tr>
                     {% empty %}

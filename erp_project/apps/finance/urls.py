@@ -40,6 +40,7 @@ urlpatterns = [
     # ============ BANKING ============
     path('bank-accounts/', views.BankAccountListView.as_view(), name='bankaccount_list'),
     path('bank-accounts/<int:pk>/edit/', views.BankAccountUpdateView.as_view(), name='bankaccount_edit'),
+    path('bank-accounts/<int:pk>/transactions.xlsx', views.bankaccount_transactions_export, name='bankaccount_transactions_export'),
     path('credit-cards/', views.CreditCardListView.as_view(), name='creditcard_list'),
     path('credit-cards/<int:pk>/edit/', views.CreditCardUpdateView.as_view(), name='creditcard_edit'),
     path('bank-transfers/', views.BankTransferListView.as_view(), name='banktransfer_list'),
