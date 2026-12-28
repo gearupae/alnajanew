@@ -641,6 +641,7 @@ function guessInvoiceInventoryIdFromDescription(desc) {
         const row = INVOICE_INVENTORY_ITEMS[i];
         if ((row.name || '').toLowerCase() === d) return String(row.id);
         if ((row.label || '').toLowerCase() === d) return String(row.id);
+        if (((row.item_code || '') + ' - ' + (row.name || '')).toLowerCase() === d) return String(row.id);
     }
     for (let j = 0; j < INVOICE_INVENTORY_ITEMS.length; j++) {
         const row2 = INVOICE_INVENTORY_ITEMS[j];
@@ -800,6 +801,25 @@ function bindInvoiceInventorySelectHandlers(selectEl) {
     });
 }
 
+
+/** Variants of one product (2+) appear under the product name as a Select2 group. */
+function groupInventoryResultsByProduct(rows) {
+    const out = [];
+    let i = 0;
+    while (i < rows.length) {
+        const pid = rows[i].product_id;
+        let j = i + 1;
+        while (pid && j < rows.length && rows[j].product_id === pid) j++;
+        if (pid && j - i > 1) {
+            out.push({ text: rows[i].product || '', children: rows.slice(i, j) });
+        } else {
+            for (let k = i; k < j; k++) out.push(rows[k]);
+        }
+        i = j;
+    }
+    return out;
+}
+
 function initInvoiceInventorySelect2(selectEl, selectedId) {
     if (!selectEl || typeof $ === 'undefined' || !$.fn.select2) return;
     const current = selectedId != null && selectedId !== '' ? String(selectedId) : (selectEl.value || '');
@@ -815,7 +835,7 @@ function initInvoiceInventorySelect2(selectEl, selectedId) {
     $el.select2({
         theme: 'bootstrap-5',
         width: '100%',
-        placeholder: 'Type to search inventory catalog…',
+        placeholder: 'Search product, size, brand or code…',
         allowClear: true,
         dropdownParent: $(document.body),
         minimumInputLength: 0,
@@ -831,7 +851,7 @@ function initInvoiceInventorySelect2(selectEl, selectedId) {
             processResults: function (data) {
                 const results = data.results || [];
                 results.forEach(cacheInvoiceInventoryMeta);
-                return { results: results };
+                return { results: groupInventoryResultsByProduct(results) };
             },
         },
         templateResult: formatInvoiceInventoryOption,

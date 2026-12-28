@@ -158,7 +158,10 @@ def _inventory_item_estimate_json(item):
     qty = getattr(item, 'total_stock_calc', None)
     if qty is None:
         qty = Decimal('0.00')
+    from apps.inventory.picker import picker_fields
+
     return {
+        **picker_fields(item),
         'id': item.id,
         'item_code': item.item_code,
         'name': item.name,
@@ -180,7 +183,9 @@ def _inventory_items_for_estimate_json(limit=2000):
     from apps.inventory.models import Item
     from apps.inventory.serial_stock import annotate_item_available_stock
 
-    qs = annotate_item_available_stock(Item.usable()).order_by('item_code', 'pk')[:limit]
+    from apps.inventory.picker import sorted_for_picker
+
+    qs = sorted_for_picker(annotate_item_available_stock(Item.usable()))[:limit]
     return [_inventory_item_estimate_json(item) for item in qs]
 
 
@@ -189,10 +194,12 @@ def _invoice_inventory_items_data(limit=2000):
     from apps.inventory.models import Item
     from apps.inventory.serial_stock import annotate_item_available_stock
 
+    from apps.inventory.picker import picker_fields, sorted_for_picker
+
     return [
         {
+            **picker_fields(item),
             'id': item.pk,
-            'label': str(item),
             'name': item.name,
             'item_code': item.item_code,
             'selling_price': str(item.selling_price or Decimal('0.00')),
@@ -202,7 +209,7 @@ def _invoice_inventory_items_data(limit=2000):
             'brand': item.brand or '',
             'available_qty': str(getattr(item, 'total_stock_calc', None) or Decimal('0.00')),
         }
-        for item in annotate_item_available_stock(Item.usable()).order_by('name')[:limit]
+        for item in sorted_for_picker(annotate_item_available_stock(Item.usable()))[:limit]
     ]
 
 
@@ -220,7 +227,7 @@ def _estimate_form_inventory_groups_context():
                 item__is_active=True,
                 item__status='active',
             )
-            .select_related('item')
+            .select_related('item', 'item__product')
             .order_by('sort_order', 'item__item_code', 'pk')
         )
         if not memberships.exists():

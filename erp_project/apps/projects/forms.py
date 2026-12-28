@@ -1,5 +1,6 @@
 from datetime import date
 
+from apps.inventory.picker import VariantItemChoiceField, picker_ordering
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Prefetch
@@ -608,7 +609,7 @@ class ProjectExpenseForm(forms.ModelForm):
 class ProjectItemDeliveryForm(forms.Form):
     """Deliver inventory items to a project (FIFO for serial-tracked items)."""
 
-    item = forms.ModelChoiceField(
+    item = VariantItemChoiceField(
         queryset=Item.objects.none(),
         widget=forms.Select(attrs={'class': 'form-select'}),
         empty_label='Select item…',
@@ -647,7 +648,7 @@ class ProjectItemDeliveryForm(forms.Form):
             project_field.disabled = True
             self.fields['project'] = project_field
 
-        qs = Item.objects.filter(is_active=True, item_type='product').order_by('name')
+        qs = Item.objects.filter(is_active=True, item_type='product').select_related('product').order_by(*picker_ordering())
         active_project = project
         if active_project is None and self.data.get('project'):
             try:
@@ -705,7 +706,7 @@ class ProjectItemDeliveryForm(forms.Form):
 class ProjectItemReturnForm(forms.Form):
     """Return delivered inventory from a project back to stock."""
 
-    item = forms.ModelChoiceField(
+    item = VariantItemChoiceField(
         queryset=Item.objects.none(),
         widget=forms.Select(attrs={'class': 'form-select'}),
         empty_label='Select item…',
@@ -726,7 +727,7 @@ class ProjectItemReturnForm(forms.Form):
         if project:
             from .item_delivery import project_returnable_item_ids
             ids = project_returnable_item_ids(project)
-            self.fields['item'].queryset = Item.objects.filter(pk__in=ids).order_by('name')
+            self.fields['item'].queryset = Item.objects.filter(pk__in=ids).order_by(*picker_ordering())
         else:
             self.fields['item'].queryset = Item.objects.none()
 

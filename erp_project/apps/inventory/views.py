@@ -632,6 +632,9 @@ def _resolve_subgroup_expense_type(raw):
     return ItemSubGroupExpenseType.objects.filter(pk=int(raw), is_active=True).first()
 
 
+from .picker import picker_fields, picker_label  # noqa: E402
+
+
 def _item_picker_result(item):
     type_label = 'Service' if item.item_type == 'service' else 'Product'
     qty = getattr(item, 'total_stock_calc', None)
@@ -639,10 +642,9 @@ def _item_picker_result(item):
         qty = Decimal('0.00')
     return {
         'id': item.pk,
-        'text': f'{item.item_code} — {item.name}' + (f' ({item.brand})' if item.brand else ''),
+        **picker_fields(item),
+        'text': picker_label(item),
         'name': item.name,
-        'product': item.product.name if item.product_id else '',
-        'size': item.size or '',
         'item_code': item.item_code,
         'item_type': item.item_type,
         'item_type_label': type_label,
@@ -691,14 +693,15 @@ def item_picker_search(request):
     results = []
     seen = set()
     if selected_ids:
-        selected_qs = annotate_item_available_stock(Item.usable().filter(pk__in=selected_ids))
+        selected_qs = annotate_item_available_stock(Item.usable().filter(pk__in=selected_ids).select_related('product'))
         if item_type:
             selected_qs = selected_qs.filter(item_type=item_type)
         for item in selected_qs:
             results.append(_item_picker_result(item))
             seen.add(item.pk)
 
-    for item in qs[:50]:
+    from .picker import picker_sort_key
+    for item in sorted(qs[:80], key=picker_sort_key):
         if item.pk in seen:
             continue
         results.append(_item_picker_result(item))

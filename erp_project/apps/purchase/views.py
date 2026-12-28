@@ -47,13 +47,13 @@ def _active_inventory_items_data():
     from apps.inventory.models import Item
     from apps.inventory.serial_stock import annotate_item_available_stock
 
-    rows = annotate_item_available_stock(
-        Item.usable()
-    ).order_by('name')
+    from apps.inventory.picker import picker_fields, sorted_for_picker
+
+    rows = sorted_for_picker(annotate_item_available_stock(Item.usable()))
     return [
         {
+            **picker_fields(r),
             'id': r.pk,
-            'label': str(r),
             'name': r.name,
             'item_code': r.item_code,
             'unit': (r.unit or 'pcs').strip(),
@@ -306,18 +306,18 @@ def bill_item_picker_search(request):
         return JsonResponse({'results': []})
 
     q = (request.GET.get('q') or request.GET.get('term') or '').strip()
-    qs = Item.usable().order_by('item_code', 'name')
-    if q:
-        qs = qs.filter(Q(item_code__icontains=q) | Q(name__icontains=q))
+    from apps.inventory.picker import picker_fields, picker_label, picker_sort_key, picker_text_filter
 
+    qs = picker_text_filter(Item.usable().select_related('product'), q).order_by('item_code', 'name')
     results = [
         {
+            **picker_fields(item),
             'id': item.pk,
-            'text': f'{item.item_code} — {item.name}',
+            'text': picker_label(item),
             'name': item.name,
             'purchase_price': str(item.purchase_price),
         }
-        for item in qs[:50]
+        for item in sorted(qs[:80], key=picker_sort_key)
     ]
     return JsonResponse({'results': results})
 

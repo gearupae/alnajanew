@@ -1046,14 +1046,33 @@ function searchInventoryItems(term, limit) {
         const it = inventoryItems[i];
         if (tokens.length) {
             const hay = (
-                (it.item_code || '') + ' ' + (it.name || '') + ' ' + (it.brand || '')
+                (it.item_code || '') + ' ' + (it.name || '') + ' ' + (it.brand || '') + ' '
+                + (it.product || '') + ' ' + (it.size || '') + ' ' + (it.legacy_codes || '')
             ).toLowerCase();
             if (!tokens.every(function (t) { return hay.indexOf(t) !== -1; })) continue;
         }
-        results.push({ id: String(it.id), text: formatInventoryItemLabel(it) });
+        results.push({ id: String(it.id), text: formatInventoryItemLabel(it), product_id: it.product_id, product: it.product });
         if (results.length >= max) break;
     }
-    return results;
+    return groupInventoryResultsByProduct(results);
+}
+
+/** Variants of one product (2+) appear under the product name as a Select2 group. */
+function groupInventoryResultsByProduct(rows) {
+    const out = [];
+    let i = 0;
+    while (i < rows.length) {
+        const pid = rows[i].product_id;
+        let j = i + 1;
+        while (pid && j < rows.length && rows[j].product_id === pid) j++;
+        if (pid && j - i > 1) {
+            out.push({ text: rows[i].product || '', children: rows.slice(i, j) });
+        } else {
+            for (let k = i; k < j; k++) out.push(rows[k]);
+        }
+        i = j;
+    }
+    return out;
 }
 
 /** Round to 2 decimal places (avoids float errors e.g. 21.60 + 8.64 > 30.24). */
@@ -1387,7 +1406,7 @@ function initInventorySelect2(selectEl) {
     $el.select2({
         theme: 'bootstrap-5',
         width: '100%',
-        placeholder: 'Search by code, name, or brand…',
+        placeholder: 'Search product, size, brand or code…',
         allowClear: true,
         dropdownParent: $(document.body),
         minimumResultsForSearch: 0,
