@@ -1153,7 +1153,6 @@ class EstimateDetailView(PermissionRequiredMixin, DetailView):
         )
         context['can_reject_estimate_edit'] = context['can_approve_estimate_edit']
         co = CompanySettings.get_settings()
-        context['estimate_to_project_prompt_include_lines'] = co.estimate_to_project_prompt_include_lines
         from .estimate_conversion import (
             eligible_existing_projects_for_estimate,
             estimate_convert_to_project_block_reason,
@@ -1698,13 +1697,6 @@ def estimate_convert_to_project(request, pk):
         messages.error(request, block)
         return redirect('sales:estimate_detail', pk=pk)
 
-    company = CompanySettings.get_settings()
-    raw_include = (request.POST.get('include_items') or '').strip().lower()
-    if company.estimate_to_project_prompt_include_lines or raw_include:
-        include_items = raw_include in ('1', 'true', 'yes', 'on')
-    else:
-        include_items = False
-
     convert_mode = (request.POST.get('convert_mode') or 'new').strip().lower()
     if convert_mode == 'existing':
         from apps.core.visibility import filter_projects_for_user
@@ -1735,27 +1727,18 @@ def estimate_convert_to_project(request, pk):
         link_estimate_to_existing_project(
             estimate=estimate,
             project=project,
-            include_items=include_items,
             submitted_by=request.user,
         )
-        if include_items:
-            messages.success(
-                request,
-                f'Quotation {estimate.estimate_number} linked to project {project.project_code}. '
-                f'Items were added to the project.',
-            )
-        else:
-            messages.success(
-                request,
-                f'Quotation {estimate.estimate_number} linked to project {project.project_code}.',
-            )
+        messages.success(
+            request,
+            f'Quotation {estimate.estimate_number} linked to project {project.project_code}.',
+        )
         return redirect('projects:project_detail', pk=project.pk)
 
     from .estimate_to_project import create_project_from_estimate
 
     project = create_project_from_estimate(
         estimate=estimate,
-        include_items=include_items,
         submitted_by=request.user,
     )
     if project.status == 'draft' and project.conversion_approval_status == 'pending':

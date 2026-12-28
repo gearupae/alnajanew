@@ -184,7 +184,6 @@ class CompanySettingsForm(forms.ModelForm):
             'tax_id', 'fiscal_year_start', 'currency', 'date_format', 'timezone',
             'inventory_valuation_method',
             'contract_default_terms',
-            'estimate_to_project_prompt_include_lines',
             'estimate_default_authorized_signature', 'estimate_default_customer_signature',
             'estimate_pdf_stamp_image', 'estimate_pdf_footer_image',
             'invoice_stamp_image',
@@ -226,10 +225,7 @@ class CompanySettingsForm(forms.ModelForm):
             elif field_name in ('contract_default_terms',):
                 field.widget.attrs['class'] = 'form-control'
                 field.widget.attrs['rows'] = 5
-            elif field_name in (
-                'estimate_to_project_prompt_include_lines',
-                'show_pdf_watermark',
-            ):
+            elif field_name == 'show_pdf_watermark':
                 field.widget.attrs['class'] = 'form-check-input'
             elif field_name == 'inventory_valuation_method':
                 field.widget.attrs['class'] = 'form-select'
