@@ -1,0 +1,55 @@
+{# One size row inside a brand card. row=None renders the blank template for JS. #}
+<tr class="variant-row{% if row.remove %} row-removed{% endif %}">
+    <td>
+        <input type="hidden" name="b-{{ bi }}-v-{{ vi }}-id" value="{{ row.id|default:'' }}">
+        <input type="text" name="b-{{ bi }}-v-{{ vi }}-size" class="form-control form-control-sm" value="{{ row.size|default:'' }}" maxlength="120" placeholder="e.g. Small, 90 cm">
+        {% if row.item_code %}<div class="small text-muted mt-1">{{ row.item_code }}{% if row.status == 'pending_approval' %} · <span class="text-warning">pending approval</span>{% endif %}</div>{% endif %}
+    </td>
+    <td><input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-purchase_price" class="form-control form-control-sm" value="{{ row.purchase_price|default_if_none:'' }}" placeholder="0.00"></td>
+    <td><input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-selling_price" class="form-control form-control-sm" value="{{ row.selling_price|default_if_none:'' }}" placeholder="auto +40%"></td>
+    <td>
+        <div class="input-group input-group-sm bound-group">
+            <input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-min_price" class="form-control" value="{{ row.min_price|default_if_none:'' }}" placeholder="0.00">
+            <select name="b-{{ bi }}-v-{{ vi }}-min_type" class="form-select" style="max-width:72px;">
+                <option value="amount" {% if row.min_type != 'percent' %}selected{% endif %}>AED</option>
+                <option value="percent" {% if row.min_type == 'percent' %}selected{% endif %}>%</option>
+            </select>
+        </div>
+    </td>
+    <td>
+        <div class="input-group input-group-sm bound-group">
+            <input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-max_price" class="form-control" value="{{ row.max_price|default_if_none:'' }}" placeholder="0.00">
+            <select name="b-{{ bi }}-v-{{ vi }}-max_type" class="form-select" style="max-width:72px;">
+                <option value="amount" {% if row.max_type != 'percent' %}selected{% endif %}>AED</option>
+                <option value="percent" {% if row.max_type == 'percent' %}selected{% endif %}>%</option>
+            </select>
+        </div>
+    </td>
+    <td><input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-minimum_stock" class="form-control form-control-sm" value="{{ row.minimum_stock|default_if_none:'' }}" placeholder="0"></td>
+    <td style="min-width:190px;">
+        {% if row.id %}
+            <div class="fw-semibold">{{ row.current_qty|floatformat:"-2" }}</div>
+            {% for wh, q in row.stock_by_wh %}<div class="small text-muted">{{ wh }}: {{ q|floatformat:"-2" }}</div>{% endfor %}
+            <a href="{% url 'inventory:stock_adjustment' %}?item={{ row.id }}" class="small">Adjust stock</a>
+        {% else %}
+            <div class="input-group input-group-sm">
+                <input type="number" step="any" min="0" name="b-{{ bi }}-v-{{ vi }}-opening_qty" class="form-control" value="{{ row.opening_qty|default:'' }}" placeholder="Opening qty">
+                <select name="b-{{ bi }}-v-{{ vi }}-opening_wh" class="form-select" style="max-width:110px;">
+                    <option value="">Warehouse</option>
+                    {% for w in warehouses %}<option value="{{ w.pk }}" {% if w.pk|stringformat:"s" == row.opening_wh %}selected{% elif warehouses|length == 1 %}selected{% endif %}>{{ w.name }}</option>{% endfor %}
+                </select>
+            </div>
+        {% endif %}
+    </td>
+    <td><input type="text" name="b-{{ bi }}-v-{{ vi }}-barcode" class="form-control form-control-sm" value="{{ row.barcode|default:'' }}" maxlength="120"></td>
+    <td class="text-nowrap">
+        {% if row.id %}
+            <label class="small text-danger" title="Deactivate this size (only if it has no stock)">
+                <input type="checkbox" class="form-check-input remove-existing" name="b-{{ bi }}-v-{{ vi }}-remove" value="1" {% if row.remove %}checked{% endif %}> remove
+            </label>
+            <a href="{% url 'inventory:item_edit' row.id %}" class="small d-block" title="All fields (serials, warranty…)">more</a>
+        {% else %}
+            <button type="button" class="btn btn-sm btn-link text-danger remove-new-row" title="Remove this row"><i class="fas fa-trash"></i></button>
+        {% endif %}
+    </td>
+</tr>

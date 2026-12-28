@@ -437,6 +437,15 @@ def product_detail(request, pk):
         total_qty += v.qty
         total_value += v.value
     wh_totals = [sum((qty.get((v.pk, w.pk), zero) for v in variants), zero) for w in warehouses]
+    brand_cards = {}
+    for v in variants:
+        card = brand_cards.setdefault((v.brand or '').strip().casefold(), {
+            'brand': v.brand or '—', 'variants': [], 'qty': zero, 'value': zero,
+            'storage': v.get_storage_shelf_label(),
+        })
+        card['variants'].append(v)
+        card['qty'] += v.qty
+        card['value'] += v.value
 
     return render(request, 'inventory/product_detail.html', {
         'title': product.name,
@@ -444,6 +453,7 @@ def product_detail(request, pk):
         'variants': variants,
         'warehouses': warehouses,
         'wh_totals': wh_totals,
+        'brand_cards': list(brand_cards.values()),
         'total_qty': total_qty,
         'total_value': total_value,
         'brands': sorted({v.brand for v in variants if v.brand}),
@@ -1117,6 +1127,8 @@ class ItemCreateView(CreatePermissionMixin, CreateView):
     def get_initial(self):
         """Prefill from 'Add variant' on a product page (?product=&size=&brand=)."""
         initial = super().get_initial()
+        if self.request.GET.get('item_type') in ('service', 'product'):
+            initial['item_type'] = self.request.GET['item_type']
         pid = (self.request.GET.get('product') or '').strip()
         if pid.isdigit():
             from .models import Product

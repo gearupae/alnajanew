@@ -2,6 +2,7 @@
 Inventory URL configuration.
 """
 from django.urls import path
+from . import product_form
 from . import views
 from . import aging_views
 
@@ -26,6 +27,8 @@ urlpatterns = [
     path('api/item-picker-search/', views.item_picker_search, name='item_picker_search'),
     path('items/create/', views.ItemCreateView.as_view(), name='item_create'),
     path('products/<int:pk>/', views.product_detail, name='product_detail'),
+    path('products/new/', product_form.product_form, name='product_create'),
+    path('products/<int:pk>/edit/', product_form.product_form, name='product_edit'),
     path('items/<int:pk>/', views.ItemDetailView.as_view(), name='item_detail'),
     path('items/<int:pk>/register-serials/', views.item_register_on_hand_serials, name='item_register_serials'),
     path('items/<int:pk>/edit/', views.ItemUpdateView.as_view(), name='item_edit'),

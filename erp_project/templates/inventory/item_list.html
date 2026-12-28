@@ -16,8 +16,11 @@
         </a>
         {% endif %}
         {% if can_create %}
-        <a href="{% url 'inventory:item_create' %}" class="btn btn-primary">
+        <a href="{% url 'inventory:product_create' %}" class="btn btn-primary">
             <i class="fas fa-plus me-2"></i>Add Item
+        </a>
+        <a href="{% url 'inventory:item_create' %}?item_type=service" class="btn btn-outline-primary">
+            <i class="fas fa-concierge-bell me-1"></i>Add Service
         </a>
         {% endif %}
     </div>
