@@ -17,6 +17,22 @@
     <h4 class="mb-0 fw-bold">Edit Customer Advance</h4>
 </div>
 
+{% if is_draft and was_status == 'reversed' %}
+<div class="alert alert-warning mb-4">
+    <i class="fas fa-undo me-2"></i>
+    This advance was <strong>reversed</strong>. Saving re-opens it as a <strong>draft</strong> with the figures below
+    (the original entry and its reversal stay in the ledger). Use <strong>Save &amp; Post</strong> to book it again.
+</div>
+{% elif is_draft and was_status == 'posted' %}
+<div class="alert alert-warning mb-4">
+    <i class="fas fa-exchange-alt me-2"></i>
+    This advance is <strong>posted</strong> but not yet applied to any invoice. Saving will
+    <strong>reverse the original entry</strong>{% if advance.journal_entry %}
+    (<a href="{% url 'finance:journal_detail' advance.journal_entry.pk %}" class="alert-link">{{ advance.journal_entry.entry_number }}</a>){% endif %}
+    and <strong>post a new one</strong> with the figures below.
+    {% if advance.cheque_cleared %}The cheque clearing will be reversed too — clear the cheque again after saving.{% endif %}
+</div>
+{% endif %}
 {% if not is_draft %}
 <div class="alert alert-info mb-4">
     <i class="fas fa-info-circle me-2"></i>
@@ -25,8 +41,9 @@
     <a href="{% url 'finance:journal_detail' advance.journal_entry.pk %}" class="alert-link">{{ advance.journal_entry.entry_number }}</a>
     {% else %}entry{% endif %}).
     Amount, VAT, date, and bank account cannot be changed here — that would disagree with the books.
-    You can still update <strong>project</strong>, <strong>reference / note</strong>, and <strong>internal notes</strong>.
-    To correct amounts, use Finance → Journal entries or record an adjusting entry.
+    It is already <strong>applied to an invoice</strong>, so amounts are locked. You can still update
+    <strong>project</strong>, <strong>reference / note</strong>, and <strong>internal notes</strong>.
+    To change the amount, reverse the advance first (this un-applies it), then edit it.
 </div>
 {% endif %}
 
@@ -161,9 +178,20 @@
             </div>
             {% endif %}
             <div class="d-flex gap-2 mt-4">
+                {% if is_draft and was_status == 'posted' %}
                 <button type="submit" class="btn btn-primary">
-                    <i class="fas fa-save me-1"></i>Save Changes
+                    <i class="fas fa-save me-1"></i>Save &amp; Re-post
                 </button>
+                {% else %}
+                {% if is_draft %}
+                <button type="submit" name="post_now" value="1" class="btn btn-success">
+                    <i class="fas fa-check-double me-1"></i>Save &amp; Post
+                </button>
+                {% endif %}
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-1"></i>{% if was_status == 'reversed' %}Save as Draft{% else %}Save Changes{% endif %}
+                </button>
+                {% endif %}
                 <a href="{% url 'advances:customer_advance_detail' advance.pk %}" class="btn btn-light">Cancel</a>
             </div>
         </form>

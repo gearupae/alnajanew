@@ -99,6 +99,54 @@ class AdvanceVatSplitMixin:
         return net
 
 
+    # -- Amending figures -------------------------------------------------
+    def has_applied_applications(self):
+        return self.applications.filter(is_active=True, journal_entry__isnull=False).exists()
+
+    @property
+    def figures_editable(self):
+        """Amount/VAT/date/account can be changed: drafts, reversed advances
+        (re-opened as a draft) and posted advances not yet applied to any
+        invoice/bill (the posting is reversed and re-booked)."""
+        if self.status in ('draft', 'reversed'):
+            return True
+        return self.status == 'posted' and not self.has_applied_applications()
+
+    def reopen_for_edit(self, user=None):
+        """Put this advance back to draft so its figures can change.
+
+        Posted: the receipt (and any cheque clearing) is reversed first, so the
+        original entry and its reversal both stay in the ledger for audit.
+        Reversed: already backed out of the books; just re-opened.
+        """
+        if self.status == 'draft':
+            return
+        if self.status == 'posted':
+            if self.has_applied_applications():
+                raise ValidationError(
+                    'This advance is applied to an invoice/bill. Reverse it first, then edit.'
+                )
+            self.reverse(user, reason='Amended — figures changed; re-booked with new figures.')
+            self.refresh_from_db()
+        if self.status != 'reversed':
+            raise ValidationError('This advance cannot be re-opened for editing.')
+        self.status = 'draft'
+        self.journal_entry = None
+        self.reversal_journal = None
+        self.reversed_at = None
+        self.reversed_by = None
+        self.reversal_reason = ''
+        self.cheque_cleared = False
+        self.cheque_clear_date = None
+        self.cheque_clearing_journal = None
+        self.applied_amount = Decimal('0.00')
+        self.save(update_fields=[
+            'status', 'journal_entry', 'reversal_journal', 'reversed_at', 'reversed_by',
+            'reversal_reason', 'cheque_cleared', 'cheque_clear_date',
+            'cheque_clearing_journal', 'applied_amount',
+        ])
+
+
 class AdvanceApplicationMixin:
     def posted_split(self):
         """(net, vat, gross) as actually posted in this application's journal."""
