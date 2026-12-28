@@ -491,6 +491,11 @@ class ConsumableRequestItemForm(forms.ModelForm):
         # no item picked) are ignored on save rather than raising "item required",
         # so they never silently block the whole form.
         self.fields['item'].required = False
+        # Quantity is validated in clean() only for rows that have an item. This
+        # keeps a removed/placeholder row (whose fields may be absent from POST
+        # while the management form still counts it) from firing a spurious
+        # "quantity required" error and blocking the whole save.
+        self.fields['quantity'].required = False
         self.fields['quantity'].widget.attrs.update({
             'class': 'form-control',
             'step': '1',
@@ -507,12 +512,16 @@ class ConsumableRequestItemForm(forms.ModelForm):
         if not item:
             return cleaned
         qty = cleaned.get('quantity')
-        if qty is not None:
-            normalized = Item.normalize_quantity(item, qty)
-            if item.requires_whole_quantity() and qty != normalized:
-                raise forms.ValidationError(
-                    {'quantity': 'This item is counted in whole units (e.g. pcs). Enter a whole number.'}
-                )
+        if qty in (None, ''):
+            self.add_error('quantity', 'This field is required.')
+            return cleaned
+        normalized = Item.normalize_quantity(item, qty)
+        if item.requires_whole_quantity() and qty != normalized:
+            self.add_error(
+                'quantity',
+                'This item is counted in whole units (e.g. pcs). Enter a whole number.',
+            )
+        else:
             cleaned['quantity'] = normalized
         return cleaned
 
