@@ -87,16 +87,18 @@ def sync_consumable_request_to_project_item_lines(consumable_request) -> int:
 def resync_consumable_request_project_item_lines(consumable_request) -> None:
     """
     Make the project Items table match an edited request: changed items and quantities,
-    removed lines, and a changed (or cleared) project.
+    removed lines, and a changed (or cleared) project. A deleted or rejected request
+    keeps no lines on any project.
 
-    Raises ValidationError, changing nothing, when the edit would leave less on a project
+    Raises ValidationError, changing nothing, when this would leave less on a project
     than has already been delivered there. Lines whose item is unchanged keep their price.
     """
     from apps.projects.item_delivery import project_item_delivered_qty, project_item_required_qty
     from apps.projects.models import ProjectItemLine
 
     group_name = _request_group_name(consumable_request)
-    project = consumable_request.project
+    withdrawn = not consumable_request.is_active or consumable_request.status == 'rejected'
+    project = None if withdrawn else consumable_request.project
     rows = _request_rows(consumable_request) if project else []
     old_lines = list(
         ProjectItemLine.objects.select_for_update(of=('self',))

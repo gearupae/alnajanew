@@ -2160,8 +2160,14 @@ def consumable_request_delete(request, pk):
 
     request_number = consumable_request.request_number
     project_id = consumable_request.project_id
-    consumable_request.is_active = False
-    consumable_request.save(update_fields=['is_active', 'updated_at'])
+    try:
+        with transaction.atomic():
+            consumable_request.is_active = False
+            consumable_request.save(update_fields=['is_active', 'updated_at'])
+            resync_consumable_request_project_item_lines(consumable_request)
+    except ValidationError as exc:
+        messages.error(request, f'Request {request_number} was not deleted. {exc.messages[0]}')
+        return redirect('inventory:consumable_request_detail', pk=pk)
     messages.success(request, f'Request {request_number} deleted.')
 
     if project_id:
@@ -2320,8 +2326,17 @@ def consumable_request_reject(request, pk):
         form = ConsumableRequestRejectForm(request.POST)
         if form.is_valid():
             reason = form.cleaned_data['reason']
-            consumable_request.reject(request.user, reason)
-            messages.success(request, f'Request {consumable_request.request_number} rejected.')
+            try:
+                with transaction.atomic():
+                    consumable_request.reject(request.user, reason)
+                    resync_consumable_request_project_item_lines(consumable_request)
+            except ValidationError as exc:
+                messages.error(
+                    request,
+                    f'Request {consumable_request.request_number} was not rejected. {exc.messages[0]}',
+                )
+            else:
+                messages.success(request, f'Request {consumable_request.request_number} rejected.')
         else:
             messages.error(request, 'Please provide a rejection reason.')
     

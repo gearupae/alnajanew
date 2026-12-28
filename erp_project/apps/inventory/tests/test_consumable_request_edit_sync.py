@@ -96,3 +96,33 @@ class ConsumableRequestEditSyncTests(TestCase):
             self.assertEqual((line.item_id, line.quantity), (self.a.pk, 10))
         self.assertEqual(self._edit(self.p1, [(self.row, self.a, 5)]).status_code, 302)
         self.assertEqual(self._lines(self.p1), [(self.a.pk, 5, 10, 50)])
+
+    def _withdraw(self, action):
+        return self.client.post(
+            reverse(f'inventory:consumable_request_{action}', args=[self.req.pk]),
+            {'reason': 'Not needed'}, follow=True)
+
+    def test_delete_and_reject_remove_only_this_requests_lines(self):
+        for action in ('delete', 'reject'):
+            with self.subTest(action):
+                ProjectItemLine.objects.all().delete()
+                ConsumableRequest.objects.all().delete()
+                self._post(reverse('inventory:consumable_request_create'), self.p1, [(None, self.a, 10)])
+                self.req = ConsumableRequest.objects.get()
+                ProjectItemLine.objects.create(project=self.p1, group_name='Pipes', description='x',
+                                               inventory_item=self.a, quantity=5, rate=1, line_net=5)
+                self.assertEqual(len(self._lines(self.p1)), 2)
+                self._withdraw(action)
+                self.req.refresh_from_db()
+                self.assertTrue(not self.req.is_active if action == 'delete' else self.req.status == 'rejected')
+                self.assertEqual(self._lines(self.p1), [(self.a.pk, 5, 1, 5)])
+
+    def test_delete_and_reject_blocked_once_delivered(self):
+        ProjectItemDelivery.objects.create(project=self.p1, item=self.a, quantity=5,
+                                           delivered_date=date.today())
+        for action in ('delete', 'reject'):
+            self.assertContains(self._withdraw(action), 'already delivered')
+            self.req.refresh_from_db()
+            self.assertTrue(self.req.is_active)
+            self.assertEqual(self.req.status, 'pending')
+            self.assertEqual(self._lines(self.p1), [(self.a.pk, 10, 10, 100)])
