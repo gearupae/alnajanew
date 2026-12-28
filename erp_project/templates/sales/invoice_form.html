@@ -22,6 +22,15 @@
 .invoice-inventory-select2-dropdown .select2-search__field {
     width: 100% !important;
 }
+/* A long account name is shortened in its box instead of widening the column and squeezing the item */
+.main-content #itemsTable.line-item-fields tr.item-row .item-account + .select2-container {
+    width: 9rem !important;
+    min-width: 100% !important;
+}
+.invoice-account-select2-dropdown {
+    min-width: 20rem !important;
+    z-index: 1060;
+}
 .invoice-header-select2-dropdown {
     z-index: 1060;
 }
@@ -32,7 +41,7 @@
 .invoice-item-cell .invoice-description-input.d-none {
     display: none !important;
 }
-.invoice-mode-service .select2-container {
+.invoice-mode-service .invoice-item-cell .select2-container {
     display: none !important;
 }
 /* The badge above the field pushed it out of line with the rest of the row; the fields themselves
@@ -1112,6 +1121,21 @@ function calculateTotals() {
     }
 }
 
+/** Searchable Account box (type a code or name) on an item line. */
+function initAccountSelect2(selectEl) {
+    if (!selectEl || typeof $ === 'undefined' || !$.fn.select2) return;
+    const $el = $(selectEl);
+    if ($el.data('select2')) return;
+    $el.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        // No placeholder: it would drop "-- Default sales account --" from the list.
+        minimumResultsForSearch: 0,
+        dropdownParent: $(document.body),
+        dropdownCssClass: 'invoice-account-select2-dropdown',
+    });
+}
+
 function addItemRow(lineType) {
     const tbody = document.getElementById('itemsBody');
     const totalForms = document.getElementById('id_items-TOTAL_FORMS');
@@ -1142,6 +1166,7 @@ function addItemRow(lineType) {
         sel.value = String(defaultTaxCodeId);
     }
     totalForms.value = idx + 1;
+    initAccountSelect2(row.querySelector('.item-account'));
     applyInvoiceRowLineMode(row);
     calculateRowTotal(row.querySelector('.item-qty'));
 }
@@ -1462,6 +1487,7 @@ $(function () {
     setTimeout(applyInvoicePreselectedProject, 350);
     setTimeout(loadInvoiceAdvances, 400);
     initInvoiceLineRows();
+    document.querySelectorAll('#itemsBody .item-account').forEach(initAccountSelect2);
     updateVatPricingLabels();
     syncLineVatInclusiveFlags();
     document.querySelectorAll('#itemsBody tr.item-row').forEach(row => {
