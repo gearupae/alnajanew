@@ -92,39 +92,40 @@
 <!-- Filters -->
 <div class="card mb-4">
     <div class="card-body py-3">
-        <form method="get" class="list-filters-toolbar row g-3 align-items-end">
-            <div class="col-md-3">
-                <label class="form-label small text-muted mb-1">Vendor</label>
-                <select name="vendor" class="form-select bill-vendor-filter">
+        <form method="get" class="list-filters-toolbar">
+            <div class="filter-grow">
+                <select name="vendor" class="form-select bill-vendor-filter" title="Vendor" aria-label="Vendor">
                     <option value="">All Vendors</option>
                     {% for v in vendors %}
                     <option value="{{ v.pk }}" {% if request.GET.vendor == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.name }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-2">
-                <label class="form-label small text-muted mb-1">Bill #</label>
-                <input type="text" name="bill_number" class="form-control" placeholder="Bill number" value="{{ request.GET.bill_number }}">
+            <div class="filter-grow">
+                <input type="text" name="bill_number" class="form-control" placeholder="Bill number" title="Bill number" aria-label="Bill number" value="{{ request.GET.bill_number }}">
             </div>
-            <div class="col-md-2">
-                <label class="form-label small text-muted mb-1">Status</label>
-                <select name="status" class="form-select">
+            <div class="filter-grow">
+                <select name="status" class="form-select" title="Status" aria-label="Status">
                     <option value="">All Status</option>
                     {% for value, label in status_choices %}
                     <option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-2">
-                <label class="form-label small text-muted mb-1">From</label>
-                <input type="date" name="date_from" class="form-control" value="{{ request.GET.date_from }}">
+            <div class="filter-grow">
+                <div class="input-group">
+                    <span class="input-group-text">From</span>
+                    <input type="date" name="date_from" class="form-control" title="Bill date from" aria-label="Bill date from" value="{{ request.GET.date_from }}">
+                </div>
             </div>
-            <div class="col-md-2">
-                <label class="form-label small text-muted mb-1">To</label>
-                <input type="date" name="date_to" class="form-control" value="{{ request.GET.date_to }}">
+            <div class="filter-grow">
+                <div class="input-group">
+                    <span class="input-group-text">To</span>
+                    <input type="date" name="date_to" class="form-control" title="Bill date to" aria-label="Bill date to" value="{{ request.GET.date_to }}">
+                </div>
             </div>
-            <div class="col-md-1 d-flex align-items-end">
-                <button type="submit" class="btn btn-primary btn-filter-icon me-2" title="Apply filters" aria-label="Apply filters"><i class="fas fa-filter" aria-hidden="true"></i></button>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-filter-icon" title="Apply filters" aria-label="Apply filters"><i class="fas fa-filter" aria-hidden="true"></i></button>
                 <a href="{% url 'purchase:bill_list' %}" class="btn btn-light btn-filter-icon" title="Clear filters" aria-label="Clear filters"><i class="fas fa-times" aria-hidden="true"></i></a>
             </div>
         </form>
