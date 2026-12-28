@@ -4,6 +4,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}?v=20261225-gapfix">
+{% include 'includes/line_item_fields_css.html' %}
 <style>
 /* Line items: fixed header + scrollable body (inventory names stay visible) */
 .line-items-scroll-block {
@@ -103,6 +104,23 @@
 .main-content .estimate-items-table > tbody > tr.item-row > td {
     padding-left: 0.25rem !important;
     padding-right: 0.25rem !important;
+}
+/* The picker hides the original select; keep it at the top of its cell so it adds no scroll space
+   below the last row (that space pushed the first row under the header). */
+.estimate-items-table .items-col-inventory select.item-inventory.vp-hidden-original {
+    top: 0;
+}
+/* "Pick group" is an action, not a value: show just the arrow and leave the room to the group name */
+.main-content .estimate-items-table tr.item-row .estimate-group-combo .estimate-pick-group {
+    flex: 0 0 1.75rem;
+    width: 1.75rem;
+    min-width: 1.75rem;
+    padding: 0 !important;
+    color: transparent;
+    background-position: center;
+}
+.estimate-items-table .estimate-pick-group option {
+    color: #212529;
 }
 /* Percent widths are relative shares of the fixed-layout table */
 .estimate-items-table .items-col-drag {
@@ -341,6 +359,11 @@
 .estimate-items-table .items-col-actions .btn {
     padding: 0.15rem 0.25rem;
     line-height: 1;
+}
+.main-content .estimate-items-table tr.item-row .items-col-actions > .btn {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
 }
 /* Base: number spinners stay on the input; eye sits in its own button to the right */
 .estimate-items-table .estimate-price-input-group .item-base-price {
@@ -844,7 +867,7 @@
                     </table>
                 </div>
                 <div class="line-items-table-wrap">
-                    <table class="table mb-0 table-sm align-middle estimate-items-table" id="itemsTable">
+                    <table class="table mb-0 table-sm align-middle estimate-items-table line-item-fields" id="itemsTable">
                         <tbody id="itemsBody">
                         {% for item_form in items_formset %}
                         <tr class="item-row" {% if item_form.DELETE.value %}style="display:none;"{% endif %}>
@@ -856,7 +879,7 @@
                             <td class="items-col-group">
                                 {{ item_form.id }}
                                 <div class="input-group input-group-sm flex-nowrap estimate-group-combo">
-                                    <select class="form-select form-select-sm estimate-add-from-group estimate-pick-group" aria-label="Pick inventory group to add all its lines on this estimate"></select>
+                                    <select class="form-select form-select-sm estimate-add-from-group estimate-pick-group" title="Pick a group to add all its items" aria-label="Pick inventory group to add all its lines on this estimate"></select>
                                     {{ item_form.group_name }}
                                 </div>
                                 {{ item_form.sort_order }}
@@ -2291,7 +2314,7 @@ function addItemRow(options) {
         <td class="items-col-group">
             <input type="hidden" name="items-${formCount}-id" id="id_items-${formCount}-id">
             <div class="input-group input-group-sm flex-nowrap estimate-group-combo">
-                <select class="form-select form-select-sm estimate-add-from-group estimate-pick-group" aria-label="Pick inventory group to add all its lines on this estimate"></select>
+                <select class="form-select form-select-sm estimate-add-from-group estimate-pick-group" title="Pick a group to add all its items" aria-label="Pick inventory group to add all its lines on this estimate"></select>
                 <input type="text" name="items-${formCount}-group_name" class="form-control form-control-sm item-group-name" value="${inheritGroup.replace(/"/g, '&quot;')}" list="estimate-group-names" placeholder="PDF section" title="Estimate / PDF section title for this line. Editing this does not change inventory masters—only how this estimate is grouped on the PDF.">
             </div>
             <input type="hidden" name="items-${formCount}-sort_order" value="${formCount}" id="id_items-${formCount}-sort_order">
@@ -2371,16 +2394,18 @@ function syncFormsetManagementCounts() {
 }
 
 /** Keep one blank line ready after the last filled row. */
-function ensureTrailingEmptyRow() {
+function ensureTrailingEmptyRow(options) {
+    // When a saved estimate opens, stay on its first line instead of jumping to the end.
+    const scroll = !(options && options.scroll === false);
     if (suppressTrailingEmptyRow) return;
     const rows = getVisibleEstimateRows();
     if (!rows.length) {
-        addItemRow({ scroll: true });
+        addItemRow({ scroll: scroll });
         return;
     }
     const last = rows[rows.length - 1];
     if (isEstimateRowFilled(last)) {
-        addItemRow({ scroll: true, inheritGroup: false });
+        addItemRow({ scroll: scroll, inheritGroup: false });
     }
     refreshEstimateRowDragStates();
 }
@@ -2857,7 +2882,7 @@ document.addEventListener('DOMContentLoaded', function() {
     {% if object %}
     pruneInteriorEmptyLineRows();
     {% endif %}
-    ensureTrailingEmptyRow();
+    ensureTrailingEmptyRow({ scroll: false });
     syncEstimateItemSortOrder();
     refreshEstimateRowDragStates();
     initEstimateLineItemsSortable();

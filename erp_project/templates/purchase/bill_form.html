@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 
 {% block extra_css %}
+{% include 'includes/line_item_fields_css.html' %}
 <style>
 #billItemsTable td:first-child .select2-container {
     width: 100% !important;
@@ -236,7 +237,7 @@
         <div class="card-body p-0">
             {{ items_formset.management_form }}
             <div class="table-responsive">
-                <table class="table mb-0" id="billItemsTable">
+                <table class="table mb-0 line-item-fields" id="billItemsTable">
                     <thead>
                         <tr>
                             <th style="min-width:22%">Item</th>

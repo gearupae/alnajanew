@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block extra_css %}
+{% include 'includes/line_item_fields_css.html' %}
 <style>
 #itemsBody td:first-child .select2-container {
     width: 100% !important;
@@ -213,7 +214,7 @@
         <div class="card-body p-0">
             {{ items_formset.management_form }}
             <div class="table-responsive">
-                <table class="table mb-0">
+                <table class="table mb-0 line-item-fields">
                     <thead>
                         <tr>
                             <th style="width:40%">Item / service</th>

@@ -1,0 +1,57 @@
+{# One height and one text baseline for every field in a document's item rows. #}
+{# Add class "line-item-fields" to the items <table> and include this once in extra_css. #}
+<style>
+.main-content .line-item-fields { --lif-h: 34px; }
+/* On narrow screens scroll the table sideways rather than squeezing Qty / Price until they are unreadable */
+.main-content .line-item-fields:not(.estimate-items-table) { min-width: 72rem; }
+.main-content .line-item-fields:not(.estimate-items-table) tr.item-row input[name$="-quantity"] { min-width: 4.75rem; }
+.main-content .line-item-fields:not(.estimate-items-table) tr.item-row input[name$="-unit_price"] { min-width: 6.25rem; }
+.main-content .line-item-fields:not(.estimate-items-table) tr.item-row select[name$="-account"],
+.main-content .line-item-fields:not(.estimate-items-table) tr.item-row select[name$="-tax_code"] { min-width: 7rem; }
+.main-content .line-item-fields tbody tr.item-row > td { vertical-align: middle; padding-top: 4px !important; padding-bottom: 4px !important; }
+.main-content .line-item-fields tr.item-row .form-control,
+.main-content .line-item-fields tr.item-row .form-select {
+    height: var(--lif-h) !important;
+    min-height: var(--lif-h) !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    font-size: 0.875rem;
+}
+.main-content .line-item-fields tr.item-row .form-select {
+    padding-right: 1.75rem !important;
+    background-position: right 0.5rem center;
+    text-overflow: ellipsis;
+}
+.main-content .line-item-fields tr.item-row .select2-container { display: block; }
+.main-content .line-item-fields tr.item-row .select2-container .select2-selection--single {
+    display: flex !important;
+    align-items: center !important;
+    height: var(--lif-h) !important;
+    min-height: var(--lif-h) !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    font-size: 0.875rem;
+}
+.main-content .line-item-fields tr.item-row .select2-container .select2-selection--single .select2-selection__rendered {
+    display: block !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    line-height: calc(var(--lif-h) - 2px) !important;
+    font-size: 0.875rem !important;
+    white-space: nowrap !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Keep long names clear of the × (clear) and the arrow */
+.main-content .line-item-fields tr.item-row .select2-container .select2-selection--single:has(.select2-selection__clear) .select2-selection__rendered {
+    padding-right: 2.75rem !important;
+}
+.main-content .line-item-fields tr.item-row td > .btn-outline-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--lif-h);
+}
+</style>
