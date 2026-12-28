@@ -532,6 +532,12 @@ class ConsumableRequestItemForm(forms.ModelForm):
             cleaned['quantity'] = normalized
         return cleaned
 
+    def save(self, commit=True):
+        # A different item must not keep the previous item's cost.
+        if self.instance.pk and 'item' in self.changed_data:
+            self.instance.unit_cost = Decimal('0.00')
+        return super().save(commit=commit)
+
 
 def consumable_line_is_empty(cleaned_data):
     """True when a request line has no item selected (a placeholder row)."""

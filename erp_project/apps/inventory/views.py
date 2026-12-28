@@ -40,7 +40,10 @@ from .models import (
 from .consumable_inventory_reports import REPORT_BUILDERS, build_report
 from .consumable_report_export import export_report_pdf, export_report_xlsx
 from apps.purchase.models import ItemPurchaseReceiptHistory
-from .consumable_project_lines import sync_consumable_request_to_project_item_lines
+from .consumable_project_lines import (
+    resync_consumable_request_project_item_lines,
+    sync_consumable_request_to_project_item_lines,
+)
 from .serial_stock import annotate_item_available_stock, unregistered_on_hand_count, register_on_hand_model_numbers
 from .forms import (
     CategoryForm, WarehouseForm, ItemForm, StockAdjustmentForm,
@@ -2090,11 +2093,8 @@ def _consumable_request_redirect(consumable_request):
 @login_required
 def consumable_request_edit(request, pk):
     """Edit a pending consumable request (requester only)."""
-    consumable_request = get_object_or_404(
-        ConsumableRequest.objects.prefetch_related('items'),
-        pk=pk,
-        is_active=True,
-    )
+    # No prefetch of items: the total and project lines are rebuilt from them after saving.
+    consumable_request = get_object_or_404(ConsumableRequest, pk=pk, is_active=True)
 
     if consumable_request.requested_by != request.user:
         messages.error(request, 'Only the person who submitted this request can edit it.')
@@ -2109,10 +2109,18 @@ def consumable_request_edit(request, pk):
     if request.method == 'POST':
         form = ConsumableRequestForm(request.POST, instance=consumable_request)
         items_formset = ConsumableRequestItemFormSet(request.POST, instance=consumable_request)
+        saved = False
         if form.is_valid() and items_formset.is_valid():
-            form.save()
-            items_formset.save()
-            consumable_request.recalculate_total()
+            try:
+                with transaction.atomic():
+                    form.save()
+                    items_formset.save()
+                    consumable_request.recalculate_total()
+                    resync_consumable_request_project_item_lines(consumable_request)
+                saved = True
+            except ValidationError as exc:
+                form.add_error(None, exc)
+        if saved:
             for f in request.FILES.getlist('attachments'):
                 ConsumableRequestAttachment.objects.create(
                     consumable_request=consumable_request,
