@@ -93,10 +93,21 @@
 <div class="card mb-4">
     <div class="card-body py-3">
         <form method="get" class="list-filters-toolbar row g-3 align-items-end">
-            <div class="col-md-4">
-                <input type="text" name="search" class="form-control" placeholder="Search Bill#, Vendor..." value="{{ request.GET.search }}">
-            </div>
             <div class="col-md-3">
+                <label class="form-label small text-muted mb-1">Vendor</label>
+                <select name="vendor" class="form-select bill-vendor-filter">
+                    <option value="">All Vendors</option>
+                    {% for v in vendors %}
+                    <option value="{{ v.pk }}" {% if request.GET.vendor == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small text-muted mb-1">Bill #</label>
+                <input type="text" name="bill_number" class="form-control" placeholder="Bill number" value="{{ request.GET.bill_number }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small text-muted mb-1">Status</label>
                 <select name="status" class="form-select">
                     <option value="">All Status</option>
                     {% for value, label in status_choices %}
@@ -104,7 +115,15 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-5">
+            <div class="col-md-2">
+                <label class="form-label small text-muted mb-1">From</label>
+                <input type="date" name="date_from" class="form-control" value="{{ request.GET.date_from }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small text-muted mb-1">To</label>
+                <input type="date" name="date_to" class="form-control" value="{{ request.GET.date_to }}">
+            </div>
+            <div class="col-md-1 d-flex align-items-end">
                 <button type="submit" class="btn btn-primary btn-filter-icon me-2" title="Apply filters" aria-label="Apply filters"><i class="fas fa-filter" aria-hidden="true"></i></button>
                 <a href="{% url 'purchase:bill_list' %}" class="btn btn-light btn-filter-icon" title="Clear filters" aria-label="Clear filters"><i class="fas fa-times" aria-hidden="true"></i></a>
             </div>
@@ -279,6 +298,24 @@
 {% endblock %}
 
 {% block extra_js %}
+<script>
+(function() {
+    function initVendorFilter() {
+        if (typeof $ === 'undefined' || !$.fn || !$.fn.select2) return;
+        $('.bill-vendor-filter').select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'All Vendors',
+            allowClear: true,
+        });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initVendorFilter);
+    } else {
+        initVendorFilter();
+    }
+})();
+</script>
 {% if can_edit %}
 <script>
 (function() {

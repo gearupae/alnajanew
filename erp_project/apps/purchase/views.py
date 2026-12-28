@@ -1849,15 +1849,28 @@ class VendorBillListView(PermissionRequiredMixin, ListView):
                 Q(bill_number__icontains=search) |
                 Q(vendor__name__icontains=search)
             )
+        vendor = self.request.GET.get('vendor')
+        if vendor and vendor.isdigit():
+            queryset = queryset.filter(vendor_id=int(vendor))
+        bill_number = self.request.GET.get('bill_number')
+        if bill_number:
+            queryset = queryset.filter(bill_number__icontains=bill_number)
         status = self.request.GET.get('status')
         if status:
             queryset = queryset.filter(status=status)
+        date_from = self.request.GET.get('date_from')
+        if date_from:
+            queryset = queryset.filter(bill_date__gte=date_from)
+        date_to = self.request.GET.get('date_to')
+        if date_to:
+            queryset = queryset.filter(bill_date__lte=date_to)
         return queryset
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['title'] = 'Vendor Bills'
         context['status_choices'] = VendorBill.STATUS_CHOICES
+        context['vendors'] = Vendor.objects.filter(is_active=True).order_by('name')
         context['can_create'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'create')
         context['can_edit'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
         context['can_delete'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'delete')
