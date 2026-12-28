@@ -8046,6 +8046,7 @@ ACCOUNT_MAPPING_MODULE_TYPE_MAP = {
         'payroll_pension_expense', 'payroll_pension_payable',
         'payroll_wps_deduction', 'payroll_payment',
         'payroll_payment_clear', 'payroll_employee_advance',
+        'payroll_advance_repayment_cash',
     ],
     'banking': [
         'bank_charges', 'bank_interest_income',

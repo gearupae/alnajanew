@@ -288,17 +288,30 @@ class AdvanceDirectRepaymentForm(forms.Form):
     )
     method = forms.ChoiceField(choices=METHOD_CHOICES, widget=forms.Select(attrs={'class': 'form-select'}))
     payment_account = forms.ModelChoiceField(
-        queryset=None, label='Received into',
+        queryset=None, label='Received into', empty_label='— Select bank / cash account —',
         widget=forms.Select(attrs={'class': 'form-select'}),
+        error_messages={
+            'required': 'Select the bank / cash account the repayment was received into.',
+            'invalid_choice': 'Choose an active bank / cash account.',
+        },
     )
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
 
     def __init__(self, *args, advance=None, **kwargs):
         super().__init__(*args, **kwargs)
-        from apps.finance.models import BankAccount
+        from apps.hr.advance_accounting import default_repayment_accounts, repayment_accounts
 
         self.advance = advance
-        self.fields['payment_account'].queryset = BankAccount.objects.filter(is_active=True).order_by('kind', 'name')
+        accounts = repayment_accounts()
+        self.fields['payment_account'].queryset = accounts
+        # Used by the page to list the method's accounts and pick its default.
+        self.account_options = {
+            'kinds': {str(a.pk): a.kind for a in accounts},
+            'defaults': default_repayment_accounts(),
+        }
+        self.initial.setdefault(
+            'payment_account', self.account_options['defaults'].get(self.initial.get('method')),
+        )
         self.fields['payment_account'].label_from_instance = _bank_account_label
         if advance is not None:
             self.fields['amount'].widget.attrs['max'] = str(advance.amount_remaining)

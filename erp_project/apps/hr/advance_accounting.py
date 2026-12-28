@@ -21,6 +21,11 @@ from apps.hr.models_extended import AdvanceRepayment, EmployeeAdvance
 
 CENT = Decimal('0.01')
 EMPLOYEE_ADVANCE_MAPPING = 'payroll_employee_advance'
+# Method -> mapping that names the account "Received into" starts on.
+REPAYMENT_DEFAULT_MAPPINGS = {
+    'bank': 'payroll_payment',
+    'cash': 'payroll_advance_repayment_cash',
+}
 
 
 def employee_advance_account():
@@ -35,6 +40,34 @@ def employee_advance_account():
         ),
         context='employee advance receivable',
     )
+
+
+def repayment_accounts():
+    """Active bank / cash accounts that sit on an active cash-and-bank asset GL account."""
+    from apps.finance.models import AccountType, BankAccount
+
+    return BankAccount.objects.filter(
+        is_active=True,
+        gl_account__is_active=True,
+        gl_account__account_type=AccountType.ASSET,
+        gl_account__is_cash_account=True,
+    ).select_related('gl_account').order_by('kind', 'name')
+
+
+def default_repayment_accounts():
+    """{method: account pk or None}: the mapped account, else the only one of that kind."""
+    from apps.finance.models import AccountMapping
+
+    accounts = list(repayment_accounts())
+    defaults = {}
+    for method, mapping in REPAYMENT_DEFAULT_MAPPINGS.items():
+        of_kind = [a for a in accounts if a.kind == method]
+        gl = AccountMapping.get_account(mapping, raise_error=False)
+        match = next((a for a in of_kind if gl and a.gl_account_id == gl.pk), None)
+        if match is None and len(of_kind) == 1:
+            match = of_kind[0]
+        defaults[method] = match.pk if match else None
+    return defaults
 
 
 def _funds_gl(bank_account, role):
@@ -143,6 +176,8 @@ def record_direct_repayment(advance, *, amount, date, payment_account, notes='',
             f'Repayment {amount:,.2f} exceeds the remaining balance {advance.amount_remaining:,.2f}.'
         )
     funds = _funds_gl(payment_account, 'the repayment was received into')
+    if not repayment_accounts().filter(pk=payment_account.pk).exists():
+        raise ValidationError(f'{payment_account.name} is not an active bank / cash account.')
     receivable = employee_advance_account()
     emp = advance.employee
 

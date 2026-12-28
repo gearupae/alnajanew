@@ -250,3 +250,49 @@ class AdvanceDirectRepaymentTest(TestCase):
         self.assertEqual(journal_lines(new.issue_journal),
                          [('1010', D('0'), D('300.00')), ('1230', D('300.00'), D('0'))])
         self._assert_receivable_ties()
+
+    # ---------------------------------------------------------------- "Received into"
+    def _repay_form(self, adv):
+        return self.client.get(reverse('hr:payroll_advance_repay', args=[adv.pk])).context['form']
+
+    def test_received_into_is_required(self):
+        self.client.force_login(self.user)
+        adv = self._issue()
+        r = self.client.post(reverse('hr:payroll_advance_repay', args=[adv.pk]), {
+            'amount': '600', 'date': date.today().isoformat(), 'method': 'bank', 'payment_account': ''})
+        self.assertContains(r, 'Select the bank / cash account the repayment was received into.')
+        self.assertFalse(adv.repayments.exists())
+        with self.assertRaises(ValidationError):
+            record_direct_repayment(adv, amount=D('600'), date=date.today(), payment_account=None, user=self.user)
+        self._assert_receivable_ties()
+
+    def test_received_into_lists_only_bank_and_cash_accounts(self):
+        self.client.force_login(self.user)
+        wrong = BankAccount.objects.create(name='Not cash', bank_name='x', gl_account=self.sal_pay)
+        BankAccount.objects.create(name='Closed', bank_name='x', gl_account=self.bank_gl, is_active=False)
+        adv = self._issue()
+        self.assertEqual(set(self._repay_form(adv).fields['payment_account'].queryset), {self.bank, self.cash})
+        with self.assertRaises(ValidationError):
+            record_direct_repayment(adv, amount=D('1'), date=date.today(), payment_account=wrong, user=self.user)
+
+    def test_received_into_defaults_follow_account_mapping(self):
+        self.client.force_login(self.user)
+        adv = self._issue()
+        # One account of each kind: used without any mapping.
+        self.assertEqual(self._repay_form(adv).account_options['defaults'],
+                         {'bank': self.bank.pk, 'cash': self.cash.pk})
+        petty_gl = Account.objects.create(code='1020', name='Petty', account_type=AccountType.ASSET,
+                                          is_cash_account=True)
+        petty = BankAccount.objects.create(name='Petty Cash', bank_name='Cash', gl_account=petty_gl,
+                                           kind=BankAccount.KIND_CASH)
+        # Two cash accounts and no mapping: never guess.
+        self.assertIsNone(self._repay_form(adv).account_options['defaults']['cash'])
+        AccountMapping.objects.create(module='payroll', transaction_type='payroll_advance_repayment_cash',
+                                      account=petty_gl)
+        form = self._repay_form(adv)
+        self.assertEqual(form.account_options['defaults']['cash'], petty.pk)
+        self.assertEqual(form['payment_account'].value(), self.bank.pk)
+        # The default is only a starting point.
+        rep = record_direct_repayment(adv, amount=D('600'), date=date.today(), payment_account=self.cash,
+                                      user=self.user)
+        self.assertEqual(rep.payment_account, self.cash)

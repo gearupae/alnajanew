@@ -32,7 +32,7 @@
         </div>
     </div>
     <div class="mb-2">
-        <label class="form-label" for="{{ form.payment_account.id_for_label }}">{{ form.payment_account.label }}</label>
+        <label class="form-label" for="{{ form.payment_account.id_for_label }}">{{ form.payment_account.label }} <span class="text-danger">*</span></label>
         {{ form.payment_account.errors }}{{ form.payment_account }}
     </div>
     <div class="mb-3">
@@ -43,23 +43,23 @@
     <a href="{% url 'hr:payroll_advance_detail' advance.pk %}" class="btn btn-outline-secondary">Cancel</a>
 </form>
 </div></div>
+{{ form.account_options|json_script:"repaymentAccounts" }}
 <script>
 (function () {
     var method = document.getElementById('{{ form.method.id_for_label }}');
     var acct = document.getElementById('{{ form.payment_account.id_for_label }}');
+    var data = JSON.parse(document.getElementById('repaymentAccounts').textContent);
     if (!method || !acct) return;
-    function filter() {
-        var want = method.value;
+    function showMethodAccounts() {
         Array.prototype.forEach.call(acct.options, function (o) {
-            if (!o.value) return;
-            var isCash = / \(Cash\)$/.test(o.text);
-            o.hidden = (want === 'cash') !== isCash;
+            if (o.value) o.hidden = o.disabled = data.kinds[o.value] !== method.value;
         });
-        var sel = acct.options[acct.selectedIndex];
-        if (sel && sel.hidden) acct.value = '';
     }
-    method.addEventListener('change', filter);
-    filter();
+    method.addEventListener('change', function () {
+        showMethodAccounts();
+        acct.value = data.defaults[method.value] || '';
+    });
+    showMethodAccounts();
 })();
 </script>
 {% endblock %}

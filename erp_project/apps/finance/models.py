@@ -4276,6 +4276,7 @@ class AccountMapping(models.Model):
         ('payroll_payment', 'Payroll Payment - Bank'),
         ('payroll_payment_clear', 'Payroll Payment - Clear Payable'),
         ('payroll_employee_advance', 'Payroll - Employee Salary Advance (Receivable)'),
+        ('payroll_advance_repayment_cash', 'Payroll - Advance Repayment, Default Cash Account'),
         
         # Banking
         ('bank_charges', 'Bank Charges Expense'),
