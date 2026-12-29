@@ -1970,15 +1970,15 @@ function discardEstimateEmptyRow(row) {
     }
 }
 
-/** Remove blank lines sandwiched between filled rows (causes large white gaps between groups). */
+/** Remove blank lines that sit before a later filled row (causes large white gaps between groups). */
 function pruneInteriorEmptyLineRows() {
     const visible = getVisibleEstimateRows();
     if (visible.length <= 1) return;
-    const last = visible[visible.length - 1];
     let changed = false;
-    visible.forEach(function(row) {
-        if (row === last) return;
+    visible.forEach(function(row, idx) {
         if (!isEstimateRowEmpty(row)) return;
+        const hasFilledAfter = visible.slice(idx + 1).some(isEstimateRowFilled);
+        if (!hasFilledAfter) return;
         discardEstimateEmptyRow(row);
         changed = true;
     });
