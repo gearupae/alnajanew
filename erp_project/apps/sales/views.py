@@ -83,6 +83,19 @@ def _clear_stale_estimate_revision_flag(estimate) -> None:
         estimate.awaiting_resubmit_revision = False
 
 
+def _invoice_assigned_salesman_label(customer_id) -> str:
+    if not customer_id:
+        return ''
+    customer = (
+        Customer.objects.filter(pk=customer_id)
+        .select_related('assigned_salesperson')
+        .first()
+    )
+    if not customer:
+        return ''
+    return customer.assigned_salesman_label or ''
+
+
 def _pdf_media_absolute_url(request, file_field, *, for_weasyprint=False):
     """
     URL for images in quotation PDF templates.
@@ -2617,7 +2630,9 @@ class InvoiceListView(PermissionRequiredMixin, ListView):
     def get_queryset(self):
         from .unpaid_invoices import paid_in_full_invoices_queryset, unpaid_invoices_queryset
 
-        queryset = Invoice.objects.filter(is_active=True).select_related('customer', 'estimate')
+        queryset = Invoice.objects.filter(is_active=True).select_related(
+            'customer', 'customer__assigned_salesperson', 'estimate'
+        )
         balance_filter = self._invoice_list_balance_filter()
         status = (self.request.GET.get('status') or '').strip()
 
@@ -2834,6 +2849,13 @@ class InvoiceCreateView(CreatePermissionMixin, CreateView):
             context['invoice_max_remaining_bill'] = float(billing_caps['remaining_to_bill'])
         if source_estimate and not self.request.POST:
             context['invoice_prefill_estimate'] = source_estimate
+        customer_id = None
+        if self.request.POST:
+            raw = (self.request.POST.get('customer') or '').strip()
+            customer_id = int(raw) if raw.isdigit() else None
+        elif context.get('form') is not None:
+            customer_id = context['form']['customer'].value()
+        context['invoice_assigned_salesman'] = _invoice_assigned_salesman_label(customer_id)
         return context
     
     def post(self, request, *args, **kwargs):
@@ -2928,6 +2950,12 @@ class InvoiceUpdateView(UpdatePermissionMixin, UpdateView):
         context.update(_invoice_terms_templates_context())
         context.update(_invoice_stamp_context())
         context['prices_include_vat_editable'] = self.object.status in ('draft', 'rejected')
+        customer_id = self.object.customer_id
+        if self.request.POST:
+            raw = (self.request.POST.get('customer') or '').strip()
+            if raw.isdigit():
+                customer_id = int(raw)
+        context['invoice_assigned_salesman'] = _invoice_assigned_salesman_label(customer_id)
         return context
 
     def post(self, request, *args, **kwargs):
@@ -2976,6 +3004,7 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
             .get_queryset()
             .select_related(
                 'customer',
+                'customer__assigned_salesperson',
                 'estimate',
                 'created_by',
                 'updated_by',
@@ -3361,7 +3390,7 @@ def invoice_pdf(request, pk):
     from django.http import HttpResponse
     
     invoice = get_object_or_404(
-        Invoice.objects.select_related('customer', 'estimate').prefetch_related(
+        Invoice.objects.select_related('customer', 'customer__assigned_salesperson', 'estimate').prefetch_related(
             Prefetch(
                 'items',
                 queryset=InvoiceItem.objects.select_related('inventory_item').order_by('id'),
@@ -3831,17 +3860,6 @@ def invoice_payment_receipt_pdf(request, invoice_pk, payment_pk):
         compact_pdf_header_for_payment_receipt(invoice, payment),
         for_weasyprint=output_format == 'pdf',
     )
-
-    # Receipt voucher: show the company logo as the faint watermark.
-    from apps.core.pdf_branding import pdf_media_absolute_url
-    _logo_url = pdf_media_absolute_url(
-        request, getattr(context.get('company'), 'logo', None),
-        for_weasyprint=output_format == 'pdf',
-    )
-    if _logo_url:
-        context['pdf_show_watermark'] = True
-        context['pdf_watermark_url'] = _logo_url
-        context['pdf_watermark_page_url'] = _logo_url
 
     if output_format == 'pdf':
         try:

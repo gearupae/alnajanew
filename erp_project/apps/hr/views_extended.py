@@ -40,6 +40,7 @@ from apps.hr.forms_extended import (
     AdvanceDirectRepaymentForm,
     AdvanceRepaymentReversalForm,
     EmployeeAdvanceForm,
+    PayrollCommissionForm,
     PayrollManualDeductionForm,
     PayrollSettingsForm,
     PayrollTemplateForm,
@@ -53,6 +54,7 @@ from apps.hr.models_extended import (
     EmployeeHRProfile,
     GOSIRecord,
     KSACompliance,
+    PayrollAllowanceLine,
     PayrollDeductionLine,
     PayrollSettings,
     PayrollTemplate,
@@ -69,7 +71,13 @@ from apps.hr.payroll_allowances import (
 )
 from apps.hr.payslip_pdf import build_payslip_pdf, payslip_number
 from apps.hr.expiry_alerts import filter_by_tab, get_expiry_alerts, summarize_alerts
-from apps.hr.payroll_processing import estimate_payroll_deductions_preview, process_payroll
+from apps.hr.payroll_processing import (
+    estimate_payroll_deductions_preview,
+    month_has_attendance_records,
+    month_label,
+    process_payroll,
+    validation_error_text,
+)
 from apps.hr.gosi_export_service import build_gosi_excel_bytes, collect_gosi_payload, gosi_xlsx_filename
 from apps.hr.wps_service import (
     build_uae_central_bank_sif,
@@ -555,6 +563,7 @@ def payroll_bulk_process_month(request):
     from apps.core.audit import audit_payroll_process
 
     selected_ids = _payroll_ids_from_post(request)
+    mf = None
     if selected_ids:
         qs = Payroll.objects.filter(pk__in=selected_ids, status='draft', is_active=True)
     else:
@@ -563,7 +572,7 @@ def payroll_bulk_process_month(request):
             y, m = [int(x) for x in raw.split('-')[:2]]
             mf = date(y, m, 1)
         except Exception:
-            messages.error(request, 'Invalid month.')
+            messages.error(request, 'Invalid month.', extra_tags='permanent')
             return redirect('hr:payroll_list')
         qs = Payroll.objects.filter(month=mf, status='draft', is_active=True)
     cid = request.POST.get('company')
@@ -571,6 +580,21 @@ def payroll_bulk_process_month(request):
         co = Company.objects.filter(pk=int(cid), is_active=True).first()
         if co:
             qs = payrolls_for_company_entity(qs, co)
+
+    months = sorted({(p.month.replace(day=1) if p.month else None) for p in qs})
+    months = [m for m in months if m]
+    if mf and mf not in months:
+        months.append(mf)
+    missing_months = [m for m in months if not month_has_attendance_records(m)]
+    if missing_months:
+        labels = ', '.join(month_label(m) for m in missing_months)
+        messages.error(
+            request,
+            f'No attendance recorded for {labels}.',
+            extra_tags='permanent',
+        )
+        return redirect('hr:payroll_list')
+
     ok = 0
     err = []
     for pr in qs:
@@ -579,10 +603,12 @@ def payroll_bulk_process_month(request):
             audit_payroll_process(pr, request.user, request=request)
             ok += 1
         except Exception as exc:
-            err.append(f'{pr.employee.employee_code}: {exc}')
-    messages.success(request, f'Processed {ok} payroll(s).')
+            err.append(validation_error_text(exc))
+    if ok:
+        messages.success(request, f'Processed {ok} payroll(s).')
     if err:
-        messages.warning(request, 'Some failed: ' + '; '.join(err[:5]))
+        unique_err = list(dict.fromkeys(err))
+        messages.error(request, ' '.join(unique_err), extra_tags='permanent')
     return redirect('hr:payroll_list')
 
 
@@ -741,9 +767,13 @@ def payroll_generate_drafts(request):
     location = loc if loc in ('UAE', 'KSA') else None
 
     from apps.hr.payroll_generation_service import generate_draft_payrolls_for_month
+    from apps.hr.payroll_processing import month_has_attendance_records
 
     n, suffix = generate_draft_payrolls_for_month(y, m, company_id=company_id, location=location)
-    messages.success(request, f'Generated {n} payroll drafts for {suffix}.')
+    if not month_has_attendance_records(date(y, m, 1)):
+        messages.error(request, suffix, extra_tags='permanent')
+        return redirect('hr:payroll_list')
+    messages.success(request, f'Generated {n} payroll drafts for {suffix}. Draft amounts include attendance.')
     return redirect('hr:payroll_list')
 
 
@@ -1105,6 +1135,111 @@ class PayrollDeductionListView(PermissionRequiredMixin, ListView):
         )
         ctx['total_amount'] = self.get_queryset().aggregate(t=Sum('amount'))['t'] or Decimal('0')
         return ctx
+
+
+class PayrollCommissionListView(PermissionRequiredMixin, ListView):
+    template_name = 'hr/payroll_commission_list.html'
+    context_object_name = 'commission_lines'
+    module_name = 'hr'
+    permission_type = 'view'
+    paginate_by = 50
+
+    def get_queryset(self):
+        qs = (
+            PayrollAllowanceLine.objects.filter(
+                is_active=True,
+                payroll__is_active=True,
+                code=PayrollAllowanceLine.CODE_COMMISSION,
+            )
+            .select_related('payroll', 'payroll__employee', 'payroll__company')
+            .order_by('-payroll__month', 'payroll__employee__first_name', 'payroll__employee__last_name', 'pk')
+        )
+        eid = self.request.GET.get('employee')
+        if eid and str(eid).isdigit():
+            qs = qs.filter(payroll__employee_id=int(eid))
+        m = self.request.GET.get('month')
+        if m and isinstance(m, str) and len(m) >= 7 and m[4:5] == '-':
+            try:
+                y, mo = m.split('-', 1)
+                qs = qs.filter(payroll__month__year=int(y), payroll__month__month=int(mo))
+            except ValueError:
+                pass
+        st = self.request.GET.get('status')
+        if st in ('draft', 'processed', 'paid'):
+            qs = qs.filter(payroll__status=st)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['title'] = 'Payroll commission'
+        ctx['employees'] = Employee.objects.filter(is_active=True).order_by('first_name', 'last_name')
+        ctx['filter_employee'] = self.request.GET.get('employee', '')
+        ctx['filter_month'] = self.request.GET.get('month', '')
+        ctx['filter_status'] = self.request.GET.get('status', '')
+        ctx['can_add'] = self.request.user.is_superuser or PermissionChecker.has_permission(
+            self.request.user, 'hr', 'edit'
+        )
+        ctx['total_amount'] = self.get_queryset().aggregate(t=Sum('amount'))['t'] or Decimal('0')
+        return ctx
+
+
+class PayrollCommissionCreateView(CreatePermissionMixin, FormView):
+    form_class = PayrollCommissionForm
+    template_name = 'hr/payroll_commission_form.html'
+    success_url = reverse_lazy('hr:payroll_commission_list')
+    module_name = 'hr'
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['title'] = 'Add payroll commission'
+        return ctx
+
+    def form_valid(self, form):
+        from apps.hr.payroll_commissions import add_commission_for_employee_month
+
+        employee = form.cleaned_data['employee']
+        month_first = form.cleaned_data['month']
+        amount = form.cleaned_data['amount']
+        description = (form.cleaned_data.get('description') or '').strip()
+        try:
+            add_commission_for_employee_month(
+                employee=employee,
+                month_first=month_first,
+                amount=amount,
+                description=description,
+            )
+        except Exception as exc:
+            form.add_error(None, str(exc))
+            return self.form_invalid(form)
+        messages.success(
+            self.request,
+            f'Commission of AED {amount:.2f} added for {employee.full_name} ({month_first.strftime("%B %Y")}).',
+        )
+        return super().form_valid(form)
+
+
+class PayrollCommissionDeleteView(UpdatePermissionMixin, View):
+    module_name = 'hr'
+
+    def post(self, request, pk):
+        from apps.hr.payroll_commissions import delete_commission_line
+
+        line = get_object_or_404(
+            PayrollAllowanceLine.objects.select_related('payroll', 'payroll__employee'),
+            pk=pk,
+            code=PayrollAllowanceLine.CODE_COMMISSION,
+            is_active=True,
+        )
+        try:
+            delete_commission_line(line)
+        except Exception as exc:
+            messages.error(request, str(exc))
+            return redirect('hr:payroll_commission_list')
+        messages.success(
+            request,
+            f'Commission removed for {line.payroll.employee.full_name} ({line.payroll.month.strftime("%B %Y")}).',
+        )
+        return redirect('hr:payroll_commission_list')
 
 
 class PayrollManualDeductionCreateView(CreatePermissionMixin, FormView):

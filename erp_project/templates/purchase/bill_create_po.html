@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-2">
+            <li class="breadcrumb-item"><a href="{% url 'purchase:bill_list' %}">Vendor Bills</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'purchase:bill_detail' bill.pk %}">{{ bill.bill_number }}</a></li>
+            <li class="breadcrumb-item active">Create PO</li>
+        </ol>
+    </nav>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h4 class="mb-1 fw-bold">Create PO and receive items</h4>
+            <span class="text-muted">{{ bill.bill_number }} · {{ bill.vendor.name }}</span>
+        </div>
+        <a href="{% url 'purchase:bill_detail' bill.pk %}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left me-2"></i>Back to bill
+        </a>
+    </div>
+</div>
+
+<div class="alert alert-info">
+    This purchase order will be linked to <strong>{{ bill.bill_number }}</strong>.
+    After you receive the items, keep using this same bill. Do not create another vendor bill.
+</div>
+
+<form method="post" class="card border-0 shadow-sm">
+    {% csrf_token %}
+    <div class="card-header bg-transparent py-3">
+        <h6 class="mb-0 fw-semibold">Bill lines</h6>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Bill description</th>
+                        <th class="text-center">Qty</th>
+                        <th class="text-end">Price</th>
+                        <th style="min-width: 18rem;">Inventory item to receive</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in line_rows %}
+                    <tr>
+                        <td>{{ row.bill_item.description }}</td>
+                        <td class="text-center">{{ row.bill_item.quantity }}</td>
+                        <td class="text-end">{{ row.bill_item.unit_price|floatformat:2 }}</td>
+                        <td>
+                            <select name="inventory_item_{{ row.bill_item.pk }}"
+                                    class="form-select bill-po-item-select"
+                                    required
+                                    data-selected-id="{{ row.matched_item_id }}"
+                                    data-selected-label="{{ row.matched_item_label }}">
+                                {% if row.matched_item_id %}
+                                <option value="{{ row.matched_item_id }}" selected>{{ row.matched_item_label }}</option>
+                                {% else %}
+                                <option value="">Search inventory item</option>
+                                {% endif %}
+                            </select>
+                            <input type="hidden" name="inventory_label_{{ row.bill_item.pk }}" class="bill-po-item-label" value="{{ row.matched_item_label }}">
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer bg-transparent d-flex justify-content-end gap-2 py-3">
+        <a href="{% url 'purchase:bill_detail' bill.pk %}" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">
+            <i class="fas fa-file-alt me-2"></i>Create PO and link this bill
+        </button>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const searchUrl = "{% url 'purchase:bill_item_picker_search' %}";
+    function mountSelect(selectEl) {
+        if (!selectEl || typeof $ === 'undefined' || !$.fn.select2) return;
+        const selectedId = selectEl.dataset.selectedId || '';
+        const selectedLabel = selectEl.dataset.selectedLabel || '';
+        if (selectedId && !selectEl.querySelector('option[value="' + selectedId + '"]')) {
+            const opt = new Option(selectedLabel || selectedId, selectedId, true, true);
+            selectEl.appendChild(opt);
+        }
+        $(selectEl).select2({
+            width: '100%',
+            placeholder: 'Search inventory item',
+            allowClear: false,
+            ajax: {
+                url: searchUrl,
+                dataType: 'json',
+                delay: 200,
+                data: function (params) { return { q: params.term || '' }; },
+                processResults: function (data) { return { results: data.results || [] }; }
+            }
+        });
+        $(selectEl).on('select2:select', function (e) {
+            const row = selectEl.closest('tr');
+            const labelInput = row ? row.querySelector('.bill-po-item-label') : null;
+            if (labelInput) labelInput.value = (e.params && e.params.data && e.params.data.text) || '';
+        });
+    }
+    document.querySelectorAll('.bill-po-item-select').forEach(mountSelect);
+})();
+</script>
+{% endblock %}

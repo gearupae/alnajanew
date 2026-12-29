@@ -178,7 +178,9 @@ def replace_allowance_lines_from_post(payroll, post_data) -> Decimal:
     if payroll.status != 'draft':
         return total_allowances_amount(payroll)
 
-    PayrollAllowanceLine.objects.filter(payroll=payroll).delete()
+    PayrollAllowanceLine.objects.filter(payroll=payroll).exclude(
+        code=PayrollAllowanceLine.CODE_COMMISSION
+    ).delete()
 
     codes = post_data.getlist('allowance_code[]')
     descriptions = post_data.getlist('allowance_description[]')
@@ -186,7 +188,7 @@ def replace_allowance_lines_from_post(payroll, post_data) -> Decimal:
 
     for i, code in enumerate(codes):
         code = (code or '').strip()
-        if not code:
+        if not code or code == PayrollAllowanceLine.CODE_COMMISSION:
             continue
         desc = (descriptions[i] if i < len(descriptions) else '').strip() or template_default_description(code)
         raw_amt = (amounts[i] if i < len(amounts) else '') or '0'

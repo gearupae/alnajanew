@@ -201,6 +201,10 @@
                     {% if form.project.errors %}<div class="text-danger small">{{ form.project.errors|join:", " }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
+                    <label class="form-label" for="invoiceAssignedSalesmanName">Assigned salesman</label>
+                    <input type="text" class="form-control" id="invoiceAssignedSalesmanName" value="{% if form.customer.value and invoice_assigned_salesman %}{{ invoice_assigned_salesman }}{% else %}—{% endif %}" readonly>
+                </div>
+                <div class="col-md-4">
                     <label class="form-label">Invoice date <span class="text-danger">*</span></label>
                     {{ form.invoice_date }}
                     {% if form.invoice_date.errors %}<div class="text-danger small">{{ form.invoice_date.errors|join:", " }}</div>{% endif %}
@@ -1379,6 +1383,51 @@ function loadInvoiceAdvances() {
         .catch(function () { renderInvoiceAdvances([]); });
 }
 
+function setInvoiceAssignedSalesman(name) {
+    const el = document.getElementById('invoiceAssignedSalesmanName');
+    if (!el) return;
+    const label = (name || '').trim() || '—';
+    if (el.tagName === 'INPUT') {
+        el.value = label;
+    } else {
+        el.textContent = label;
+    }
+}
+
+function salesmanFromCustomerSelect() {
+    const el = document.getElementById('id_customer');
+    if (!el || typeof $ === 'undefined' || !$(el).data('select2')) return '';
+    const data = $(el).select2('data') || [];
+    const hit = data[0] || {};
+    return hit.salesman || '';
+}
+
+function refreshInvoiceAssignedSalesman() {
+    const customerId = getSelectedInvoiceCustomerId();
+    if (!customerId) {
+        setInvoiceAssignedSalesman('');
+        return;
+    }
+    const fromSelect = salesmanFromCustomerSelect();
+    if (fromSelect) {
+        setInvoiceAssignedSalesman(fromSelect);
+        return;
+    }
+    const searchUrl = '{% url "crm:customer_picker_search" %}';
+    $.ajax({
+        url: searchUrl,
+        dataType: 'json',
+        data: { q: '', selected: String(customerId), scope: 'documents' },
+    }).done(function (data) {
+        const hit = (data.results || []).find(function (r) {
+            return String(r.id) === String(customerId);
+        });
+        setInvoiceAssignedSalesman(hit && hit.salesman ? hit.salesman : '');
+    }).fail(function () {
+        setInvoiceAssignedSalesman('');
+    });
+}
+
 function initInvoiceCustomerProjectSync() {
     const customerEl = document.getElementById('id_customer');
     if (!customerEl || typeof $ === 'undefined') return;
@@ -1387,6 +1436,7 @@ function initInvoiceCustomerProjectSync() {
     $customer.on('change.invoiceCustProj select2:select.invoiceCustProj select2:clear.invoiceCustProj', function () {
         refreshInvoiceProjectSelect({ preserveSelection: false });
         loadInvoiceAdvances();
+        refreshInvoiceAssignedSalesman();
     });
 }
 
@@ -1484,6 +1534,7 @@ $(function () {
     initInvoiceEstimateSelect2();
     refreshInvoiceProjectSelect({ preserveSelection: true });
     initInvoiceCustomerProjectSync();
+    refreshInvoiceAssignedSalesman();
     setTimeout(applyInvoicePreselectedProject, 350);
     setTimeout(loadInvoiceAdvances, 400);
     initInvoiceLineRows();

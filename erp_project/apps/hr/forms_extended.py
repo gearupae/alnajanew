@@ -167,6 +167,51 @@ class PayrollManualDeductionForm(forms.Form):
         return month_value
 
 
+class PayrollCommissionForm(forms.Form):
+    employee = forms.ModelChoiceField(
+        queryset=Employee.objects.none(),
+        widget=forms.Select(attrs={'class': 'form-select payroll-commission-employee-select'}),
+        label='Employee',
+    )
+    month = forms.DateField(
+        widget=forms.DateInput(attrs={'type': 'month', 'class': 'form-control'}),
+        label='Payroll month',
+        input_formats=['%Y-%m'],
+    )
+    description = forms.CharField(
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional description'}),
+        label='Description',
+    )
+    amount = forms.DecimalField(
+        min_value=Decimal('0.01'),
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+        label='Commission (AED)',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        active_employees = Employee.objects.filter(is_active=True)
+        if self.is_bound:
+            self.fields['employee'].queryset = active_employees.order_by('first_name', 'last_name')
+        else:
+            self.fields['employee'].queryset = Employee.objects.none()
+
+    def clean_month(self):
+        from datetime import datetime
+
+        month_value = self.cleaned_data.get('month')
+        if not month_value:
+            return month_value
+        if isinstance(month_value, str) and len(month_value) == 7 and month_value.count('-') == 1:
+            year, month = month_value.split('-')
+            return datetime(int(year), int(month), 1).date()
+        if hasattr(month_value, 'day') and month_value.day != 1:
+            return datetime(month_value.year, month_value.month, 1).date()
+        return month_value
+
+
 class EmployeeHoldingForm(forms.ModelForm):
     class Meta:
         model = EmployeeHolding

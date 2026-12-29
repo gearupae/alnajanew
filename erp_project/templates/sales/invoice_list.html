@@ -142,6 +142,7 @@
                     <tr>
                         <th>#</th>
                         <th class="col-customer">Customer</th>
+                        <th>Salesman</th>
                         <th>Date</th>
                         <th>Due</th>
                         <th>Status</th>
@@ -160,6 +161,7 @@
                             </a>
                         </td>
                         <td class="col-customer"><span class="text-truncate" title="{{ invoice.customer.company|default:invoice.customer.name }}">{{ invoice.customer.company|default:invoice.customer.name }}</span></td>
+                        <td class="text-nowrap">{{ invoice.customer.assigned_salesman_label|default:"—" }}</td>
                         <td class="text-nowrap">{{ invoice.invoice_date|date:"d/m/Y" }}</td>
                         <td class="text-nowrap">{{ invoice.due_date|date:"d/m/Y"|default:"—" }}</td>
                         <td>
@@ -202,7 +204,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="9" class="text-center py-5 text-muted">
+                        <td colspan="10" class="text-center py-5 text-muted">
                             <i class="fas fa-file-invoice-dollar fa-3x mb-3 d-block"></i>
                             <p class="mb-2">No invoices found</p>
                             {% if can_create %}

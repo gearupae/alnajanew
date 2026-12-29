@@ -42,4 +42,7 @@ class Command(BaseCommand):
         location = loc if loc in ('UAE', 'KSA') else None
 
         created, suffix = generate_draft_payrolls_for_month(y, m, company_id=company_id, location=location)
+        if suffix.startswith('No attendance recorded'):
+            self.stdout.write(self.style.WARNING(suffix))
+            return
         self.stdout.write(self.style.SUCCESS(f'Generated {created} payroll drafts for {suffix}'))

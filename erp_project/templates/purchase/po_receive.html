@@ -18,8 +18,19 @@
     </div>
 </div>
 
+{% if from_bill %}
+<div class="alert alert-info">
+    Receiving against <strong>{{ po.po_number }}</strong> for vendor bill
+    <a href="{% url 'purchase:bill_detail' from_bill.pk %}">{{ from_bill.bill_number }}</a>.
+    This bill is already linked, so do not create another vendor bill after receipt.
+</div>
+{% endif %}
+
 <form method="post" class="card border-0 shadow-sm" id="poReceiveForm">
     {% csrf_token %}
+    {% if from_bill %}
+    <input type="hidden" name="from_bill" value="{{ from_bill.pk }}">
+    {% endif %}
     <div class="card-body">
         <div class="row g-3 mb-4">
             <div class="col-md-5">

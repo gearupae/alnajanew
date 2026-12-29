@@ -1,0 +1,384 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block extra_css %}
+<style>
+.commission-filter .form-label {
+    margin-bottom: 0.35rem;
+}
+.commission-filter .select2-container {
+    width: 100% !important;
+}
+.commission-filter .select2-container--bootstrap-5 .select2-selection--single {
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+}
+.commission-filter .commission-month-field {
+    width: 100%;
+}
+@media (min-width: 768px) {
+    .commission-filter .commission-month-field {
+        width: 220px;
+        flex: 0 0 220px;
+    }
+}
+.commission-summary .card-body {
+    min-height: 84px;
+}
+.commission-summary h5 {
+    white-space: nowrap;
+}
+@media (max-width: 575.98px) {
+    .commission-summary .card-body {
+        padding: 0.75rem;
+    }
+    .commission-summary .card-body > div:first-child {
+        padding: 0.55rem !important;
+        margin-right: 0.6rem !important;
+    }
+    .commission-summary h5 {
+        font-size: 0.9rem;
+    }
+}
+.commission-table th,
+.commission-table td {
+    vertical-align: middle;
+}
+.commission-table th.text-end,
+.commission-table td.text-end {
+    white-space: nowrap;
+}
+.main-content .commission-table tfoot td {
+    padding: 4px 15px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+        <h4 class="mb-0 fw-bold">{{ title }}</h4>
+        <small class="text-muted">Invoice paid amounts and customer advances for each assigned salesman.</small>
+    </div>
+    <a class="btn btn-success" href="{% url 'finance:commission_export' %}?employee={% if show_all %}all{% elif selected_employee %}{{ selected_employee.pk }}{% endif %}{% if month_input %}&amp;month={{ month_input }}{% endif %}">
+        <i class="fas fa-file-excel me-2"></i>Export Excel
+    </a>
+</div>
+
+<div class="card mb-4 border-0 shadow-sm">
+    <div class="card-body py-3">
+        <form method="get" class="commission-filter">
+            <div class="d-flex flex-column flex-md-row align-items-md-end gap-3">
+                <div class="flex-grow-1">
+                    <label class="form-label fw-medium" for="commissionEmployee">Salesman</label>
+                    <select name="employee" id="commissionEmployee" class="form-select" data-placeholder="Search salesman by name or code…">
+                        <option value="all" {% if show_all %}selected{% endif %}>All salesmen</option>
+                        {% for row in sales_staff %}
+                        <option value="{{ row.employee.pk }}" {% if selected_employee and selected_employee.pk == row.employee.pk %}selected{% endif %}>{{ row.label }}{% if not row.employee.is_active %} (inactive){% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="commission-month-field">
+                    <label class="form-label fw-medium" for="commissionMonth">Month</label>
+                    <input type="month" name="month" id="commissionMonth" class="form-control" value="{{ month_input }}">
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-filter me-1"></i>Show</button>
+                </div>
+            </div>
+            <div class="form-text mt-2 mb-0">Leave month blank to show all dates.</div>
+        </form>
+    </div>
+</div>
+
+{% if show_all %}
+<div class="row g-3 mb-4 commission-summary">
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="bg-primary bg-opacity-10 rounded p-3 me-3"><i class="fas fa-file-invoice text-primary"></i></div>
+                <div>
+                    <p class="text-muted mb-0 small">Invoice total</p>
+                    <h5 class="mb-0 fw-bold">AED {{ totals.invoice_total|floatformat:2|intcomma }}</h5>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="bg-info bg-opacity-10 rounded p-3 me-3"><i class="fas fa-file-invoice-dollar text-info"></i></div>
+                <div>
+                    <p class="text-muted mb-0 small">Invoice paid</p>
+                    <h5 class="mb-0 fw-bold">AED {{ totals.invoice_paid|floatformat:2|intcomma }}</h5>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="bg-warning bg-opacity-10 rounded p-3 me-3"><i class="fas fa-wallet text-warning"></i></div>
+                <div>
+                    <p class="text-muted mb-0 small">Customer advances</p>
+                    <h5 class="mb-0 fw-bold">AED {{ totals.advance_total|floatformat:2|intcomma }}</h5>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="bg-success bg-opacity-10 rounded p-3 me-3"><i class="fas fa-hand-holding-usd text-success"></i></div>
+                <div>
+                    <p class="text-muted mb-0 small">Invoice paid + advances</p>
+                    <h5 class="mb-0 fw-bold">AED {{ totals.combined_total|floatformat:2|intcomma }}</h5>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <span class="fw-semibold"><i class="fas fa-users me-2 text-primary"></i>All salesmen</span>
+        {% if month %}<span class="text-muted small ms-2">{{ month|date:"F Y" }}</span>{% else %}<span class="text-muted small ms-2">All dates</span>{% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 commission-table" data-erp-no-datatable="1">
+            <thead class="table-light">
+                <tr>
+                    <th>Salesman</th>
+                    <th class="text-end">Invoices</th>
+                    <th class="text-end">Invoice paid</th>
+                    <th class="text-end">Advances</th>
+                    <th class="text-end">Advance amount</th>
+                    <th class="text-end">Invoice paid + advances</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in report_rows %}
+                <tr>
+                    <td class="fw-medium text-nowrap">{{ row.employee.full_name }} ({{ row.employee.employee_code }})</td>
+                    <td class="text-end">{{ row.invoice_count }}</td>
+                    <td class="text-end text-nowrap">AED {{ row.invoice_paid|floatformat:2|intcomma }}</td>
+                    <td class="text-end">{{ row.advance_count }}</td>
+                    <td class="text-end text-nowrap">AED {{ row.advance_total|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap fw-semibold">AED {{ row.combined_total|floatformat:2|intcomma }}</td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-secondary" href="?employee={{ row.employee.pk }}{% if month_input %}&month={{ month_input }}{% endif %}">View</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">No sales employees to show.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% elif report %}
+<div class="row g-3 mb-4 commission-summary">
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="bg-primary bg-opacity-10 rounded p-3 me-3"><i class="fas fa-file-invoice text-primary"></i></div>
+                <div>
+                    <p class="text-muted mb-0 small">Invoice total</p>
+                    <h5 class="mb-0 fw-bold">AED {{ report.invoice_total|floatformat:2|intcomma }}</h5>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="bg-info bg-opacity-10 rounded p-3 me-3"><i class="fas fa-file-invoice-dollar text-info"></i></div>
+                <div>
+                    <p class="text-muted mb-0 small">Invoice paid</p>
+                    <h5 class="mb-0 fw-bold">AED {{ report.invoice_paid|floatformat:2|intcomma }}</h5>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="bg-warning bg-opacity-10 rounded p-3 me-3"><i class="fas fa-wallet text-warning"></i></div>
+                <div>
+                    <p class="text-muted mb-0 small">Customer advances</p>
+                    <h5 class="mb-0 fw-bold">AED {{ report.advance_total|floatformat:2|intcomma }}</h5>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="bg-success bg-opacity-10 rounded p-3 me-3"><i class="fas fa-hand-holding-usd text-success"></i></div>
+                <div>
+                    <p class="text-muted mb-0 small">Invoice paid + advances</p>
+                    <h5 class="mb-0 fw-bold">AED {{ report.combined_total|floatformat:2|intcomma }}</h5>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="fas fa-receipt me-2 text-primary"></i>Assigned invoices</span>
+        <span class="text-muted small">Paid AED {{ report.invoice_paid|floatformat:2|intcomma }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 commission-table" data-erp-no-datatable="1">
+            <thead class="table-light">
+                <tr>
+                    <th>Invoice #</th>
+                    <th>Date</th>
+                    <th>Customer</th>
+                    <th>Status</th>
+                    <th class="text-end">Total</th>
+                    <th class="text-end">Paid</th>
+                    <th class="text-end">Balance</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for invoice in report.invoices %}
+                <tr>
+                    <td class="text-nowrap">
+                        <a href="{% url 'sales:invoice_detail' invoice.pk %}" class="fw-medium text-decoration-none">{{ invoice.invoice_number }}</a>
+                    </td>
+                    <td class="text-nowrap">{{ invoice.invoice_date|date:"d/m/Y" }}</td>
+                    <td>
+                        <a href="{% url 'crm:customer_detail' invoice.customer_id %}" class="text-decoration-none">{{ invoice.customer }}</a>
+                    </td>
+                    <td><span class="badge bg-secondary">{{ invoice.get_status_display }}</span></td>
+                    <td class="text-end text-nowrap">{{ invoice.total_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap fw-semibold">{{ invoice.paid_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap">{{ invoice.balance|floatformat:2|intcomma }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">No paid invoices for this salesman.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% if report.invoices %}
+            <tfoot class="table-light">
+                <tr class="fw-semibold">
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td class="text-end">Total (AED)</td>
+                    <td class="text-end text-nowrap">{{ report.invoice_total|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap">{{ report.invoice_paid|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap">{{ report.invoice_balance|floatformat:2|intcomma }}</td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="fas fa-money-bill-wave me-2 text-primary"></i>Assigned customer advances</span>
+        <span class="text-muted small">Total AED {{ report.advance_total|floatformat:2|intcomma }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 commission-table" data-erp-no-datatable="1">
+            <thead class="table-light">
+                <tr>
+                    <th>Advance #</th>
+                    <th>Date</th>
+                    <th>Customer</th>
+                    <th>Project</th>
+                    <th>Method</th>
+                    <th class="text-end">Amount</th>
+                    <th class="text-end">VAT</th>
+                    <th class="text-end">Total</th>
+                    <th class="text-end">Applied</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for adv in report.advances %}
+                <tr>
+                    <td class="text-nowrap">
+                        <a href="{% url 'advances:customer_advance_detail' adv.pk %}" class="fw-medium text-decoration-none">{{ adv.advance_number }}</a>
+                    </td>
+                    <td class="text-nowrap">{{ adv.date|date:"d/m/Y" }}</td>
+                    <td>
+                        <a href="{% url 'crm:customer_detail' adv.customer_id %}" class="text-decoration-none">{{ adv.customer }}</a>
+                    </td>
+                    <td class="text-muted small">{% if adv.project %}{{ adv.project.project_code }}{% else %}—{% endif %}</td>
+                    <td>{{ adv.get_payment_method_display }}</td>
+                    <td class="text-end text-nowrap">{{ adv.amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap">{{ adv.vat_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap fw-semibold">{{ adv.total_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap">{{ adv.applied_amount|floatformat:2|intcomma }}</td>
+                    <td><span class="badge bg-success-subtle text-success">Posted</span></td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="10" class="text-center text-muted py-4">No posted advances for this salesman’s assigned customers.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% if report.advances %}
+            <tfoot class="table-light">
+                <tr class="fw-semibold">
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td class="text-end">Total (AED)</td>
+                    <td class="text-end text-nowrap">{{ report.advance_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap">{{ report.advance_vat|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap">{{ report.advance_total|floatformat:2|intcomma }}</td>
+                    <td class="text-end text-nowrap">{{ report.advance_applied|floatformat:2|intcomma }}</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-light border">Select a salesman to see assigned invoice paid amounts and customer advances.</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    function initCommissionSalesmanSearch() {
+        var el = document.getElementById('commissionEmployee');
+        if (!el || typeof jQuery === 'undefined' || !jQuery.fn.select2) {
+            return;
+        }
+        var $el = jQuery(el);
+        if ($el.data('select2')) {
+            $el.select2('destroy');
+        }
+        $el.select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            dropdownParent: jQuery(document.body),
+            placeholder: el.getAttribute('data-placeholder') || 'Search salesman by name or code…',
+            allowClear: false,
+            minimumResultsForSearch: 0,
+        });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCommissionSalesmanSearch);
+    } else {
+        initCommissionSalesmanSearch();
+    }
+})();
+</script>
+{% endblock %}

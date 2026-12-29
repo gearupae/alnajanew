@@ -4,6 +4,7 @@ Full enterprise-grade accounting module.
 """
 from django.urls import path
 from . import views
+from .commission_views import commission_export, commission_report
 
 app_name = 'finance'
 
@@ -28,6 +29,10 @@ urlpatterns = [
     path('journal/<int:pk>/reverse/', views.journal_reverse, name='journal_reverse'),
     path('journal/<int:pk>/delete/', views.journal_delete, name='journal_delete'),
     
+    # ============ COMMISSION (display only) ============
+    path('commission/', commission_report, name='commission_report'),
+    path('commission/export/', commission_export, name='commission_export'),
+
     # ============ PAYMENTS ============
     path('payments/', views.PaymentListView.as_view(), name='payment_list'),
     path('payments/create/', views.PaymentCreateView.as_view(), name='payment_create'),

@@ -12,6 +12,33 @@ from apps.hr.salary_payroll_utils import compute_gross_salary_structural
 from apps.settings_app.models import Company
 
 
+def _draft_payrolls_for_month(mf: date, company_id: int | None, location: str | None):
+    qs = Payroll.objects.filter(month=mf, status='draft', is_active=True).select_related('employee')
+    if company_id:
+        qs = qs.filter(Q(company_id=company_id) | Q(employee__company_id=company_id))
+    if location and location.upper() in ('UAE', 'KSA'):
+        qs = qs.filter(employee__location=location.lower())
+    return qs
+
+
+def apply_attendance_to_draft_payrolls(
+    year: int,
+    month: int,
+    *,
+    company_id: int | None = None,
+    location: str | None = None,
+) -> int:
+    """Recalculate draft payroll deductions and net from attendance for the month."""
+    from apps.hr.payroll_processing import apply_payroll_computations
+
+    mf = date(year, month, 1)
+    updated = 0
+    for pay in _draft_payrolls_for_month(mf, company_id, location):
+        apply_payroll_computations(pay)
+        updated += 1
+    return updated
+
+
 def generate_draft_payrolls_for_month(
     year: int,
     month: int,
@@ -22,9 +49,15 @@ def generate_draft_payrolls_for_month(
     """
     Create draft Payroll rows (skip existing employee+month). Uses employee salary template
     when set; else copies allowance lines from last payroll; else picks a matching PayrollTemplate.
+    Draft amounts then follow attendance for the month.
     Returns (created_count, descriptive_suffix_for_logging).
     """
+    from apps.hr.payroll_processing import month_has_attendance_records, month_label
+
     mf = date(year, month, 1)
+    if not month_has_attendance_records(mf):
+        apply_attendance_to_draft_payrolls(year, month, company_id=company_id, location=location)
+        return 0, f'No attendance recorded for {month_label(mf)}.'
 
     emps = Employee.objects.filter(is_active=True, status='active').select_related('company', 'salary_template')
     if company_id:
@@ -85,8 +118,11 @@ def generate_draft_payrolls_for_month(
                 .first()
             )
 
-            if last and last.allowance_lines.exclude(source=PayrollAllowanceLine.SOURCE_ATTENDANCE).exists():
-                for ln in last.allowance_lines.exclude(source=PayrollAllowanceLine.SOURCE_ATTENDANCE):
+            last_structural = last.allowance_lines.exclude(
+                source=PayrollAllowanceLine.SOURCE_ATTENDANCE
+            ).exclude(code=PayrollAllowanceLine.CODE_COMMISSION) if last else None
+            if last and last_structural.exists():
+                for ln in last_structural:
                     PayrollAllowanceLine.objects.create(
                         payroll=pay,
                         code=ln.code,
@@ -136,6 +172,8 @@ def generate_draft_payrolls_for_month(
             net_salary=net.quantize(Decimal('0.01')),
         )
         created += 1
+
+    apply_attendance_to_draft_payrolls(year, month, company_id=company_id, location=location)
 
     suffix = f'{mf:%B %Y}'
     if company_id:

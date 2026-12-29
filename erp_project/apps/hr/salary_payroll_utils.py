@@ -8,6 +8,8 @@ from django.db.models import Q, Sum
 from apps.hr.models_extended import PayrollAllowanceLine, PayrollTemplate
 
 _OT_LINE = Q(source=PayrollAllowanceLine.SOURCE_ATTENDANCE, code=PayrollAllowanceLine.CODE_OVERTIME)
+_COMMISSION_LINE = Q(code=PayrollAllowanceLine.CODE_COMMISSION)
+_VARIABLE_PAY_LINE = _OT_LINE | _COMMISSION_LINE
 
 
 def template_allowances_total(tmpl: PayrollTemplate | None) -> Decimal:
@@ -25,8 +27,8 @@ def template_allowances_total(tmpl: PayrollTemplate | None) -> Decimal:
 
 
 def structural_allowances_total(payroll) -> Decimal:
-    """Sum allowance lines except variable attendance overtime."""
-    t = PayrollAllowanceLine.objects.filter(payroll=payroll).exclude(_OT_LINE).aggregate(s=Sum('amount'))['s']
+    """Sum allowance lines except variable overtime and monthly commission."""
+    t = PayrollAllowanceLine.objects.filter(payroll=payroll).exclude(_VARIABLE_PAY_LINE).aggregate(s=Sum('amount'))['s']
     return (t or Decimal('0')).quantize(Decimal('0.01'))
 
 
@@ -51,7 +53,7 @@ def seed_allowance_lines_from_template(payroll, tmpl: PayrollTemplate) -> None:
         return
     PayrollAllowanceLine.objects.filter(payroll=payroll).exclude(
         source=PayrollAllowanceLine.SOURCE_ATTENDANCE
-    ).delete()
+    ).exclude(code=PayrollAllowanceLine.CODE_COMMISSION).delete()
     for row in tmpl.allowance_lines or []:
         if not isinstance(row, dict):
             continue
@@ -80,7 +82,7 @@ def ensure_payroll_allowances_from_employee_template(payroll, employee) -> None:
     """
     if payroll.status != 'draft' or not employee or not getattr(employee, 'salary_template_id', None):
         return
-    has_structural = PayrollAllowanceLine.objects.filter(payroll=payroll).exclude(_OT_LINE).exists()
+    has_structural = PayrollAllowanceLine.objects.filter(payroll=payroll).exclude(_VARIABLE_PAY_LINE).exists()
     # Allow OT-only attendance lines
     if has_structural:
         return

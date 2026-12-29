@@ -203,7 +203,6 @@ def customer_advance_receipt_pdf(request, pk):
     from apps.core.pdf_branding import (
         compact_pdf_header_for_customer_advance,
         merge_pdf_branding_with_compact_header,
-        pdf_media_absolute_url,
         pdf_meta_row,
     )
 
@@ -266,16 +265,6 @@ def customer_advance_receipt_pdf(request, pk):
         header,
         for_weasyprint=output_format == 'pdf',
     )
-
-    # Receipt voucher: show the company logo as the faint watermark.
-    _logo_url = pdf_media_absolute_url(
-        request, getattr(context.get('company'), 'logo', None),
-        for_weasyprint=output_format == 'pdf',
-    )
-    if _logo_url:
-        context['pdf_show_watermark'] = True
-        context['pdf_watermark_url'] = _logo_url
-        context['pdf_watermark_page_url'] = _logo_url
 
     if output_format == 'pdf':
         try:

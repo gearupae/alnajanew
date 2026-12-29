@@ -83,11 +83,14 @@ def leave_requests_queryset_for_user(user):
 def _payroll_form_allowance_context(payroll=None):
     from apps.hr.models_extended import PayrollTemplate
     from apps.hr.payroll_allowances import TEMPLATE_ALLOWANCE_CHOICES
+    from apps.hr.payroll_commissions import total_commission_amount
     from apps.hr.payroll_deductions import MANUAL_DEDUCTION_CHOICES, manual_deduction_rows_for_payroll
 
     rows = []
+    commission_total = Decimal('0.00')
     if payroll and payroll.pk:
-        for ln in payroll.allowance_lines.exclude(source='attendance').order_by('pk'):
+        commission_total = total_commission_amount(payroll)
+        for ln in payroll.allowance_lines.exclude(source='attendance').exclude(code='COMMISSION').order_by('pk'):
             rows.append(
                 {
                     'code': ln.code,
@@ -105,6 +108,7 @@ def _payroll_form_allowance_context(payroll=None):
             'name'
         ),
         'allowance_rows': rows,
+        'commission_total': commission_total,
     }
 
 
@@ -621,7 +625,11 @@ def employee_gratuity_calculator(request, pk):
     if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'hr', 'view')):
         return JsonResponse({'ok': False, 'error': 'Permission denied.'}, status=403)
 
-    employee = get_object_or_404(Employee, pk=pk, is_active=True)
+    employee = get_object_or_404(
+        Employee.objects.select_related('salary_template'),
+        pk=pk,
+        is_active=True,
+    )
     if not employee_gratuity_eligible(employee):
         msg = 'Gratuity does not apply for this employee.'
         if getattr(employee, 'is_uae_national', False):
@@ -638,10 +646,21 @@ def employee_gratuity_calculator(request, pk):
             return JsonResponse({'ok': False, 'error': 'Invalid termination date.'})
 
     result = calculate_uae_gratuity(employee, as_of_date=as_of, termination_type=term_type)
+    basis_label = (
+        'Full salary'
+        if result['gratuity_salary_basis'] == 'full_salary'
+        else 'Basic salary'
+    )
     return JsonResponse({
         'ok': True,
         'years_of_service': str(result['years_of_service']),
         'years_of_service_display': result['years_of_service_display'],
+        'basic_salary': f'{result["basic_salary"]:.2f}',
+        'allowances': f'{result["allowances"]:.2f}',
+        'total_salary': f'{result["total_salary"]:.2f}',
+        'gratuity_salary': f'{result["gratuity_salary"]:.2f}',
+        'gratuity_salary_basis': result['gratuity_salary_basis'],
+        'gratuity_salary_basis_label': basis_label,
         'daily_rate': f'{result["daily_rate"]:.2f}',
         'raw_gratuity': f'{result["raw_gratuity"]:.2f}',
         'adjustment_factor': str(result['adjustment_factor']),
@@ -988,7 +1007,7 @@ def leave_reject(request, pk):
 
 
 PAYROLL_LIST_SORT_KEYS = frozenset(
-    {'employee', 'month', 'basic', 'allowances', 'deductions', 'net', 'status'}
+    {'employee', 'month', 'basic', 'allowances', 'commission', 'deductions', 'net', 'status'}
 )
 
 
@@ -1018,6 +1037,7 @@ def _payroll_list_ordering(request_get):
         'month': 'month',
         'basic': 'basic_salary',
         'allowances': 'allowances',
+        'commission': 'commission_total',
         'deductions': 'deductions',
         'net': 'net_salary',
         'status': 'status',
@@ -1055,7 +1075,24 @@ class PayrollListView(PermissionRequiredMixin, ListView):
     permission_type = 'view'
     
     def get_queryset(self):
-        qs = Payroll.objects.filter(is_active=True).select_related('employee', 'employee__company', 'company')
+        from django.db.models import DecimalField, Value
+        from django.db.models.functions import Coalesce
+
+        from apps.hr.models_extended import PayrollAllowanceLine
+
+        qs = Payroll.objects.filter(is_active=True).select_related('employee', 'employee__company', 'company').annotate(
+            commission_total=Coalesce(
+                Sum(
+                    'allowance_lines__amount',
+                    filter=Q(
+                        allowance_lines__code=PayrollAllowanceLine.CODE_COMMISSION,
+                        allowance_lines__is_active=True,
+                    ),
+                ),
+                Value(Decimal('0.00')),
+                output_field=DecimalField(max_digits=15, decimal_places=2),
+            )
+        )
         cid = self.request.GET.get('company')
         if cid and str(cid).isdigit():
             co = Company.objects.filter(pk=int(cid), is_active=True).first()
@@ -1309,6 +1346,15 @@ class PayrollCreateView(CreatePermissionMixin, CreateView):
         if emp:
             ensure_payroll_allowances_from_employee_template(payroll, emp)
         refresh_payroll_gross_and_allowances(payroll)
+        from apps.hr.payroll_processing import apply_payroll_computations, month_has_attendance_records, month_label
+
+        apply_payroll_computations(payroll)
+        if payroll.month and not month_has_attendance_records(payroll.month):
+            messages.error(
+                self.request,
+                f'No attendance recorded for {month_label(payroll.month)}.',
+                extra_tags='permanent',
+            )
         messages.success(self.request, f'Payroll for {payroll.employee.full_name} created successfully.')
         return redirect('hr:payroll_detail', pk=payroll.pk)
 
@@ -1355,6 +1401,15 @@ class PayrollUpdateView(UpdatePermissionMixin, UpdateView):
         if emp:
             ensure_payroll_allowances_from_employee_template(payroll, emp)
         refresh_payroll_gross_and_allowances(payroll)
+        from apps.hr.payroll_processing import apply_payroll_computations, month_has_attendance_records, month_label
+
+        apply_payroll_computations(payroll)
+        if payroll.month and not month_has_attendance_records(payroll.month):
+            messages.error(
+                self.request,
+                f'No attendance recorded for {month_label(payroll.month)}.',
+                extra_tags='permanent',
+            )
         messages.success(self.request, f'Payroll for {payroll.employee.full_name} updated successfully.')
         return redirect('hr:payroll_detail', pk=payroll.pk)
 
@@ -1400,9 +1455,11 @@ def payroll_process(request, pk):
                 f'Journal {journal.entry_number} saved as draft — post manually in Finance.',
             )
     except ValidationError as e:
-        messages.error(request, str(e))
+        from apps.hr.payroll_processing import validation_error_text
+
+        messages.error(request, validation_error_text(e), extra_tags='permanent')
     except Exception as e:
-        messages.error(request, f'Error processing payroll: {e}')
+        messages.error(request, f'Error processing payroll: {e}', extra_tags='permanent')
     
     return redirect('hr:payroll_list')
 

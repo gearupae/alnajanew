@@ -9,11 +9,11 @@ from apps.hr.models_extended import AttendanceRecord, AttendanceSettings
 
 
 def basic_hourly_rate_uae(basic: Decimal) -> Decimal:
-    """(basic_salary × 12) / 365 / 8 — basic only, no allowances."""
+    """One hour salary = basic / 30 / 8. Basic only, no allowances."""
     b = basic or Decimal('0')
     if b <= 0:
         return Decimal('0')
-    return (b * Decimal('12') / Decimal('365') / Decimal('8')).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
+    return (b / Decimal('30') / Decimal('8')).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
 
 
 def overtime_multipliers(att_set: AttendanceSettings) -> dict[str, Decimal]:

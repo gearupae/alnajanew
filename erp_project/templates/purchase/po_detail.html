@@ -96,6 +96,10 @@
             <a href="{% url 'purchase:bill_create' %}?po={{ po.pk }}&from_received=1" class="btn btn-outline-primary">
                 <i class="fas fa-file-invoice-dollar me-2"></i>{% if po_vendor_bill_count %}Create another bill{% else %}Bill received items{% endif %}
             </a>
+            {% elif po_vendor_bill_count and po_has_received_items and not po_has_billable_items %}
+            <span class="btn btn-outline-secondary disabled" title="The linked vendor bill already covers the received quantities">
+                <i class="fas fa-check me-2"></i>Linked bill already covers received qty
+            </span>
             {% elif can_create_bill and po_has_received_items and not po_has_billable_items %}
             <span class="btn btn-outline-secondary disabled" title="All received quantities are already on vendor bills">
                 <i class="fas fa-check me-2"></i>All received qty billed
@@ -455,7 +459,11 @@
                         {% if po_vendor_bill_count %}<span class="badge bg-secondary ms-1">{{ po_vendor_bill_count }}</span>{% endif %}
                     </h6>
                     <p class="small text-muted mb-0">
+                        {% if po_vendor_bill_count and not po_has_billable_items %}
+                        The existing vendor bill is linked to this PO. Do not create another bill for the same quantities.
+                        {% else %}
                         Bills linked to this PO. Each partial receive can have its own bill.
+                        {% endif %}
                     </p>
                 </div>
                 {% if can_create_bill and po_has_billable_items %}

@@ -1534,7 +1534,7 @@ def po_reject(request, pk):
     return redirect('purchase:po_detail', pk=pk)
 
 
-def _po_receive_line_rows(po, post_data=None):
+def _po_receive_line_rows(po, post_data=None, *, prefill_remaining=False):
     """Build template rows with optional reposted qty/price/model numbers."""
     rows = []
     for line in po.items.all():
@@ -1545,7 +1545,8 @@ def _po_receive_line_rows(po, post_data=None):
                 posted_price = f'{line.unit_price:.2f}'
             posted_models = post_data.getlist(f'model_number_{line.pk}')
         else:
-            posted_qty = '0'
+            remaining = line.quantity_remaining or Decimal('0')
+            posted_qty = f'{remaining:.2f}' if prefill_remaining and remaining > 0 else '0'
             posted_price = f'{line.unit_price:.2f}'
             posted_models = []
         rows.append({
@@ -1557,20 +1558,24 @@ def _po_receive_line_rows(po, post_data=None):
     return rows
 
 
-def _po_receive_context(po, warehouses, *, post_data=None, warehouse_pk=None, recv_date=None, notes=''):
+def _po_receive_context(po, warehouses, *, post_data=None, warehouse_pk=None, recv_date=None, notes='', from_bill_id=None, prefill_remaining=False):
     if recv_date is None:
         recv_date = timezone.now().date()
     if warehouse_pk is None:
         first_wh = warehouses.first()
         warehouse_pk = first_wh.pk if first_wh else None
+    from_bill = None
+    if from_bill_id:
+        from_bill = VendorBill.objects.filter(pk=from_bill_id, is_active=True, purchase_order=po).first()
     return {
         'title': f'Receive — {po.po_number}',
         'po': po,
         'warehouses': warehouses,
-        'receive_lines': _po_receive_line_rows(po, post_data),
+        'receive_lines': _po_receive_line_rows(po, post_data, prefill_remaining=prefill_remaining),
         'posted_warehouse_pk': warehouse_pk,
         'posted_received_on': recv_date.isoformat(),
         'posted_notes': notes or '',
+        'from_bill': from_bill,
     }
 
 
@@ -1607,6 +1612,7 @@ def po_receive(request, pk):
         if not recv_date:
             recv_date = timezone.now().date()
         notes = (request.POST.get('notes') or '').strip()
+        from_bill_id = request.POST.get('from_bill') or request.GET.get('from_bill')
 
         payloads = []
         for line in po.items.all():
@@ -1645,16 +1651,40 @@ def po_receive(request, pk):
                     warehouse_pk=warehouse_pk,
                     recv_date=recv_date,
                     notes=notes,
+                    from_bill_id=from_bill_id,
                 ),
             )
 
+        from .bill_po import sync_linked_bills_after_receipt
+
+        po.refresh_from_db()
+        linked_bills = sync_linked_bills_after_receipt(po, user=request.user)
         messages.success(request, f'Goods received for PO {po.po_number}. Inventory updated.')
+        linked_bill = None
+        if from_bill_id and str(from_bill_id).isdigit():
+            linked_bill = VendorBill.objects.filter(
+                pk=int(from_bill_id), is_active=True, purchase_order=po
+            ).first()
+        if linked_bill is None and len(linked_bills) == 1:
+            linked_bill = linked_bills[0]
+        if linked_bill:
+            messages.success(
+                request,
+                f'{linked_bill.bill_number} is already linked to {po.po_number}. No new vendor bill is needed.',
+            )
+            return redirect('purchase:bill_detail', pk=linked_bill.pk)
         return redirect('purchase:po_detail', pk=po.pk)
 
+    from_bill_id = request.GET.get('from_bill')
     return render(
         request,
         'purchase/po_receive.html',
-        _po_receive_context(po, warehouses),
+        _po_receive_context(
+            po,
+            warehouses,
+            from_bill_id=from_bill_id,
+            prefill_remaining=bool(from_bill_id),
+        ),
     )
 
 
@@ -2121,6 +2151,15 @@ class VendorBillDetailView(PermissionRequiredMixin, DetailView):
         )
 
         context['audit_history'] = get_entity_audit_history('Bill', self.object.pk)
+        from .bill_po import bill_can_create_po
+        from .receiving import purchase_order_can_receive
+
+        context['can_create_po_from_bill'] = has_permission and bill_can_create_po(self.object)
+        context['can_receive_linked_po'] = (
+            has_permission
+            and self.object.purchase_order_id
+            and purchase_order_can_receive(self.object.purchase_order)
+        )
         if self.object.purchase_order_id:
             from .po_billing import vendor_bills_for_po
 
@@ -2131,6 +2170,79 @@ class VendorBillDetailView(PermissionRequiredMixin, DetailView):
             context['po_sibling_bills'] = []
         
         return context
+
+
+def _purchase_can_create_or_edit(user):
+    return (
+        user.is_superuser
+        or PermissionChecker.has_permission(user, 'purchase', 'create')
+        or PermissionChecker.has_permission(user, 'purchase', 'edit')
+    )
+
+
+@login_required
+def bill_create_po(request, pk):
+    """Create a PO from a vendor bill that has no PO, and link that same bill."""
+    from .bill_po import bill_can_create_po, bill_po_line_rows, create_po_from_vendor_bill
+    from .receiving import purchase_order_can_receive
+
+    bill = get_object_or_404(
+        VendorBill.objects.filter(is_active=True).select_related('vendor', 'purchase_order').prefetch_related('items'),
+        pk=pk,
+    )
+    if not _purchase_can_create_or_edit(request.user):
+        messages.error(request, 'Permission denied.')
+        return redirect('purchase:bill_detail', pk=pk)
+
+    if bill.purchase_order_id:
+        messages.info(request, f'This bill is already linked to {bill.purchase_order.po_number}.')
+        return redirect('purchase:po_detail', pk=bill.purchase_order_id)
+
+    if not bill_can_create_po(bill):
+        messages.error(request, 'Add at least one bill line before creating a purchase order.')
+        return redirect('purchase:bill_detail', pk=pk)
+
+    rows = bill_po_line_rows(bill)
+    if request.method == 'POST':
+        line_item_ids = {
+            line.pk: request.POST.get(f'inventory_item_{line.pk}', '')
+            for line in bill.items.all()
+        }
+        try:
+            po = create_po_from_vendor_bill(bill, line_item_ids, user=request.user)
+        except ValidationError as exc:
+            errs = getattr(exc, 'messages', None) or [str(exc)]
+            for msg in errs:
+                messages.error(request, msg)
+            posted_rows = []
+            for row in rows:
+                posted_id = request.POST.get(f'inventory_item_{row["bill_item"].pk}', '')
+                posted_rows.append({
+                    **row,
+                    'matched_item_id': posted_id,
+                    'matched_item_label': request.POST.get(f'inventory_label_{row["bill_item"].pk}', row['matched_item_label']),
+                })
+            return render(request, 'purchase/bill_create_po.html', {
+                'title': f'Create PO from {bill.bill_number}',
+                'bill': bill,
+                'line_rows': posted_rows,
+            })
+
+        messages.success(
+            request,
+            f'Purchase order {po.po_number} created and linked to {bill.bill_number}. '
+            f'Approve and confirm the PO, then receive the items. '
+            f'Do not create another vendor bill — {bill.bill_number} is already linked.',
+        )
+        if purchase_order_can_receive(po):
+            return redirect(f"{reverse('purchase:po_receive', kwargs={'pk': po.pk})}?from_bill={bill.pk}")
+        return redirect('purchase:po_detail', pk=po.pk)
+
+    return render(request, 'purchase/bill_create_po.html', {
+        'title': f'Create PO from {bill.bill_number}',
+        'bill': bill,
+        'line_rows': rows,
+    })
 
 
 @login_required

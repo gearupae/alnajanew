@@ -18,8 +18,9 @@ from apps.finance.models import (
 from apps.hr.advance_accounting import (
     post_advance_issue, record_direct_repayment, reverse_direct_repayment,
 )
+from apps.hr.leave_utils import is_company_weekend
 from apps.hr.models import Employee, Payroll
-from apps.hr.models_extended import AttendanceSummary, EmployeeAdvance
+from apps.hr.models_extended import AttendanceRecord, AttendanceSummary, EmployeeAdvance
 
 
 class PayrollJournalSafetyTest(TestCase):
@@ -44,7 +45,20 @@ class PayrollJournalSafetyTest(TestCase):
         cls.adv = EmployeeAdvance.objects.create(employee=cls.emp, amount=D('600'), date_issued=today,
                                                  repayment_months=3, funding_account=cls.bank)
         post_advance_issue(cls.adv, user=cls.user)
-        AttendanceSummary.objects.create(employee=cls.emp, month=today.replace(day=1), is_finalized=True)
+        month_start = today.replace(day=1)
+        AttendanceSummary.objects.create(employee=cls.emp, month=month_start, is_finalized=True)
+        from calendar import monthrange
+
+        last = monthrange(today.year, today.month)[1]
+        for day in range(1, last + 1):
+            d = date(today.year, today.month, day)
+            if is_company_weekend(d):
+                continue
+            AttendanceRecord.objects.create(
+                employee=cls.emp,
+                date=d,
+                status='present',
+            )
 
     def setUp(self):
         self.client.force_login(self.user)

@@ -311,13 +311,16 @@
                 <div class="row g-3">
                     <div class="col-md-4"><small class="text-muted d-block">Date of joining</small><span class="fw-medium">{{ employee.date_of_joining|date:"d/m/Y"|default:"—" }}</span></div>
                     <div class="col-md-4"><small class="text-muted d-block">Years of service (today)</small><span class="fw-medium">{{ gratuity_terminated.years_of_service_display }}</span></div>
+                    <div class="col-md-4"><small class="text-muted d-block">Total salary</small><span class="fw-medium">AED {{ gratuity_terminated.total_salary|floatformat:2 }}</span></div>
+                    <div class="col-md-4"><small class="text-muted d-block">Salary used for gratuity</small><span class="fw-medium">AED {{ gratuity_terminated.gratuity_salary|floatformat:2 }}{% if gratuity_terminated.gratuity_salary_basis == 'full_salary' %} <span class="text-muted">(full salary)</span>{% else %} <span class="text-muted">(basic salary)</span>{% endif %}</span></div>
                     <div class="col-md-4"><small class="text-muted d-block">Daily rate</small><span class="fw-medium">AED {{ gratuity_terminated.daily_rate|floatformat:2 }}</span></div>
                     <div class="col-md-4"><small class="text-muted d-block">If resigned today</small><span class="fw-medium">AED {{ gratuity_resigned.final_gratuity|floatformat:2 }}</span></div>
                     <div class="col-md-4"><small class="text-muted d-block">If terminated today</small><span class="fw-medium">AED {{ gratuity_terminated.final_gratuity|floatformat:2 }}</span></div>
-                    <div class="col-md-4"><small class="text-muted d-block">Cap applied (2× annual basic)</small>
+                    <div class="col-md-4"><small class="text-muted d-block">Cap applied (2× annual salary used)</small>
                         {% if gratuity_terminated.cap_applied %}<span class="badge bg-warning text-dark">Yes</span>{% else %}<span class="badge bg-light text-dark">No</span>{% endif %}
                     </div>
                 </div>
+                <p class="small text-muted mb-0 mt-3">Total salary is basic plus allowances on the salary template. If total salary is AED 2,500 or less, gratuity uses the full salary. If total salary is more than AED 2,500, gratuity uses basic salary.</p>
                 {% else %}
                 <p class="text-muted mb-0">Gratuity applies to UAE employees only.</p>
                 {% endif %}
@@ -402,7 +405,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="small text-muted">Hypothetical UAE EOSG — nothing is saved.</p>
+                <p class="small text-muted">Hypothetical UAE EOSG — nothing is saved. Total salary is basic plus salary-template allowances. AED 2,500 or less uses full salary; above AED 2,500 uses basic salary.</p>
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label class="form-label" for="gratuityCalcDate">Termination date</label>
@@ -424,6 +427,8 @@
                         <table class="table table-sm table-bordered mb-0">
                             <tbody>
                                 <tr><td class="text-muted">Years of service</td><td id="gcYears">—</td></tr>
+                                <tr><td class="text-muted">Total salary</td><td id="gcTotal">—</td></tr>
+                                <tr><td class="text-muted">Salary used for gratuity</td><td id="gcWage">—</td></tr>
                                 <tr><td class="text-muted">Daily rate</td><td id="gcDaily">—</td></tr>
                                 <tr><td class="text-muted">Raw gratuity (after cap)</td><td id="gcRaw">—</td></tr>
                                 <tr><td class="text-muted">Adjustment factor</td><td id="gcFactor">—</td></tr>
@@ -468,18 +473,22 @@
         var termType = document.getElementById('gratuityCalcType').value;
         var errBox = document.getElementById('gratuityCalcError');
         var resBox = document.getElementById('gratuityCalcResult');
-        errBox.classList.add('d-none');
+        if (errBox) errBox.classList.add('d-none');
         var qs = new URLSearchParams({ termination_date: termDate, termination_type: termType });
         fetch(apiUrl + '?' + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.ok) {
-                    errBox.textContent = data.error || 'Could not calculate gratuity.';
-                    errBox.classList.remove('d-none');
+                    if (errBox) {
+                        errBox.textContent = data.error || 'Could not calculate gratuity.';
+                        errBox.classList.remove('d-none');
+                    }
                     resBox.classList.add('d-none');
                     return;
                 }
                 document.getElementById('gcYears').textContent = data.years_of_service_display + ' (' + data.years_of_service + ' yrs)';
+                document.getElementById('gcTotal').textContent = 'AED ' + data.total_salary;
+                document.getElementById('gcWage').textContent = 'AED ' + data.gratuity_salary + ' (' + data.gratuity_salary_basis_label + ')';
                 document.getElementById('gcDaily').textContent = 'AED ' + data.daily_rate;
                 document.getElementById('gcRaw').textContent = 'AED ' + data.raw_gratuity;
                 document.getElementById('gcFactor').textContent = data.adjustment_factor;
@@ -488,8 +497,10 @@
                 resBox.classList.remove('d-none');
             })
             .catch(function () {
-                errBox.textContent = 'Network error.';
-                errBox.classList.remove('d-none');
+                if (errBox) {
+                    errBox.textContent = 'Network error.';
+                    errBox.classList.remove('d-none');
+                }
             });
     });
 })();

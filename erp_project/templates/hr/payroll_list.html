@@ -17,6 +17,7 @@
         <a href="{% url 'hr:payroll_template_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-layer-group me-1"></i>Salary templates</a>
         <a href="{% url 'hr:payroll_deduction_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-minus-circle me-1"></i>Deductions</a>
         <a href="{% url 'hr:payroll_advance_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-hand-holding-usd me-1"></i>Advances</a>
+        <a href="{% url 'hr:payroll_commission_list' %}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-percent me-1"></i>Commission</a>
         {% if can_create %}
         <a href="{% url 'hr:payroll_create' %}" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i>Add</a>
         {% endif %}
@@ -213,6 +214,11 @@
                             </a>
                         </th>
                         <th class="text-end">
+                            <a href="{% url 'hr:payroll_list' %}?{{ sort_links.commission }}" class="erp-sort-link" title="Sort by commission">
+                                Commission{% include 'crm/includes/erp_sort_icon.html' with column='commission' %}
+                            </a>
+                        </th>
+                        <th class="text-end">
                             <a href="{% url 'hr:payroll_list' %}?{{ sort_links.deductions }}" class="erp-sort-link" title="Sort by deductions">
                                 Deductions{% include 'crm/includes/erp_sort_icon.html' with column='deductions' %}
                             </a>
@@ -244,6 +250,7 @@
                         <td>{{ payroll.month|date:"F Y" }}</td>
                         <td class="text-end">{{ payroll.basic_salary|floatformat:2 }}</td>
                         <td class="text-end">{{ payroll.allowances|floatformat:2 }}</td>
+                        <td class="text-end">{{ payroll.commission_total|floatformat:2 }}</td>
                         <td class="text-end">{{ payroll.deductions|floatformat:2 }}</td>
                         <td class="text-end fw-medium">{{ payroll.net_salary|floatformat:2 }}</td>
                         <td>{% if payroll.status == 'paid' %}<span class="badge badge-active">Paid</span>{% elif payroll.status == 'processed' %}<span class="badge" style="background:#dbeafe;color:#1e40af;">Processed</span>{% else %}<span class="badge bg-secondary">Draft</span>{% endif %}</td>
@@ -259,7 +266,7 @@
                             {% endif %}
                         </td>
                     </tr>
-                    {% empty %}<tr><td colspan="{% if can_edit %}9{% else %}8{% endif %}" class="text-center py-5 text-muted"><i class="fas fa-money-check fa-2x mb-2 d-block opacity-50"></i>No payroll records</td></tr>{% endfor %}
+                    {% empty %}<tr><td colspan="{% if can_edit %}10{% else %}9{% endif %}" class="text-center py-5 text-muted"><i class="fas fa-money-check fa-2x mb-2 d-block opacity-50"></i>No payroll records</td></tr>{% endfor %}
                 </tbody>
             </table>
         </div>

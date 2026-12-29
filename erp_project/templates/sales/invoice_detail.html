@@ -165,6 +165,10 @@
                         {% endif %}</div>
                     </div>
                     <div class="col-6 col-md-4 col-xl-3">
+                        <div class="overview-label">Assigned salesman</div>
+                        <div class="overview-value">{{ invoice.customer.assigned_salesman_label|default:"—" }}</div>
+                    </div>
+                    <div class="col-6 col-md-4 col-xl-3">
                         <div class="overview-label">Invoice date</div>
                         <div class="overview-value">{{ invoice.invoice_date|date:"d/m/Y" }}</div>
                     </div>

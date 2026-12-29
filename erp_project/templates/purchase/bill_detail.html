@@ -41,6 +41,16 @@
                 <i class="fas fa-file-invoice me-2"></i>Create Debit Note
             </a>
             {% endif %}
+            {% if can_create_po_from_bill %}
+            <a href="{% url 'purchase:bill_create_po' bill.pk %}" class="btn btn-outline-primary">
+                <i class="fas fa-file-alt me-2"></i>Create PO &amp; receive
+            </a>
+            {% endif %}
+            {% if can_receive_linked_po %}
+            <a href="{% url 'purchase:po_receive' bill.purchase_order.pk %}?from_bill={{ bill.pk }}" class="btn btn-success">
+                <i class="fas fa-dolly me-2"></i>Receive items
+            </a>
+            {% endif %}
             {% if can_edit %}
             <a href="{% url 'purchase:bill_edit' bill.pk %}" class="btn btn-primary">
                 <i class="fas fa-edit me-2"></i>Edit

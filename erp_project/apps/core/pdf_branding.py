@@ -255,6 +255,11 @@ def compact_pdf_header_for_invoice(invoice) -> dict:
         rows.append(pdf_meta_row('Company TRN', company_trn))
     if invoice.estimate_id:
         rows.append(pdf_meta_row('Estimate ref', invoice.estimate.estimate_number))
+    salesman = ''
+    customer = getattr(invoice, 'customer', None)
+    if customer is not None:
+        salesman = (getattr(customer, 'assigned_salesman_label', None) or '').strip()
+    rows.append(pdf_meta_row('Salesman', salesman or '—'))
     return compact_pdf_header_context(
         heading=(invoice.document_title or 'TAX INVOICE').strip(),
         number=invoice.invoice_number,

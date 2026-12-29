@@ -549,7 +549,7 @@ def customer_picker_search(request):
     base_qs = Customer.objects.all()
     if scope not in ('all', 'documents'):
         base_qs = base_qs.filter(is_active=True).exclude(status='inactive')
-    qs = filter_customers_for_user(base_qs, request.user).order_by('-customer_number')
+    qs = filter_customers_for_user(base_qs, request.user).select_related('assigned_salesperson').order_by('-customer_number')
 
     if q:
         qs = qs.filter(
@@ -563,8 +563,12 @@ def customer_picker_search(request):
     results = []
     seen = set()
     if selected_ids:
-        for customer in Customer.objects.filter(pk__in=selected_ids):
-            results.append({'id': customer.pk, 'text': customer.picker_option_label})
+        for customer in Customer.objects.filter(pk__in=selected_ids).select_related('assigned_salesperson'):
+            results.append({
+                'id': customer.pk,
+                'text': customer.picker_option_label,
+                'salesman': customer.assigned_salesman_label,
+            })
             seen.add(customer.pk)
 
     from .customer_compliance import (
@@ -576,7 +580,11 @@ def customer_picker_search(request):
         if customer.pk in seen:
             continue
         if scope == 'all':
-            results.append({'id': customer.pk, 'text': customer.picker_option_label})
+            results.append({
+                'id': customer.pk,
+                'text': customer.picker_option_label,
+                'salesman': customer.assigned_salesman_label,
+            })
             seen.add(customer.pk)
             continue
         if scope == 'documents':
@@ -586,6 +594,7 @@ def customer_picker_search(request):
                     'id': customer.pk,
                     'text': f'{customer.picker_option_label} (missing: {", ".join(missing)})',
                     'disabled': True,
+                    'salesman': customer.assigned_salesman_label,
                 })
                 seen.add(customer.pk)
                 continue
@@ -594,12 +603,17 @@ def customer_picker_search(request):
                     'id': customer.pk,
                     'text': f'{customer.picker_option_label} (inactive)',
                     'disabled': True,
+                    'salesman': customer.assigned_salesman_label,
                 })
                 seen.add(customer.pk)
                 continue
         if not customer_is_selectable_for_projects(customer):
             continue
-        results.append({'id': customer.pk, 'text': customer.picker_option_label})
+        results.append({
+            'id': customer.pk,
+            'text': customer.picker_option_label,
+            'salesman': customer.assigned_salesman_label,
+        })
         seen.add(customer.pk)
 
     return JsonResponse({'results': results})

@@ -62,6 +62,7 @@ urlpatterns = [
     path('bills/', views.VendorBillListView.as_view(), name='bill_list'),
     path('bills/create/', views.VendorBillCreateView.as_view(), name='bill_create'),
     path('bills/<int:pk>/', views.VendorBillDetailView.as_view(), name='bill_detail'),
+    path('bills/<int:pk>/create-po/', views.bill_create_po, name='bill_create_po'),
     path('bills/<int:pk>/edit/', views.VendorBillUpdateView.as_view(), name='bill_edit'),
     path('bills/<int:pk>/delete/', views.bill_delete, name='bill_delete'),
     path('bills/<int:pk>/post/', views.bill_post, name='bill_post'),

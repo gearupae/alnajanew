@@ -102,7 +102,7 @@ class AttendanceSettings(BaseModel):
         max_digits=8,
         decimal_places=2,
         default=Decimal('1.25'),
-        help_text='Daytime OT multiplier (UAE payroll). Hourly rate = (basic × 12) / 365 / 8.',
+        help_text='Daytime OT multiplier (UAE payroll). Hourly rate = basic / 30 / 8.',
     )
     overtime_rate_night = models.DecimalField(
         max_digits=8,
@@ -270,6 +270,7 @@ class PayrollAllowanceLine(BaseModel):
     CODE_CLOTHING = 'CLOTHING'
     CODE_OTHER = 'OTHER'
     CODE_OVERTIME = 'OVERTIME'
+    CODE_COMMISSION = 'COMMISSION'
 
     payroll = models.ForeignKey('hr.Payroll', on_delete=models.CASCADE, related_name='allowance_lines')
     code = models.CharField(max_length=40)

@@ -102,7 +102,14 @@
                 </table>
             </div>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAddAllowance"><i class="fas fa-plus me-1"></i>Add row</button>
-            <p class="mt-3 mb-0"><strong>Total allowances:</strong> <span id="totalAllow">AED 0.00</span></p>
+            {% if commission_total %}
+            <p class="mt-3 mb-0">
+                <strong>Commission:</strong>
+                AED {{ commission_total|floatformat:2 }}
+                <span class="text-muted small">— entered from Payroll → Commission</span>
+            </p>
+            {% endif %}
+            <p class="mt-2 mb-0"><strong>Total allowances:</strong> <span id="totalAllow">AED 0.00</span></p>
         </div>
     </div>
 
@@ -141,7 +148,7 @@
     <div class="card mb-4" id="deductionPreviewCard">
         <div class="card-header"><h6 class="mb-0 fw-semibold">Expected deductions this payroll <span class="badge bg-secondary">preview</span></h6></div>
         <div class="card-body">
-            <p class="text-muted small mb-2">Select employee and month to load estimates. Amounts follow the same rules as processing (attendance must be finalized for absence / late / unpaid leave).</p>
+            <p class="text-muted small mb-2">Select employee and month to load estimates. Absent days follow attendance: marked Absent, half day, and working days with no attendance. Processing still requires the monthly summary to be finalized.</p>
             <div id="deductionPreviewEmpty" class="text-muted small">Choose employee and payroll month to see the breakdown.</div>
             <div id="deductionPreviewBody" class="d-none">
                 <table class="table table-sm mb-2">
@@ -347,8 +354,9 @@ function initPayrollEmployeeSelect2(onChange) {
     var previewTimer = null;
 
     function parseMoney(el){ return parseFloat((el && el.value) || '0') || 0; }
+    var commissionTotal = {{ commission_total|default:"0"|floatformat:2 }};
     function sumAllowances(){
-        var t = 0;
+        var t = commissionTotal;
         document.querySelectorAll('.allowance-amt').forEach(function(inp){ t += parseFloat(inp.value)||0; });
         return t;
     }
@@ -494,8 +502,8 @@ function initPayrollEmployeeSelect2(onChange) {
                 var note = document.getElementById('pvAttNote');
                 if(note){
                     note.textContent = data.attendance_finalized
-                        ? 'Attendance summary is finalized; absent and late are included. Unpaid, half-pay, and tiered sick amounts follow approved leave.'
-                        : 'Attendance not finalized — absent and late show as AED 0.00. Unpaid, half-pay, and tiered sick still follow approved leave.';
+                        ? 'Attendance summary is finalized. Absent, late, unpaid, half-pay, and tiered sick amounts are included.'
+                        : 'Draft amounts include attendance. Processing still requires the monthly summary to be finalized.';
                 }
             })
             .catch(function(){});

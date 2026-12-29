@@ -8,11 +8,11 @@ from apps.hr.models import Employee
 
 def implied_hourly_rate_from_basic(basic: Decimal) -> Decimal:
     """
-    Consistent with UAE OT helper text: (monthly basic × 12) / 365 / 8 hours.
+    Consistent with payroll OT: monthly basic / 30 / 8 hours.
     """
     if not basic or basic <= 0:
         return Decimal('0.00')
-    hourly = (Decimal(basic) * Decimal('12')) / Decimal('365') / Decimal('8')
+    hourly = Decimal(basic) / Decimal('30') / Decimal('8')
     return hourly.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 

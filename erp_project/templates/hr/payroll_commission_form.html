@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% block extra_css %}
+<style>
+.payroll-commission-employee-select2-dropdown {
+    min-width: 18rem !important;
+    z-index: 1060;
+}
+.payroll-commission-employee-select2-dropdown .select2-search__field {
+    width: 100% !important;
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-header mb-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-2">
+            <li class="breadcrumb-item"><a href="{% url 'hr:payroll_list' %}">Payroll</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'hr:payroll_commission_list' %}">Commission</a></li>
+            <li class="breadcrumb-item active">{{ title }}</li>
+        </ol>
+    </nav>
+    <h4 class="mb-0 fw-bold">{{ title }}</h4>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-transparent py-3">
+        <h6 class="mb-0 fw-semibold">Commission details</h6>
+    </div>
+    <div class="card-body">
+        <form method="post">{% csrf_token %}
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+            <div class="row g-3">
+                <div class="col-lg-6">
+                    <label class="form-label" for="{{ form.employee.id_for_label }}">{{ form.employee.label }} <span class="text-danger">*</span></label>
+                    {% if form.employee.errors %}<div class="text-danger small mb-1">{{ form.employee.errors|join:", " }}</div>{% endif %}
+                    {{ form.employee }}
+                </div>
+                <div class="col-lg-3">
+                    <label class="form-label" for="{{ form.month.id_for_label }}">{{ form.month.label }} <span class="text-danger">*</span></label>
+                    {% if form.month.errors %}<div class="text-danger small mb-1">{{ form.month.errors|join:", " }}</div>{% endif %}
+                    {{ form.month }}
+                </div>
+                <div class="col-lg-3">
+                    <label class="form-label" for="{{ form.amount.id_for_label }}">{{ form.amount.label }} <span class="text-danger">*</span></label>
+                    {% if form.amount.errors %}<div class="text-danger small mb-1">{{ form.amount.errors|join:", " }}</div>{% endif %}
+                    {{ form.amount }}
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>
+                    {% if form.description.errors %}<div class="text-danger small mb-1">{{ form.description.errors|join:", " }}</div>{% endif %}
+                    {{ form.description }}
+                </div>
+            </div>
+            <p class="text-muted small mt-3 mb-3">If no draft payroll exists for this employee and month, one will be created automatically. Commission is added to payroll allowances and net salary.</p>
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Save commission</button>
+                <a href="{% url 'hr:payroll_commission_list' %}" class="btn btn-light">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const PAYROLL_COMMISSION_EMPLOYEE_SEARCH_URL = '{% url "hr:employee_picker_search" %}';
+
+function seedPayrollCommissionEmployeeSelect(el, selectedId, selectedLabel) {
+  el.innerHTML = '';
+  el.appendChild(new Option('', '— Select employee —', false, false));
+  if (selectedId) {
+    el.appendChild(new Option(selectedLabel || String(selectedId), String(selectedId), true, true));
+  }
+}
+
+function appendPayrollCommissionEmployeeOptions(el, results, selectedId) {
+  if (!Array.isArray(results) || !results.length) return;
+  const selected = selectedId != null && selectedId !== '' ? String(selectedId) : '';
+  results.forEach(function (row) {
+    const id = String(row.id);
+    if (selected && id === selected) return;
+    el.appendChild(new Option(row.text || row.name || id, id, false, false));
+  });
+}
+
+function triggerPayrollCommissionEmployeeSelect2AjaxSearch() {
+  setTimeout(function () {
+    const search = document.querySelector('.payroll-commission-employee-select2-dropdown .select2-search__field')
+      || document.querySelector('.select2-container--open .select2-search__field');
+    if (!search) return;
+    const $search = jQuery(search);
+    if (!$search.val()) {
+      $search.val(' ').trigger('input');
+      $search.val('').trigger('input');
+    } else {
+      $search.trigger('input');
+    }
+  }, 50);
+}
+
+function mountPayrollCommissionEmployeeSelect2(el) {
+  const $el = jQuery(el);
+  $el.select2({
+    theme: 'bootstrap-5',
+    width: '100%',
+    dropdownParent: jQuery(document.body),
+    allowClear: false,
+    minimumInputLength: 0,
+    dropdownCssClass: 'payroll-commission-employee-select2-dropdown',
+    placeholder: 'Search by employee code or name…',
+    ajax: {
+      url: PAYROLL_COMMISSION_EMPLOYEE_SEARCH_URL,
+      dataType: 'json',
+      delay: 200,
+      cache: true,
+      data: function (params) {
+        return { q: params.term || '', selected: $el.val() || '' };
+      },
+      processResults: function (data) {
+        return { results: (data && data.results) ? data.results : [] };
+      },
+    },
+    language: {
+      inputTooShort: function () { return 'Type to search employees…'; },
+      noResults: function () { return 'No matching employees'; },
+      searching: function () { return 'Searching…'; },
+    },
+  });
+  $el.off('select2:open.payrollCommissionEmployeeAjax').on('select2:open.payrollCommissionEmployeeAjax', triggerPayrollCommissionEmployeeSelect2AjaxSearch);
+  const current = el.value || '';
+  if (current) {
+    $el.val(current).trigger('change.select2');
+  }
+}
+
+function initPayrollCommissionEmployeeSelect2() {
+  const el = document.getElementById('id_employee');
+  if (!el || typeof jQuery === 'undefined' || !jQuery.fn.select2 || el.disabled) return;
+  const $el = jQuery(el);
+  if ($el.data('select2')) {
+    $el.select2('destroy');
+  }
+  const current = el.value || '';
+  const label = el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : '';
+  seedPayrollCommissionEmployeeSelect(el, current, label);
+  jQuery.getJSON(PAYROLL_COMMISSION_EMPLOYEE_SEARCH_URL, { q: '', selected: current || '' })
+    .done(function (data) {
+      appendPayrollCommissionEmployeeOptions(el, data.results || [], current);
+      mountPayrollCommissionEmployeeSelect2(el);
+    })
+    .fail(function () {
+      mountPayrollCommissionEmployeeSelect2(el);
+    });
+}
+
+jQuery(function () {
+  initPayrollCommissionEmployeeSelect2();
+});
+</script>
+{% endblock %}

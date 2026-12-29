@@ -14,6 +14,10 @@ TERMINATION_CONTRACT_END = 'contract_end'
 FULL_ENTITLEMENT_TERMINATIONS = frozenset(
     {TERMINATION_TERMINATED, TERMINATION_REDUNDANCY, TERMINATION_CONTRACT_END}
 )
+# Total salary at or below this amount uses full package; above it uses basic only.
+GRATUITY_FULL_SALARY_THRESHOLD = Decimal('2500.00')
+WAGE_BASIS_FULL_SALARY = 'full_salary'
+WAGE_BASIS_BASIC = 'basic'
 
 
 def _quantize(value: Decimal) -> Decimal:
@@ -66,13 +70,44 @@ def _resignation_adjustment_factor(
     return Decimal('1')
 
 
+def employee_gratuity_salary_basis(employee) -> dict:
+    """
+    Employee salary for gratuity: basic + salary-template allowances.
+
+    Total salary <= AED 2,500 uses the full package. Total salary above
+    AED 2,500 uses basic salary only.
+    """
+    from apps.hr.salary_payroll_utils import template_allowances_total
+
+    basic = (getattr(employee, 'basic_salary', None) or Decimal('0')).quantize(Decimal('0.01'))
+    template = getattr(employee, 'salary_template', None)
+    if basic <= 0 and template is not None:
+        basic = (getattr(template, 'basic_salary', None) or Decimal('0')).quantize(Decimal('0.01'))
+    allowances = template_allowances_total(template) if template is not None else Decimal('0.00')
+    total = (basic + allowances).quantize(Decimal('0.01'))
+    if total <= GRATUITY_FULL_SALARY_THRESHOLD:
+        wage = total
+        basis = WAGE_BASIS_FULL_SALARY
+    else:
+        wage = basic
+        basis = WAGE_BASIS_BASIC
+    return {
+        'basic_salary': basic,
+        'allowances': allowances,
+        'total_salary': total,
+        'gratuity_salary': wage,
+        'gratuity_salary_basis': basis,
+    }
+
+
 def calculate_uae_gratuity(employee, as_of_date=None, termination_type=None) -> dict:
     """
     Compute UAE EOSG for an employee. Returns amounts in AED; live calculation only.
     UAE nationals are excluded (GPSSA applies instead).
     """
     as_of = as_of_date or date.today()
-    basic = (getattr(employee, 'basic_salary', None) or Decimal('0')).quantize(Decimal('0.01'))
+    salary = employee_gratuity_salary_basis(employee)
+    wage = salary['gratuity_salary']
 
     if getattr(employee, 'is_uae_national', False):
         return {
@@ -89,11 +124,12 @@ def calculate_uae_gratuity(employee, as_of_date=None, termination_type=None) -> 
             'cap_applied': False,
             'cap_amount': Decimal('0.00'),
             'as_of_date': as_of,
+            **salary,
         }
 
     join = getattr(employee, 'date_of_joining', None)
     years = years_of_service_decimal(join, as_of)
-    daily_rate = _quantize(basic / Decimal('30')) if basic else Decimal('0.00')
+    daily_rate = _quantize(wage / Decimal('30')) if wage else Decimal('0.00')
 
     if years < Decimal('1'):
         raw_gratuity = Decimal('0.00')
@@ -104,7 +140,7 @@ def calculate_uae_gratuity(employee, as_of_date=None, termination_type=None) -> 
         remaining = _quantize(daily_rate * Decimal('30') * (years - Decimal('5')))
         raw_gratuity = _quantize(first_5 + remaining)
 
-    cap_amount = _quantize(basic * Decimal('24'))
+    cap_amount = _quantize(wage * Decimal('24'))
     cap_applied = raw_gratuity > cap_amount
     gratuity_capped = min(raw_gratuity, cap_amount) if raw_gratuity else Decimal('0.00')
 
@@ -124,23 +160,25 @@ def calculate_uae_gratuity(employee, as_of_date=None, termination_type=None) -> 
         'cap_amount': cap_amount,
         'as_of_date': as_of,
         'termination_type': (termination_type or TERMINATION_TERMINATED).strip().lower(),
+        **salary,
     }
 
 
 def calculate_monthly_gratuity_provision(employee, as_of_date=None) -> Decimal:
     """
     Employer monthly gratuity provision (informational, not deducted from net pay).
-    <5 years: (basic/30)*21/12  |  >=5 years: (basic/30)*30/12
+    Uses the same salary basis as EOSG.
+    <5 years: (wage/30)*21/12  |  >=5 years: (wage/30)*30/12
     """
     if getattr(employee, 'is_uae_national', False):
         return Decimal('0.00')
 
     as_of = as_of_date or date.today()
-    basic = (getattr(employee, 'basic_salary', None) or Decimal('0')).quantize(Decimal('0.01'))
-    if basic <= 0:
+    wage = employee_gratuity_salary_basis(employee)['gratuity_salary']
+    if wage <= 0:
         return Decimal('0.00')
 
-    daily_rate = basic / Decimal('30')
+    daily_rate = wage / Decimal('30')
     years = years_of_service_decimal(getattr(employee, 'date_of_joining', None), as_of)
     if years >= Decimal('5'):
         monthly = daily_rate * Decimal('30') / Decimal('12')

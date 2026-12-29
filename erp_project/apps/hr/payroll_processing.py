@@ -23,14 +23,16 @@ from apps.hr.leave_payroll_deductions import (
     tiered_sick_leave_deduction,
     unpaid_leave_working_days_in_month_strict,
 )
+from apps.hr.leave_utils import _daterange, is_company_weekend
 from apps.hr.salary_payroll_utils import (
     structural_allowances_total,
     total_salary_for_daily_rate,
     working_days_divisor_from_settings,
 )
-from apps.hr.models import Payroll
+from apps.hr.models import LeaveRequest, Payroll
 from apps.hr.models_extended import (
     AdvanceRepayment,
+    AttendanceRecord,
     AttendanceSettings,
     AttendanceSummary,
     EmployeeAdvance,
@@ -77,17 +79,148 @@ def _month_first(d: date) -> date:
     return date(d.year, d.month, 1)
 
 
-def validate_attendance_finalized_for_payroll(payroll):
-    """Block payroll processing until the employee's monthly attendance summary is finalized."""
-    from django.core.exceptions import ValidationError
+def month_label(month_start: date) -> str:
+    return month_start.strftime('%B %Y')
 
+
+def month_has_attendance_records(month_start: date) -> bool:
+    """True when any active attendance row exists in the calendar month."""
+    month_start = _month_first(month_start)
+    return AttendanceRecord.objects.filter(
+        date__year=month_start.year,
+        date__month=month_start.month,
+        is_active=True,
+    ).exists()
+
+
+def employee_has_attendance_records(employee, month_start: date) -> bool:
+    month_start = _month_first(month_start)
+    return AttendanceRecord.objects.filter(
+        employee=employee,
+        date__year=month_start.year,
+        date__month=month_start.month,
+        is_active=True,
+    ).exists()
+
+
+def _approved_leave_dates(employee, month_start: date, month_end: date) -> set[date]:
+    dates: set[date] = set()
+    qs = LeaveRequest.objects.filter(
+        employee=employee,
+        status='approved',
+        is_active=True,
+        start_date__lte=month_end,
+        end_date__gte=month_start,
+    )
+    for lr in qs:
+        start = max(lr.start_date, month_start)
+        end = min(lr.end_date, month_end)
+        for d in _daterange(start, end):
+            if not is_company_weekend(d):
+                dates.add(d)
+    return dates
+
+
+def payroll_absent_days_from_attendance(employee, month_start: date) -> Decimal:
+    """
+    Absent days for payroll drafts: explicit Absent, half day as 0.5, and working days
+    with no attendance mark. Sundays, public holidays, approved leave, and days before
+    joining are not counted as absent.
+    """
+    from apps.hr.attendance_utils import holiday_on_date_for_employee
+
+    month_start = _month_first(month_start)
+    _, last = monthrange(month_start.year, month_start.month)
+    month_end = date(month_start.year, month_start.month, last)
+    join = getattr(employee, 'date_of_joining', None)
+    leave_dates = _approved_leave_dates(employee, month_start, month_end)
+
+    records_by_date: dict[date, list] = {}
+    for rec in AttendanceRecord.objects.filter(
+        employee=employee,
+        date__gte=month_start,
+        date__lte=month_end,
+        is_active=True,
+    ):
+        records_by_date.setdefault(rec.date, []).append(rec)
+
+    absent = Decimal('0')
+    for d in _daterange(month_start, month_end):
+        if join and d < join:
+            continue
+        if is_company_weekend(d):
+            continue
+        if holiday_on_date_for_employee(d, employee):
+            continue
+        if d in leave_dates:
+            continue
+        recs = records_by_date.get(d) or []
+        if not recs:
+            absent += Decimal('1')
+            continue
+        statuses = {(r.status or '').lower() for r in recs}
+        if statuses & {'present', 'late'} or any(r.check_in for r in recs):
+            if 'half_day' in statuses and not (statuses & {'present', 'late'}):
+                absent += Decimal('0.5')
+            continue
+        if 'half_day' in statuses:
+            absent += Decimal('0.5')
+            continue
+        if statuses <= {'weekend', 'holiday'}:
+            continue
+        absent += Decimal('1')
+    return absent.quantize(Decimal('0.01'))
+
+
+def payroll_late_count_from_attendance(employee, month_start: date) -> int:
+    month_start = _month_first(month_start)
+    return (
+        AttendanceRecord.objects.filter(
+            employee=employee,
+            date__year=month_start.year,
+            date__month=month_start.month,
+            is_active=True,
+            status='late',
+        )
+        .values('date')
+        .distinct()
+        .count()
+    )
+
+
+def attendance_payroll_block_message(payroll) -> str | None:
+    """User-facing reason payroll cannot be processed, or None when attendance is ready."""
     month_start = _month_first(payroll.month)
+    label = month_label(month_start)
+    if not month_has_attendance_records(month_start):
+        return f'No attendance recorded for {label}.'
+    if not employee_has_attendance_records(payroll.employee, month_start):
+        return f'No attendance recorded for {payroll.employee.full_name} for {label}.'
     summary = AttendanceSummary.objects.filter(employee=payroll.employee, month=month_start).first()
     if not summary or not summary.is_finalized:
-        raise ValidationError(
-            f'Attendance summary for {payroll.employee.full_name} '
-            f'({month_start.strftime("%B %Y")}) must be finalized before processing payroll.'
+        return (
+            f'Attendance for {label} is not finalized. '
+            f'Generate and finalize the monthly attendance summary before processing payroll.'
         )
+    return None
+
+
+def validate_attendance_finalized_for_payroll(payroll):
+    """Block payroll processing until attendance for the month is recorded and finalized."""
+    from django.core.exceptions import ValidationError
+
+    message = attendance_payroll_block_message(payroll)
+    if message:
+        raise ValidationError(message)
+
+
+def validation_error_text(exc) -> str:
+    """Plain text from ValidationError (Django's str() wraps messages in a list)."""
+    from django.core.exceptions import ValidationError
+
+    if isinstance(exc, ValidationError):
+        return ' '.join(str(m) for m in exc.messages)
+    return str(exc)
 
 
 def _years_of_service(join: date | None, as_of: date) -> Decimal:
@@ -121,7 +254,12 @@ def apply_payroll_computations(payroll: Payroll) -> None:
 
     payroll.refresh_from_db()
     # HR-entered misc deductions (loans etc.) from draft form — added on top of auto-calculated lines.
-    manual_misc = (payroll.deductions or Decimal('0')).quantize(Decimal('0.01'))
+    from apps.hr.payroll_deductions import total_manual_deductions_amount
+
+    if payroll.deduction_lines.exists():
+        manual_misc = total_manual_deductions_amount(payroll)
+    else:
+        manual_misc = (payroll.deductions or Decimal('0')).quantize(Decimal('0.01'))
 
     PayrollAllowanceLine.objects.filter(
         payroll=payroll,
@@ -143,7 +281,11 @@ def apply_payroll_computations(payroll: Payroll) -> None:
     kc = KSACompliance.objects.filter(employee=emp).first()
 
     month_start = _month_first(payroll.month)
-    summary = AttendanceSummary.objects.filter(employee=emp, month=month_start).first()
+    from apps.hr.attendance_utils import recalculate_summary_for_employee_month
+
+    summary = recalculate_summary_for_employee_month(
+        emp, month_start.year, month_start.month, skip_if_finalized=True
+    )
     att_set = AttendanceSettings.objects.get_or_create(pk=1)[0]
 
     wd = working_days_divisor_from_settings(settings)
@@ -151,65 +293,60 @@ def apply_payroll_computations(payroll: Payroll) -> None:
     total_pkg = total_salary_for_daily_rate(payroll)
     per_day = (total_pkg / Decimal(wd)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-    finalized = bool(summary and summary.is_finalized)
+    absent_days = payroll_absent_days_from_attendance(emp, month_start)
+    absent_amt = (per_day * absent_days).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    if absent_days > 0:
+        PayrollDeductionLine.objects.create(
+            payroll=payroll,
+            code=PayrollDeductionLine.CODE_ABSENT,
+            label=f'Absent Deduction ({absent_days} days @ AED {per_day}/day)',
+            amount=absent_amt,
+        )
 
-    if finalized:
-        absent_days = int(summary.total_absent or 0)
-        absent_amt = (per_day * Decimal(absent_days)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        if absent_days > 0:
-            PayrollDeductionLine.objects.create(
+    late_count = payroll_late_count_from_attendance(emp, month_start)
+    late_amt = (att_set.late_deduction_amount * Decimal(late_count)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    if late_count > 0 and att_set.late_deduction_amount > 0:
+        PayrollDeductionLine.objects.create(
+            payroll=payroll,
+            code=PayrollDeductionLine.CODE_LATE,
+            label=f'Late ({late_count}x)',
+            amount=late_amt,
+        )
+
+    if entity == 'uae':
+        from apps.hr.overtime_payroll import compute_uae_overtime_allowance_for_month
+
+        ot_amt, ot_desc, _ot_h = compute_uae_overtime_allowance_for_month(
+            employee=emp,
+            month_first=month_start,
+            basic_salary=basic,
+            att_set=att_set,
+        )
+        if ot_amt > 0 and ot_desc:
+            PayrollAllowanceLine.objects.create(
                 payroll=payroll,
-                code=PayrollDeductionLine.CODE_ABSENT,
-                label=f'Absent Deduction ({absent_days} days @ AED {per_day}/day)',
-                amount=absent_amt,
+                code=PayrollAllowanceLine.CODE_OVERTIME,
+                description=ot_desc,
+                amount=ot_amt,
+                is_taxable=False,
+                source=PayrollAllowanceLine.SOURCE_ATTENDANCE,
             )
-
-        late_count = summary.total_late if summary else 0
-        late_amt = (att_set.late_deduction_amount * Decimal(late_count)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        if late_count > 0 and att_set.late_deduction_amount > 0:
-            PayrollDeductionLine.objects.create(
-                payroll=payroll,
-                code=PayrollDeductionLine.CODE_LATE,
-                label=f'Late ({late_count}x)',
-                amount=late_amt,
-            )
-
-        if entity == 'uae':
-            from apps.hr.overtime_payroll import compute_uae_overtime_allowance_for_month
-
-            ot_amt, ot_desc, _ot_h = compute_uae_overtime_allowance_for_month(
-                employee=emp,
-                month_first=month_start,
-                basic_salary=basic,
-                att_set=att_set,
-            )
-            if ot_amt > 0 and ot_desc:
-                PayrollAllowanceLine.objects.create(
-                    payroll=payroll,
-                    code=PayrollAllowanceLine.CODE_OVERTIME,
-                    description=ot_desc,
-                    amount=ot_amt,
-                    is_taxable=False,
-                    source=PayrollAllowanceLine.SOURCE_ATTENDANCE,
-                )
-        else:
-            wh_day = att_set.working_hours_per_day or Decimal('9')
-            hourly_equiv = (per_day / wh_day).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
-            ot_hours = summary.total_overtime_hours if summary else Decimal('0')
-            ot_amt = (
-                (ot_hours or Decimal('0')) * hourly_equiv * (att_set.overtime_rate_multiplier or Decimal('1'))
-            ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            if ot_amt > 0:
-                PayrollAllowanceLine.objects.create(
-                    payroll=payroll,
-                    code=PayrollAllowanceLine.CODE_OVERTIME,
-                    description='Overtime (attendance)',
-                    amount=ot_amt,
-                    is_taxable=False,
-                    source=PayrollAllowanceLine.SOURCE_ATTENDANCE,
-                )
     else:
-        late_count = 0
+        wh_day = att_set.working_hours_per_day or Decimal('9')
+        hourly_equiv = (per_day / wh_day).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
+        ot_hours = summary.total_overtime_hours if summary else Decimal('0')
+        ot_amt = (
+            (ot_hours or Decimal('0')) * hourly_equiv * (att_set.overtime_rate_multiplier or Decimal('1'))
+        ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        if ot_amt > 0:
+            PayrollAllowanceLine.objects.create(
+                payroll=payroll,
+                code=PayrollAllowanceLine.CODE_OVERTIME,
+                description='Overtime (attendance)',
+                amount=ot_amt,
+                is_taxable=False,
+                source=PayrollAllowanceLine.SOURCE_ATTENDANCE,
+            )
 
     ul_days = unpaid_leave_working_days_in_month_strict(emp, month_start)
     unpaid_amt = (per_day * ul_days).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
@@ -464,18 +601,15 @@ def estimate_payroll_deductions_preview(
     finalized = bool(summary and summary.is_finalized)
     per_day = (total_pkg / Decimal(wd)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-    absent_amt = Decimal('0')
-    late_amt = Decimal('0')
+    absent_days = payroll_absent_days_from_attendance(emp, month_start)
+    absent_amt = (per_day * absent_days).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    late_count = payroll_late_count_from_attendance(emp, month_start)
+    late_amt = (att_set.late_deduction_amount * Decimal(late_count)).quantize(
+        Decimal('0.01'), rounding=ROUND_HALF_UP
+    )
     unpaid_amt = Decimal('0')
     half_amt = Decimal('0')
     tier_amt = Decimal('0')
-    if finalized:
-        absent_days = int(summary.total_absent or 0)
-        absent_amt = (per_day * Decimal(absent_days)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        late_count = summary.total_late if summary else 0
-        late_amt = (att_set.late_deduction_amount * Decimal(late_count)).quantize(
-            Decimal('0.01'), rounding=ROUND_HALF_UP
-        )
     ul_days = unpaid_leave_working_days_in_month_strict(emp, month_start)
     unpaid_amt = (per_day * ul_days).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
     half_amt, _ = half_pay_leave_deduction(emp, month_start, per_day)
