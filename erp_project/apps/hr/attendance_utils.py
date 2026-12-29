@@ -1,4 +1,4 @@
-"""Attendance auto-calculations, UAE Fri–Sat weekend, holidays, monthly aggregates."""
+"""Attendance auto-calculations, Sunday weekly holiday, public holidays, monthly aggregates."""
 from __future__ import annotations
 
 from calendar import monthrange
@@ -7,13 +7,14 @@ from decimal import Decimal
 
 from django.db.models import Count, Q, Sum
 
+from apps.hr.leave_utils import is_company_weekend
 from apps.hr.models import Employee
 from apps.hr.models_extended import AttendanceRecord, AttendanceSettings, AttendanceSummary, Holiday
 
 
 def is_uae_weekend(d: date) -> bool:
-    """UAE/KSA weekend: Friday & Saturday (weekday 4,5 Mon=0)."""
-    return d.weekday() in (4, 5)
+    """Weekly holiday: Sunday only (weekday 6, Mon=0). Saturday is a working day."""
+    return is_company_weekend(d)
 
 
 def is_uae_working_day(d: date) -> bool:

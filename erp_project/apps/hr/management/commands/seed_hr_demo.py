@@ -209,7 +209,7 @@ class Command(BaseCommand):
         for emp in employees:
             for offset in range(14, 0, -1):
                 day = today - timedelta(days=offset)
-                if day.weekday() >= 5:
+                if day.weekday() == 6:
                     continue
                 status = 'present'
                 check_in = time(8, 55)

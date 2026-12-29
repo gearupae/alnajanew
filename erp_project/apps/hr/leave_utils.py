@@ -1,8 +1,16 @@
-"""UAE weekend Fri–Sat working-day helpers for leave calculations."""
+"""Company weekend helpers for leave calculations. Al Najah weekly holiday is Sunday only."""
 from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
+
+# Monday=0 … Sunday=6. Saturday is a working day.
+WEEKEND_WEEKDAYS = (6,)
+
+
+def is_company_weekend(d: date) -> bool:
+    """True when the date is the weekly holiday (Sunday)."""
+    return d.weekday() in WEEKEND_WEEKDAYS
 
 
 def _daterange(start: date, end: date):
@@ -13,16 +21,16 @@ def _daterange(start: date, end: date):
 
 
 def count_uae_working_days(start: date, end: date, *, half_day: bool = False) -> Decimal:
-    """Count weekdays excluding Friday (4) and Saturday (5); Mon=0."""
+    """Count days excluding Sunday (weekday 6); Mon=0."""
     if end < start:
         return Decimal('0')
     if half_day and start == end:
-        if start.weekday() in (4, 5):
+        if is_company_weekend(start):
             return Decimal('0')
         return Decimal('0.5')
     total = Decimal('0')
     for d in _daterange(start, end):
-        if d.weekday() in (4, 5):
+        if is_company_weekend(d):
             continue
         total += Decimal('1')
     return total.quantize(Decimal('0.01'))
@@ -39,9 +47,9 @@ def inclusive_end_date_for_uae_working_days(start: date, target_wd: Decimal) -> 
 
 
 def compute_return_date(end: date) -> date:
-    """First working day after end_date (skip Fri/Sat)."""
+    """First working day after end_date (skip Sunday)."""
     d = end + timedelta(days=1)
-    while d.weekday() in (4, 5):
+    while is_company_weekend(d):
         d += timedelta(days=1)
     return d
 

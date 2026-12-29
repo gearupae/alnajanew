@@ -1,6 +1,6 @@
 /**
  * Leave apply UX: employee context fetch, eligible leave types, balance strip,
- * UAE Fri–Sat working days, overlap + overflow validation (mirrors backend rules via API flags).
+ * Sunday weekly holiday working days, overlap + overflow validation (mirrors backend rules via API flags).
  */
 (function () {
   'use strict';
@@ -27,7 +27,7 @@
     var cur = new Date(start.getTime());
     while (cur <= end) {
       var pw = pythonWeekday(cur);
-      if (pw !== 4 && pw !== 5) n += 1;
+      if (pw !== 6) n += 1;
       cur.setDate(cur.getDate() + 1);
     }
     return n;

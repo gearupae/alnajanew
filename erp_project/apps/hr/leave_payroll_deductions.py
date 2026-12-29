@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 from apps.hr.leave_context_service import location_matches_employee
-from apps.hr.leave_utils import _daterange, count_uae_working_days
+from apps.hr.leave_utils import _daterange, count_uae_working_days, is_company_weekend
 from apps.hr.models import LeaveRequest, LeaveType
 
 
@@ -78,8 +78,8 @@ def half_pay_leave_deduction(
 
 
 def _is_payroll_working_day(d: date, loc: str) -> bool:
-    """Fri/Sat off (UAE-style weekend in this codebase)."""
-    if d.weekday() in (4, 5):
+    """Sunday off. Saturday is a working day."""
+    if is_company_weekend(d):
         return False
     return True
 
