@@ -424,7 +424,7 @@ def attendance_record_lookup(request):
     ad = parse_attendance_lookup_date(d_raw)
     if not ad:
         return JsonResponse({'ok': False, 'error': 'Invalid date.'}, status=400)
-    rec = AttendanceRecord.objects.filter(employee=emp, date=ad).first()
+    rec = AttendanceRecord.objects.select_related('project').filter(employee=emp, date=ad).first()
     mf = date(ad.year, ad.month, 1)
     qs = AttendanceRecord.objects.filter(employee=emp, date__year=ad.year, date__month=ad.month)
     agg = qs.aggregate(
@@ -459,6 +459,9 @@ def attendance_record_lookup(request):
             'notes': rec.notes,
             'source': rec.source,
             'project_id': rec.project_id,
+            'project_label': (
+                f'{rec.project.project_code} — {rec.project.name}' if rec.project else ''
+            ),
         }
     return JsonResponse(data)
 

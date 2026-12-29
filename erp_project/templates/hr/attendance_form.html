@@ -18,6 +18,16 @@
         font-size: 1rem;
         margin-bottom: 0.35rem;
     }
+    .attendance-project-select2-dropdown {
+        min-width: 18rem !important;
+        z-index: 1060;
+    }
+    .attendance-project-select2-dropdown .select2-search__field {
+        width: 100% !important;
+    }
+    #attendance-mark-form .select2-container {
+        width: 100% !important;
+    }
 </style>
 {% endblock %}
 {% block content %}
@@ -249,14 +259,13 @@
           var notes = document.getElementById('id_notes');
           var src = document.getElementById('id_source');
           var ott = document.getElementById('id_overtime_type');
-          var prj = document.getElementById('id_project');
           if (cin && data.record.check_in) cin.value = data.record.check_in.slice(0, 5);
           if (cout && data.record.check_out) cout.value = data.record.check_out.slice(0, 5);
           if (st) st.value = data.record.status;
           if (ott && data.record.overtime_type) ott.value = data.record.overtime_type;
           if (notes) notes.value = data.record.notes || '';
           if (src) src.value = data.record.source || 'manual';
-          if (prj) prj.value = data.record.project_id ? String(data.record.project_id) : '';
+          setAttendanceProject(data.record.project_id, data.record.project_label);
           if (blocked) showBlocked(data.blocked_message || defaultBlockedMsg);
         }
       })
@@ -281,5 +290,118 @@
     window.setTimeout(fetchCtx, 400);
   }
 })();
+
+const ATTENDANCE_PROJECT_SEARCH_URL = '{% url "projects:project_picker_search" %}';
+
+function setAttendanceProject(projectId, projectLabel) {
+  var prj = document.getElementById('id_project');
+  if (!prj) return;
+  var id = projectId ? String(projectId) : '';
+  if (id) {
+    var exists = Array.prototype.some.call(prj.options, function (opt) { return opt.value === id; });
+    if (!exists) {
+      prj.appendChild(new Option(projectLabel || id, id, true, true));
+    }
+  }
+  prj.value = id;
+  if (window.jQuery && jQuery(prj).data('select2')) {
+    jQuery(prj).val(id || null).trigger('change.select2');
+  }
+}
+
+function seedAttendanceProjectSelect(el, selectedId, selectedLabel) {
+  el.innerHTML = '';
+  var hasSelected = Boolean(selectedId);
+  el.appendChild(new Option('---------', '', !hasSelected, !hasSelected));
+  if (hasSelected) {
+    el.appendChild(new Option(selectedLabel || String(selectedId), String(selectedId), true, true));
+  }
+}
+
+function appendAttendanceProjectOptions(el, results, selectedId) {
+  if (!Array.isArray(results) || !results.length) return;
+  var selected = selectedId != null && selectedId !== '' ? String(selectedId) : '';
+  results.forEach(function (row) {
+    var id = String(row.id);
+    if (selected && id === selected) return;
+    el.appendChild(new Option(row.text || row.name || id, id, false, false));
+  });
+}
+
+function triggerAttendanceProjectSelect2AjaxSearch() {
+  setTimeout(function () {
+    var search = document.querySelector('.attendance-project-select2-dropdown .select2-search__field')
+      || document.querySelector('.select2-container--open .select2-search__field');
+    if (!search) return;
+    var $search = jQuery(search);
+    if (!$search.val()) {
+      $search.val(' ').trigger('input');
+      $search.val('').trigger('input');
+    } else {
+      $search.trigger('input');
+    }
+  }, 50);
+}
+
+function mountAttendanceProjectSelect2(el) {
+  var $el = jQuery(el);
+  $el.select2({
+    theme: 'bootstrap-5',
+    width: '100%',
+    dropdownParent: jQuery(document.body),
+    allowClear: true,
+    minimumInputLength: 0,
+    dropdownCssClass: 'attendance-project-select2-dropdown',
+    placeholder: 'Search by project code or name…',
+    ajax: {
+      url: ATTENDANCE_PROJECT_SEARCH_URL,
+      dataType: 'json',
+      delay: 200,
+      cache: true,
+      data: function (params) {
+        return { q: params.term || '', selected: $el.val() || '' };
+      },
+      processResults: function (data) {
+        return { results: (data && data.results) ? data.results : [] };
+      },
+    },
+    language: {
+      inputTooShort: function () { return 'Type to search projects…'; },
+      noResults: function () { return 'No matching projects'; },
+      searching: function () { return 'Searching…'; },
+    },
+  });
+  $el.off('select2:open.attendanceProjectAjax').on('select2:open.attendanceProjectAjax', triggerAttendanceProjectSelect2AjaxSearch);
+  var current = el.value || '';
+  if (current) {
+    $el.val(current).trigger('change.select2');
+  }
+}
+
+function initAttendanceProjectSelect2() {
+  var el = document.getElementById('id_project');
+  if (!el || typeof jQuery === 'undefined' || !jQuery.fn.select2 || el.disabled) return;
+  var $el = jQuery(el);
+  if ($el.data('select2')) {
+    $el.select2('destroy');
+  }
+  var current = el.value || '';
+  var label = el.selectedOptions && el.selectedOptions[0] && el.selectedOptions[0].value
+    ? el.selectedOptions[0].text
+    : '';
+  seedAttendanceProjectSelect(el, current, label);
+  jQuery.getJSON(ATTENDANCE_PROJECT_SEARCH_URL, { q: '', selected: current || '' })
+    .done(function (data) {
+      appendAttendanceProjectOptions(el, data.results || [], current);
+      mountAttendanceProjectSelect2(el);
+    })
+    .fail(function () {
+      mountAttendanceProjectSelect2(el);
+    });
+}
+
+jQuery(function () {
+  initAttendanceProjectSelect2();
+});
 </script>
 {% endblock %}

@@ -418,6 +418,9 @@ def project_picker_search(request):
         or PermissionChecker.has_permission(request.user, 'inventory', 'view')
         or PermissionChecker.has_permission(request.user, 'inventory', 'create')
         or PermissionChecker.has_permission(request.user, 'inventory', 'edit')
+        or PermissionChecker.has_permission(request.user, 'hr', 'view')
+        or PermissionChecker.has_permission(request.user, 'hr', 'create')
+        or PermissionChecker.has_permission(request.user, 'hr', 'edit')
     ):
         return JsonResponse({'results': []}, status=403)
 

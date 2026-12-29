@@ -415,6 +415,8 @@ class AttendanceRecordForm(forms.ModelForm):
         self.fields['project'].queryset = Project.objects.filter(is_active=True).order_by('project_code', 'name')
         self.fields['project'].required = False
         self.fields['project'].label = 'Project (labour / site)'
+        self.fields['project'].empty_label = '---------'
+        self.fields['project'].widget.attrs['data-placeholder'] = 'Search by project code or name…'
         for name, field in self.fields.items():
             if name in ('is_active',):
                 continue
