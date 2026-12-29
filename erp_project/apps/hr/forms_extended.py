@@ -227,9 +227,11 @@ class EmployeeAdvanceForm(forms.ModelForm):
             'approved_by',
             'date_issued',
             'repayment_months',
+            'funding_account',
             'notes',
         ]
         widgets = {
+            'funding_account': forms.Select(attrs={'class': 'form-select'}),
             'employee': forms.Select(attrs={'class': 'form-select'}),
             'advance_type': forms.Select(attrs={'class': 'form-select'}),
             'amount': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
@@ -259,6 +261,75 @@ class EmployeeAdvanceForm(forms.ModelForm):
         self.fields['approved_by'].empty_label = '— None —'
         _df = ['%Y-%m-%d', '%d/%m/%Y', '%m/%d/%Y']
         self.fields['date_issued'].input_formats = _df
+        from apps.finance.models import BankAccount
+
+        self.fields['funding_account'].queryset = BankAccount.objects.filter(is_active=True).order_by('kind', 'name')
+        self.fields['funding_account'].label = 'Paid from (bank / cash)'
+        self.fields['funding_account'].required = not self.instance.is_opening_balance
+        self.fields['funding_account'].label_from_instance = _bank_account_label
+
+
+def _bank_account_label(ba):
+    return f"{ba.name} ({'Cash' if ba.kind == 'cash' else 'Bank'})"
+
+
+class AdvanceDirectRepaymentForm(forms.Form):
+    """Employee returns (part of) an advance in cash / bank, outside payroll."""
+
+    METHOD_CHOICES = [('bank', 'Bank'), ('cash', 'Cash')]
+
+    amount = forms.DecimalField(
+        max_digits=15, decimal_places=2, min_value=Decimal('0.01'),
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0.01'}),
+    )
+    date = forms.DateField(
+        widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
+        input_formats=['%Y-%m-%d', '%d/%m/%Y'],
+    )
+    method = forms.ChoiceField(choices=METHOD_CHOICES, widget=forms.Select(attrs={'class': 'form-select'}))
+    payment_account = forms.ModelChoiceField(
+        queryset=None, label='Received into', empty_label='— Select bank / cash account —',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        error_messages={
+            'required': 'Select the bank / cash account the repayment was received into.',
+            'invalid_choice': 'Choose an active bank / cash account.',
+        },
+    )
+    notes = forms.CharField(required=False, widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
+
+    def __init__(self, *args, advance=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        from apps.hr.advance_accounting import default_repayment_accounts, repayment_accounts
+
+        self.advance = advance
+        accounts = repayment_accounts()
+        self.fields['payment_account'].queryset = accounts
+        # Used by the page to list the method's accounts and pick its default.
+        self.account_options = {
+            'kinds': {str(a.pk): a.kind for a in accounts},
+            'defaults': default_repayment_accounts(),
+        }
+        self.initial.setdefault(
+            'payment_account', self.account_options['defaults'].get(self.initial.get('method')),
+        )
+        self.fields['payment_account'].label_from_instance = _bank_account_label
+        if advance is not None:
+            self.fields['amount'].widget.attrs['max'] = str(advance.amount_remaining)
+
+    def clean(self):
+        cleaned = super().clean()
+        acct, method, amount = cleaned.get('payment_account'), cleaned.get('method'), cleaned.get('amount')
+        if acct and method and acct.kind != method:
+            self.add_error('payment_account', f'Choose a {method} account for a {method} repayment.')
+        if self.advance is not None and amount is not None and amount > self.advance.amount_remaining:
+            self.add_error(
+                'amount', f'Cannot exceed the remaining balance ({self.advance.amount_remaining:,.2f}).'
+            )
+        return cleaned
+
+
+class AdvanceRepaymentReversalForm(forms.Form):
+    reason = forms.CharField(widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
 
 
 class AttendanceSettingsForm(forms.ModelForm):

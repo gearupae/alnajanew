@@ -1,0 +1,269 @@
+{# Item → Brand → Size picker. Include once per page, then call VariantPicker.attach(selectEl) #}
+{# after a line's existing item <select> is initialised. The original select stays the source #}
+{# of truth (it is submitted and its change handlers fill price/VAT/stock); it is only hidden. #}
+<style>
+    /* Item, Brand and Size always sit side by side on one line; narrow screens scroll the table. */
+    .vp-wrap { display: flex; flex-wrap: nowrap; align-items: stretch; gap: .25rem; min-width: 25rem; }
+    .vp-wrap > .select2-container, .vp-wrap > select { flex: 1 1 0; min-width: 0; }
+    .vp-wrap > .vp-item, .vp-wrap > .vp-item + .select2-container { flex-grow: 1.7; }
+    .vp-wrap .select2-selection--single .select2-selection__rendered {
+        display: block !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis;
+    }
+    .vp-wrap > .vp-item + .select2-container .select2-selection__rendered { padding-right: 2.6rem !important; }
+    .vp-hidden-original + .select2-container { display: none !important; }
+    .vp-opt-meta { font-size: .75rem; color: #6b7280; }
+</style>
+<script>
+window.VariantPicker = (function () {
+    const URL = '{% url "inventory:item_variant_catalog" %}';
+    const loads = {};
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function qtyText(v) {
+        if (!v || v.item_type === 'service') return '';
+        const n = Number(v.available_qty);
+        if (!Number.isFinite(n)) return '';
+        return 'stock ' + (Math.abs(n - Math.round(n)) < 0.0001 ? Math.round(n) : n);
+    }
+
+    /** Catalog grouped as products (variants by brand/size); items without a product are their own group. */
+    function load(itemType) {
+        const key = itemType || 'all';
+        if (!loads[key]) {
+            const url = URL + (itemType ? ('?item_type=' + encodeURIComponent(itemType)) : '');
+            loads[key] = fetch(url, { credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    const byId = {}, groups = [], byKey = {};
+                    (data.results || []).forEach(function (r) {
+                        byId[String(r.id)] = r;
+                        const gk = r.product_id ? ('p' + r.product_id) : ('i' + r.id);
+                        let g = byKey[gk];
+                        if (!g) {
+                            g = { key: gk, name: r.product_id ? r.product : r.name, item_type: r.item_type, variants: [], hay: '' };
+                            byKey[gk] = g;
+                            groups.push(g);
+                        }
+                        g.variants.push(r);
+                        g.hay += ' ' + [g.name, r.item_code, r.name, r.brand, r.size, r.legacy_codes].join(' ').toLowerCase();
+                    });
+                    groups.sort(function (a, b) { return a.name.localeCompare(b.name); });
+                    groups.forEach(function (g) {
+                        g.brands = [];
+                        g.variants.forEach(function (v) { if (g.brands.indexOf(v.brand || '') === -1) g.brands.push(v.brand || ''); });
+                        g.qty = g.variants.reduce(function (s, v) { return s + (Number(v.available_qty) || 0); }, 0);
+                    });
+                    return { byId: byId, groups: groups, byKey: byKey };
+                });
+        }
+        return loads[key];
+    }
+
+    function groupText(g) {
+        if (g.variants.length === 1 && !g.variants[0].product_id) return g.variants[0].item_code + ' — ' + g.name;
+        return g.name;
+    }
+    // Select2 treats an empty value as "nothing chosen", so unbranded variants need a real value.
+    const NO_BRAND = '__none__';
+    function brandValue(b) { return b || NO_BRAND; }
+    function brandLabel(b) { return b && b !== NO_BRAND ? b : '(no brand)'; }
+    function sizeLabel(v) {
+        return (v.size || v.name) + ' · ' + v.item_code;
+    }
+
+    function search(cat, term, itemType) {
+        const tokens = String(term || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+            .map(function (t) { return t.replace(/["'″”]+$/g, ''); });
+        const out = [];
+        for (let i = 0; i < cat.groups.length && out.length < 80; i++) {
+            const g = cat.groups[i];
+            if (itemType && g.item_type !== itemType) continue;
+            if (tokens.length && !tokens.every(function (t) { return g.hay.indexOf(t) !== -1; })) continue;
+            out.push({ id: g.key, text: groupText(g), _g: g });
+        }
+        return out;
+    }
+
+    function attach(selectEl, opts) {
+        if (!selectEl || typeof $ === 'undefined' || !$.fn.select2) return;
+        opts = opts || {};
+        detach(selectEl);
+        const $orig = $(selectEl);
+        selectEl.classList.add('vp-hidden-original');
+
+        const wrap = document.createElement('div');
+        wrap.className = 'vp-wrap';
+        wrap.innerHTML =
+            '<select class="form-select form-select-sm vp-item"><option value=""></option></select>' +
+            '<select class="form-select form-select-sm vp-brand" disabled><option value=""></option></select>' +
+            '<select class="form-select form-select-sm vp-size" disabled><option value=""></option></select>';
+        selectEl.parentNode.insertBefore(wrap, selectEl);
+        const itemSel = wrap.querySelector('.vp-item');
+        const brandSel = wrap.querySelector('.vp-brand');
+        const sizeSel = wrap.querySelector('.vp-size');
+        const state = { wrap: wrap, setting: false, group: null };
+        selectEl._vp = state;
+        const disabled = selectEl.disabled;
+
+        const common = { theme: 'bootstrap-5', width: '100%', dropdownParent: $(document.body), dropdownAutoWidth: true };
+        load(opts.itemType).then(function (cat) {
+            if (selectEl._vp !== state) return;  // re-attached meanwhile
+            $(itemSel).select2(Object.assign({}, common, {
+                placeholder: opts.placeholder || 'Item…',
+                allowClear: true,
+                minimumInputLength: 0,
+                ajax: {
+                    delay: 80,
+                    transport: function (params, success) {
+                        success({ results: search(cat, (params.data && (params.data.q || params.data.term)) || '', opts.itemType) });
+                    },
+                    processResults: function (d) { return { results: d.results || [] }; },
+                },
+                templateResult: function (d) {
+                    if (!d._g) return d.text;
+                    const g = d._g;
+                    const bits = [];
+                    if (g.variants.length > 1 || g.variants[0].product_id) {
+                        bits.push(g.brands.filter(Boolean).length + ' brand' + (g.brands.filter(Boolean).length === 1 ? '' : 's'));
+                        bits.push(g.variants.length + ' size' + (g.variants.length === 1 ? '' : 's'));
+                    }
+                    if (g.item_type !== 'service') bits.push('stock ' + Math.round(g.qty * 100) / 100);
+                    else bits.push('Service');
+                    return $('<div><div>' + esc(d.text) + '</div><div class="vp-opt-meta">' + esc(bits.join(' · ')) + '</div></div>');
+                },
+            }));
+            $(brandSel).select2(Object.assign({}, common, {
+                placeholder: 'Brand…',
+                minimumResultsForSearch: 0,
+                templateSelection: function (d) { return d.id ? brandLabel(d.id) : d.text; },
+            }));
+            $(sizeSel).select2(Object.assign({}, common, {
+                placeholder: 'Size…',
+                minimumResultsForSearch: 0,
+                // Closed box shows just the size; code and stock stay in the list and the tooltip.
+                templateSelection: function (d) {
+                    const v = d.id ? cat.byId[String(d.id)] : null;
+                    return v ? (v.size || v.item_code) : d.text;
+                },
+            }));
+            if (disabled) { $(itemSel).prop('disabled', true); }
+
+            function fillBrands(g) {
+                brandSel.innerHTML = '<option value=""></option>' + g.brands.map(function (b) {
+                    const n = g.variants.filter(function (v) { return (v.brand || '') === b; }).length;
+                    return '<option value="' + esc(brandValue(b)) + '">' + esc(brandLabel(b)) + ' (' + n + ')</option>';
+                }).join('');
+                $(brandSel).prop('disabled', disabled || g.brands.length < 1).val('').trigger('change.select2');
+            }
+            function fillSizes(g, brand) {
+                const vs = g.variants.filter(function (v) { return (v.brand || '') === brand; });
+                sizeSel.innerHTML = '<option value=""></option>' + vs.map(function (v) {
+                    const q = qtyText(v);
+                    return '<option value="' + v.id + '">' + esc(sizeLabel(v) + (q ? ' · ' + q : '')) + '</option>';
+                }).join('');
+                $(sizeSel).prop('disabled', disabled || !vs.length).val('').trigger('change.select2');
+                return vs;
+            }
+            function clearBelow() {
+                brandSel.innerHTML = '<option value=""></option>';
+                sizeSel.innerHTML = '<option value=""></option>';
+                $(brandSel).prop('disabled', true).trigger('change.select2');
+                $(sizeSel).prop('disabled', true).trigger('change.select2');
+            }
+            function setVariant(id) {
+                const cur = selectEl.value || '';
+                if (String(cur) === String(id || '')) return;
+                state.setting = true;
+                try {
+                    if (id) {
+                        const meta = cat.byId[String(id)];
+                        let opt = Array.prototype.find.call(selectEl.options, function (o) { return o.value === String(id); });
+                        if (!opt) {
+                            opt = new Option((meta && (meta.text || meta.label)) || String(id), String(id), false, false);
+                            selectEl.appendChild(opt);
+                        }
+                        $orig.val(String(id)).trigger('change');
+                        $orig.trigger({ type: 'select2:select', params: { data: Object.assign({ id: String(id) }, meta || {}) } });
+                    } else {
+                        $orig.val('').trigger('change');
+                        $orig.trigger({ type: 'select2:clear', params: { data: [] } });
+                    }
+                } finally {
+                    state.setting = false;
+                }
+            }
+            function chooseGroup(g, userAction) {
+                state.group = g;
+                fillBrands(g);
+                if (g.brands.length === 1) {
+                    $(brandSel).val(brandValue(g.brands[0])).trigger('change.select2');
+                    const vs = fillSizes(g, g.brands[0]);
+                    if (vs.length === 1) {
+                        $(sizeSel).val(String(vs[0].id)).trigger('change.select2');
+                        if (userAction) setVariant(vs[0].id);
+                        return;
+                    }
+                }
+                if (userAction) setVariant('');
+            }
+
+            $(itemSel).on('select2:select', function (e) {
+                const g = e.params.data._g || cat.byKey[e.params.data.id];
+                if (g) chooseGroup(g, true);
+            });
+            $(itemSel).on('select2:clear', function () { state.group = null; clearBelow(); setVariant(''); });
+            $(brandSel).on('select2:select', function () {
+                if (!state.group) return;
+                const vs = fillSizes(state.group, brandSel.value === NO_BRAND ? '' : brandSel.value);
+                if (vs.length === 1) {
+                    $(sizeSel).val(String(vs[0].id)).trigger('change.select2');
+                    setVariant(vs[0].id);
+                } else {
+                    setVariant('');
+                }
+            });
+            $(sizeSel).on('select2:select', function () { setVariant(sizeSel.value); });
+
+            /** Show the original select's current value in the three dropdowns. */
+            function syncFromValue() {
+                const id = selectEl.value || '';
+                const v = id ? cat.byId[String(id)] : null;
+                if (!v) {
+                    state.group = null;
+                    $(itemSel).val(null).trigger('change.select2');
+                    clearBelow();
+                    return;
+                }
+                const g = cat.byKey[v.product_id ? 'p' + v.product_id : 'i' + v.id];
+                state.group = g;
+                itemSel.innerHTML = '';
+                itemSel.appendChild(new Option(groupText(g), g.key, true, true));
+                $(itemSel).trigger('change.select2');
+                fillBrands(g);
+                $(brandSel).val(brandValue(v.brand)).trigger('change.select2');
+                fillSizes(g, v.brand || '');
+                $(sizeSel).val(String(v.id)).trigger('change.select2');
+            }
+            state.sync = syncFromValue;
+            $orig.on('change.variantPicker', function () { if (!state.setting) syncFromValue(); });
+            syncFromValue();
+        });
+    }
+
+    function detach(selectEl) {
+        const st = selectEl && selectEl._vp;
+        if (!st) return;
+        $(st.wrap).find('select').each(function () { if ($(this).data('select2')) $(this).select2('destroy'); });
+        st.wrap.remove();
+        $(selectEl).off('change.variantPicker');
+        selectEl.classList.remove('vp-hidden-original');
+        selectEl._vp = null;
+    }
+
+    return { attach: attach, detach: detach, load: load };
+})();
+</script>

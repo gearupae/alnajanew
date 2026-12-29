@@ -369,6 +369,21 @@ def apply_payroll_computations(payroll: Payroll) -> None:
         )
 
 
+def process_payroll(payroll: Payroll, user=None):
+    """
+    Calculate and post a draft payroll as one step; returns the journal.
+
+    All or nothing: apply_payroll_computations reads Payroll.deductions as the manual
+    amount and writes the full total back to it. If posting then failed and that total
+    was kept, the next attempt would add every deduction a second time.
+    """
+    validate_attendance_finalized_for_payroll(payroll)
+    with transaction.atomic():
+        apply_payroll_computations(payroll)
+        payroll.refresh_from_db()
+        return payroll.post_to_accounting(user=user)
+
+
 _ADVANCE_ID_LABEL = re.compile(r'\[id:(\d+)\]')
 
 
@@ -395,13 +410,12 @@ def finalize_advance_repayments_for_payroll(payroll: Payroll) -> None:
             amount=amt,
             date=payroll.month,
             notes='',
+            source=AdvanceRepayment.SOURCE_PAYROLL,
+            journal_entry=payroll.journal_entry,
         )
-        adv.amount_repaid = (adv.amount_repaid + amt).quantize(Decimal('0.01'))
-        adv.amount_remaining = (adv.amount - adv.amount_repaid).quantize(Decimal('0.01'))
-        if adv.amount_remaining <= 0:
-            adv.amount_remaining = Decimal('0')
-            adv.status = EmployeeAdvance.STATUS_FULLY_REPAID
-        adv.save(update_fields=['amount_repaid', 'amount_remaining', 'status'])
+        from apps.hr.advance_accounting import _apply_recovery
+
+        _apply_recovery(adv, amt)
 
 
 def estimate_payroll_deductions_preview(

@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block content %}
+<div class="page-header mb-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-2">
+            <li class="breadcrumb-item"><a href="{% url 'hr:payroll_advance_list' %}">Advances</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'hr:payroll_advance_detail' advance.pk %}">Detail</a></li>
+            <li class="breadcrumb-item active">Record repayment</li>
+        </ol>
+    </nav>
+    <h4 class="mb-0 fw-bold">{{ title }}</h4>
+    <p class="text-muted small mb-0">Remaining balance: <strong>AED {{ advance.amount_remaining|floatformat:2|intcomma }}</strong>.
+        Posts Dr Bank/Cash / Cr Employee Advance — no P&amp;L, no VAT.</p>
+</div>
+
+<div class="card" style="max-width: 46rem;"><div class="card-body">
+<form method="post">{% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="row g-3 mb-2">
+        <div class="col-md-4">
+            <label class="form-label" for="{{ form.amount.id_for_label }}">Amount (AED)</label>
+            {{ form.amount.errors }}{{ form.amount }}
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" for="{{ form.date.id_for_label }}">Date</label>
+            {{ form.date.errors }}{{ form.date }}
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" for="{{ form.method.id_for_label }}">Method</label>
+            {{ form.method.errors }}{{ form.method }}
+        </div>
+    </div>
+    <div class="mb-2">
+        <label class="form-label" for="{{ form.payment_account.id_for_label }}">{{ form.payment_account.label }} <span class="text-danger">*</span></label>
+        {{ form.payment_account.errors }}{{ form.payment_account }}
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="{{ form.notes.id_for_label }}">Notes</label>
+        {{ form.notes.errors }}{{ form.notes }}
+    </div>
+    <button type="submit" class="btn btn-primary">Post repayment</button>
+    <a href="{% url 'hr:payroll_advance_detail' advance.pk %}" class="btn btn-outline-secondary">Cancel</a>
+</form>
+</div></div>
+{{ form.account_options|json_script:"repaymentAccounts" }}
+<script>
+(function () {
+    var method = document.getElementById('{{ form.method.id_for_label }}');
+    var acct = document.getElementById('{{ form.payment_account.id_for_label }}');
+    var data = JSON.parse(document.getElementById('repaymentAccounts').textContent);
+    if (!method || !acct) return;
+    function showMethodAccounts() {
+        Array.prototype.forEach.call(acct.options, function (o) {
+            if (o.value) o.hidden = o.disabled = data.kinds[o.value] !== method.value;
+        });
+    }
+    method.addEventListener('change', function () {
+        showMethodAccounts();
+        acct.value = data.defaults[method.value] || '';
+    });
+    showMethodAccounts();
+})();
+</script>
+{% endblock %}

@@ -17,6 +17,23 @@
     <h4 class="mb-0 fw-bold">Edit Vendor Advance</h4>
 </div>
 
+{% if was_status == 'reversed' %}
+<div class="alert alert-warning mb-4">
+    <i class="fas fa-undo me-2"></i>
+    This advance was <strong>reversed</strong>. Saving re-opens it as a <strong>draft</strong> with the figures below
+    (the original entry and its reversal stay in the ledger). Use <strong>Save &amp; Post</strong> to book it again.
+</div>
+{% elif was_status == 'posted' %}
+<div class="alert alert-warning mb-4">
+    <i class="fas fa-exchange-alt me-2"></i>
+    This advance is <strong>posted</strong> but not yet applied to any bill. Saving will
+    <strong>reverse the original entry</strong>{% if advance.journal_entry %}
+    (<a href="{% url 'finance:journal_detail' advance.journal_entry.pk %}" class="alert-link">{{ advance.journal_entry.entry_number }}</a>){% endif %}
+    and <strong>post a new one</strong> with the figures below.
+    {% if advance.cheque_cleared %}The cheque clearing will be reversed too — clear the cheque again after saving.{% endif %}
+</div>
+{% endif %}
+
 <div class="card border-0 shadow-sm">
     <div class="card-body">
         <form method="post">
@@ -95,9 +112,18 @@
                 </div>
             </div>
             <div class="d-flex gap-2 mt-4">
+                {% if was_status == 'posted' %}
                 <button type="submit" class="btn btn-primary">
-                    <i class="fas fa-save me-1"></i>Save Changes
+                    <i class="fas fa-save me-1"></i>Save &amp; Re-post
                 </button>
+                {% else %}
+                <button type="submit" name="post_now" value="1" class="btn btn-success">
+                    <i class="fas fa-check-double me-1"></i>Save &amp; Post
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-1"></i>{% if was_status == 'reversed' %}Save as Draft{% else %}Save Changes{% endif %}
+                </button>
+                {% endif %}
                 <a href="{% url 'advances:vendor_advance_detail' advance.pk %}" class="btn btn-light">Cancel</a>
             </div>
         </form>

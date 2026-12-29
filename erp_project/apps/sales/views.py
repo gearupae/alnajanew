@@ -158,7 +158,10 @@ def _inventory_item_estimate_json(item):
     qty = getattr(item, 'total_stock_calc', None)
     if qty is None:
         qty = Decimal('0.00')
+    from apps.inventory.picker import picker_fields
+
     return {
+        **picker_fields(item),
         'id': item.id,
         'item_code': item.item_code,
         'name': item.name,
@@ -180,7 +183,9 @@ def _inventory_items_for_estimate_json(limit=2000):
     from apps.inventory.models import Item
     from apps.inventory.serial_stock import annotate_item_available_stock
 
-    qs = annotate_item_available_stock(Item.usable()).order_by('item_code', 'pk')[:limit]
+    from apps.inventory.picker import sorted_for_picker
+
+    qs = sorted_for_picker(annotate_item_available_stock(Item.usable()))[:limit]
     return [_inventory_item_estimate_json(item) for item in qs]
 
 
@@ -189,10 +194,12 @@ def _invoice_inventory_items_data(limit=2000):
     from apps.inventory.models import Item
     from apps.inventory.serial_stock import annotate_item_available_stock
 
+    from apps.inventory.picker import picker_fields, sorted_for_picker
+
     return [
         {
+            **picker_fields(item),
             'id': item.pk,
-            'label': str(item),
             'name': item.name,
             'item_code': item.item_code,
             'selling_price': str(item.selling_price or Decimal('0.00')),
@@ -202,7 +209,7 @@ def _invoice_inventory_items_data(limit=2000):
             'brand': item.brand or '',
             'available_qty': str(getattr(item, 'total_stock_calc', None) or Decimal('0.00')),
         }
-        for item in annotate_item_available_stock(Item.usable()).order_by('name')[:limit]
+        for item in sorted_for_picker(annotate_item_available_stock(Item.usable()))[:limit]
     ]
 
 
@@ -220,7 +227,7 @@ def _estimate_form_inventory_groups_context():
                 item__is_active=True,
                 item__status='active',
             )
-            .select_related('item')
+            .select_related('item', 'item__product')
             .order_by('sort_order', 'item__item_code', 'pk')
         )
         if not memberships.exists():
@@ -1146,7 +1153,6 @@ class EstimateDetailView(PermissionRequiredMixin, DetailView):
         )
         context['can_reject_estimate_edit'] = context['can_approve_estimate_edit']
         co = CompanySettings.get_settings()
-        context['estimate_to_project_prompt_include_lines'] = co.estimate_to_project_prompt_include_lines
         from .estimate_conversion import (
             eligible_existing_projects_for_estimate,
             estimate_convert_to_project_block_reason,
@@ -1691,13 +1697,6 @@ def estimate_convert_to_project(request, pk):
         messages.error(request, block)
         return redirect('sales:estimate_detail', pk=pk)
 
-    company = CompanySettings.get_settings()
-    raw_include = (request.POST.get('include_items') or '').strip().lower()
-    if company.estimate_to_project_prompt_include_lines or raw_include:
-        include_items = raw_include in ('1', 'true', 'yes', 'on')
-    else:
-        include_items = False
-
     convert_mode = (request.POST.get('convert_mode') or 'new').strip().lower()
     if convert_mode == 'existing':
         from apps.core.visibility import filter_projects_for_user
@@ -1728,27 +1727,18 @@ def estimate_convert_to_project(request, pk):
         link_estimate_to_existing_project(
             estimate=estimate,
             project=project,
-            include_items=include_items,
             submitted_by=request.user,
         )
-        if include_items:
-            messages.success(
-                request,
-                f'Quotation {estimate.estimate_number} linked to project {project.project_code}. '
-                f'Items were added to the project.',
-            )
-        else:
-            messages.success(
-                request,
-                f'Quotation {estimate.estimate_number} linked to project {project.project_code}.',
-            )
+        messages.success(
+            request,
+            f'Quotation {estimate.estimate_number} linked to project {project.project_code}.',
+        )
         return redirect('projects:project_detail', pk=project.pk)
 
     from .estimate_to_project import create_project_from_estimate
 
     project = create_project_from_estimate(
         estimate=estimate,
-        include_items=include_items,
         submitted_by=request.user,
     )
     if project.status == 'draft' and project.conversion_approval_status == 'pending':
@@ -3032,6 +3022,15 @@ class InvoiceDetailView(PermissionRequiredMixin, DetailView):
         context['invoice_approve_url'] = reverse('sales:invoice_approve', args=[self.object.pk])
         # Allow posting draft invoices (after approval when configured)
         context['can_post'] = user_can_post_invoice(self.request.user, self.object)
+        from .invoice_stock import invoice_stock_shortages
+        context['stock_shortages'] = (
+            invoice_stock_shortages(self.object)
+            if self.object.status in Invoice.PRE_ACCOUNTING_STATUSES else []
+        )
+        from apps.inventory.models import StockMovement
+        context['stock_movements'] = StockMovement.objects.filter(
+            reference=self.object.invoice_number, source__in=('sales', 'return'), stock_applied=True,
+        ).select_related('item', 'warehouse').order_by('pk')
         from .models import CreditNote
         context['can_create_credit_note'] = (
             has_permission
@@ -3178,7 +3177,8 @@ def invoice_post(request, pk):
         for _e in _adv_errs:
             messages.warning(request, f'Advance not applied — {_e}')
     except ValidationError as e:
-        messages.error(request, str(e))
+        for msg in e.messages:
+            messages.error(request, msg)
     except Exception as e:
         import traceback
         traceback.print_exc()

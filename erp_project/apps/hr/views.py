@@ -1381,16 +1381,12 @@ def payroll_process(request, pk):
         return redirect('hr:payroll_list')
     
     try:
-        from apps.hr.payroll_processing import apply_payroll_computations, validate_attendance_finalized_for_payroll
+        from apps.hr.payroll_processing import process_payroll
 
-        validate_attendance_finalized_for_payroll(payroll)
-        apply_payroll_computations(payroll)
-        payroll.refresh_from_db()
-
-        journal = payroll.post_to_accounting(user=request.user)
+        journal = process_payroll(payroll, user=request.user)
         # Audit log with IP address
         audit_payroll_process(payroll, request.user, request=request)
-        from apps.finance.models import FinanceSettings
+        from apps.finance.models import AccountingSettings as FinanceSettings
 
         if FinanceSettings.should_auto_post('payroll'):
             messages.success(

@@ -18,7 +18,7 @@
             <span class="text-muted">Customer Advance — {{ advance.customer.name }}</span>
         </div>
         <div class="d-flex gap-2">
-            {% if can_edit and advance.status != 'reversed' %}
+            {% if can_edit %}
             <a href="{% url 'advances:customer_advance_edit' advance.pk %}" class="btn btn-outline-secondary">
                 <i class="fas fa-edit me-2"></i>Edit
             </a>

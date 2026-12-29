@@ -292,6 +292,7 @@ MAPPINGS = {
     'payroll_gratuity_expense': '6020', 'payroll_gratuity_payable': '2510',
     'payroll_pension_expense': '6010', 'payroll_pension_payable': '2250',
     'payroll_wps_deduction': '2310', 'payroll_payment': '1030', 'payroll_payment_clear': '2300',
+    'payroll_employee_advance': '1230', 'payroll_advance_repayment_cash': '1020',
     'bank_charges': '6350', 'bank_interest_income': '4910', 'bank_interest_expense': '7010',
     'bank_transfer': '1030',
     'corporate_tax_expense': '7050', 'corporate_tax_payable': '2120',
@@ -731,6 +732,7 @@ class Command(BaseCommand):
                 EmployeeAdvance.objects.create(
                     employee=emp, advance_type=EmployeeAdvance.TYPE_SALARY_ADVANCE, amount=dr - cr,
                     date_issued=self.as_of, repayment_months=1, approved_by=self.user,
+                    is_opening_balance=True,
                     reason=f"Opening salary advance as at {self.as_of:%d-%m-%Y} (Tally: {row['ledger']})",
                 )
         # Party entries were balanced through Opening Balance Equity; reverse that net here

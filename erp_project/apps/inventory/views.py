@@ -40,7 +40,10 @@ from .models import (
 from .consumable_inventory_reports import REPORT_BUILDERS, build_report
 from .consumable_report_export import export_report_pdf, export_report_xlsx
 from apps.purchase.models import ItemPurchaseReceiptHistory
-from .consumable_project_lines import sync_consumable_request_to_project_item_lines
+from .consumable_project_lines import (
+    resync_consumable_request_project_item_lines,
+    sync_consumable_request_to_project_item_lines,
+)
 from .serial_stock import annotate_item_available_stock, unregistered_on_hand_count, register_on_hand_model_numbers
 from .forms import (
     CategoryForm, WarehouseForm, ItemForm, StockAdjustmentForm,
@@ -264,7 +267,9 @@ class ItemListView(PermissionRequiredMixin, ListView):
         if search:
             from .search import apply_text_search
 
-            queryset = apply_text_search(queryset, search, 'item_code', 'name')
+            queryset = apply_text_search(
+                queryset, search, 'item_code', 'name', 'brand', 'size', 'legacy_codes', 'product__name',
+            )
 
         category = self.request.GET.get('category')
         if category:
@@ -287,7 +292,9 @@ class ItemListView(PermissionRequiredMixin, ListView):
         return queryset
 
     def get_queryset(self):
-        queryset = self._build_item_list_queryset()
+        """Entries for the list: one row per Product (its filtered variants
+        beneath, combined stock) plus stand-alone items without a product."""
+        queryset = self._build_item_list_queryset().select_related('product')
 
         if self.request.GET.get('low_stock') == '1':
             queryset = queryset.filter(
@@ -295,7 +302,36 @@ class ItemListView(PermissionRequiredMixin, ListView):
                 total_stock_calc__lt=F('minimum_stock'),
             )
 
-        return queryset.order_by('-item_code')
+        entries, by_product = [], {}
+        for item in queryset.order_by('brand', 'size', 'item_code'):
+            if item.product_id:
+                entry = by_product.get(item.product_id)
+                if entry is None:
+                    entry = by_product[item.product_id] = {
+                        'kind': 'product', 'product': item.product, 'variants': [],
+                        'sort': item.product.name.casefold(),
+                    }
+                    entries.append(entry)
+                entry['variants'].append(item)
+            else:
+                entries.append({'kind': 'item', 'item': item, 'sort': item.name.casefold()})
+
+        zero = Decimal('0')
+        for e in entries:
+            if e['kind'] != 'product':
+                continue
+            vs = e['variants']
+            e['qty'] = sum((v.total_stock_calc or zero for v in vs), zero)
+            e['low'] = any((v.total_stock_calc or zero) < (v.minimum_stock or zero) for v in vs)
+            pps = [v.purchase_price for v in vs]
+            sps = [v.selling_price for v in vs]
+            e['pp_min'], e['pp_max'] = min(pps), max(pps)
+            e['sp_min'], e['sp_max'] = min(sps), max(sps)
+            e['warehouses'] = sorted({sr.warehouse.name for v in vs for sr in v.active_stock_records})
+            e['brands'] = sorted({v.brand for v in vs if v.brand})
+            e['category'] = e['product'].category or vs[0].category
+        entries.sort(key=lambda e: e['sort'])
+        return entries
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -339,6 +375,101 @@ class ItemListView(PermissionRequiredMixin, ListView):
 
 
 @login_required
+def product_detail(request, pk):
+    """Product page: every brand/size variant with its own qty and prices."""
+    from .item_merge import merge_items
+    from .models import ItemMergeLog, Product
+
+    user = request.user
+    if not (user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'view')):
+        return HttpResponseForbidden('Permission denied.')
+    product = get_object_or_404(Product.objects.select_related('category'), pk=pk)
+    can_edit = user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'edit')
+    can_merge = user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'delete')
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'edit' and can_edit:
+            name = (request.POST.get('name') or '').strip()
+            if not name:
+                messages.error(request, 'Product name is required.')
+            elif Product.objects.filter(name__iexact=name).exclude(pk=product.pk).exists():
+                messages.error(request, f'Another product is already named "{name}".')
+            else:
+                product.name = name[:200]
+                cat = request.POST.get('category') or ''
+                product.category_id = int(cat) if cat.isdigit() else None
+                product.unit = (request.POST.get('unit') or '').strip()[:20]
+                product.description = (request.POST.get('description') or '').strip()
+                product.save()
+                messages.success(request, 'Product updated.')
+        elif action == 'merge' and can_merge:
+            src = product.variants.filter(pk=request.POST.get('source'), is_active=True).first()
+            tgt = product.variants.filter(pk=request.POST.get('target'), is_active=True).first()
+            if not src or not tgt or src.pk == tgt.pk:
+                messages.error(request, 'Pick two different variants of this product to merge.')
+            else:
+                try:
+                    merge_items(src, tgt, user=user, note='Merged from product page')
+                    messages.success(
+                        request,
+                        f'{src.item_code} merged into {tgt.item_code}: stock added, history moved.',
+                    )
+                except ValidationError as exc:
+                    messages.error(request, '; '.join(exc.messages))
+        return redirect('inventory:product_detail', pk=product.pk)
+
+    variants = list(
+        annotate_item_available_stock(product.variants.filter(is_active=True))
+        .order_by('brand', 'size', 'item_code')
+    )
+    stock_rows = Stock.objects.filter(item__in=variants).select_related('warehouse')
+    qty = {}
+    warehouses = {}
+    for st in stock_rows:
+        if st.quantity:
+            qty[(st.item_id, st.warehouse_id)] = st.quantity
+            warehouses[st.warehouse_id] = st.warehouse
+    warehouses = sorted(warehouses.values(), key=lambda w: w.name)
+    zero = Decimal('0')
+    total_qty = total_value = zero
+    for v in variants:
+        v.wh_qty = [qty.get((v.pk, w.pk), zero) for w in warehouses]
+        v.qty = sum(v.wh_qty, zero)
+        v.value = v.qty * (v.purchase_price or zero)
+        total_qty += v.qty
+        total_value += v.value
+    wh_totals = [sum((qty.get((v.pk, w.pk), zero) for v in variants), zero) for w in warehouses]
+    brand_cards = {}
+    for v in variants:
+        card = brand_cards.setdefault((v.brand or '').strip().casefold(), {
+            'brand': v.brand or '—', 'variants': [], 'qty': zero, 'value': zero,
+            'storage': v.get_storage_shelf_label(),
+        })
+        card['variants'].append(v)
+        card['qty'] += v.qty
+        card['value'] += v.value
+
+    return render(request, 'inventory/product_detail.html', {
+        'title': product.name,
+        'product': product,
+        'variants': variants,
+        'warehouses': warehouses,
+        'wh_totals': wh_totals,
+        'brand_cards': list(brand_cards.values()),
+        'total_qty': total_qty,
+        'total_value': total_value,
+        'brands': sorted({v.brand for v in variants if v.brand}),
+        'categories': Category.objects.filter(is_active=True).order_by('name'),
+        'merge_logs': ItemMergeLog.objects.filter(target_item__product=product).select_related(
+            'target_item', 'merged_by')[:50],
+        'can_edit': can_edit,
+        'can_merge': can_merge,
+        'can_create': user.is_superuser or PermissionChecker.has_permission(user, 'inventory', 'create'),
+    })
+
+
+@login_required
 def item_export_csv(request):
     """Export all active inventory items as CSV (reference for estimate line-item import)."""
     if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'inventory', 'view')):
@@ -368,11 +499,14 @@ def item_export_csv(request):
             'barcode',
             'storage_location',
             'condition_status',
+            'product',
+            'size',
+            'brand',
         ]
     )
     qs = (
         Item.objects.filter(is_active=True)
-        .select_related('category', 'tax_code', 'storage_location_master')
+        .select_related('category', 'tax_code', 'storage_location_master', 'product')
         .prefetch_related('item_groups')
         .order_by('item_code')
     )
@@ -398,6 +532,9 @@ def item_export_csv(request):
                 item.barcode or '',
                 item.get_storage_shelf_label(),
                 item.condition_status,
+                item.product.name if item.product_id else '',
+                item.size,
+                item.brand,
             ]
         )
     return response
@@ -508,6 +645,9 @@ def _resolve_subgroup_expense_type(raw):
     return ItemSubGroupExpenseType.objects.filter(pk=int(raw), is_active=True).first()
 
 
+from .picker import picker_fields, picker_label  # noqa: E402
+
+
 def _item_picker_result(item):
     type_label = 'Service' if item.item_type == 'service' else 'Product'
     qty = getattr(item, 'total_stock_calc', None)
@@ -515,7 +655,8 @@ def _item_picker_result(item):
         qty = Decimal('0.00')
     return {
         'id': item.pk,
-        'text': f'{item.item_code} — {item.name}',
+        **picker_fields(item),
+        'text': picker_label(item),
         'name': item.name,
         'item_code': item.item_code,
         'item_type': item.item_type,
@@ -526,6 +667,33 @@ def _item_picker_result(item):
         'tax_code_id': item.tax_code_id,
         'available_qty': str(qty),
     }
+
+
+
+@login_required
+def item_variant_catalog(request):
+    """All usable items for the Item → Brand → Size picker (JSON, grouped client-side)."""
+    if not (
+        request.user.is_superuser
+        or any(
+            PermissionChecker.has_permission(request.user, mod, act)
+            for mod in ('inventory', 'sales', 'purchase', 'projects')
+            for act in ('view', 'create', 'edit')
+        )
+    ):
+        return JsonResponse({'results': []}, status=403)
+    from .picker import picker_sort_key
+
+    qs = annotate_item_available_stock(Item.usable().select_related('product'))
+    item_type = (request.GET.get('item_type') or '').strip()
+    if item_type in ('product', 'service'):
+        qs = qs.filter(item_type=item_type)
+    results = []
+    for item in sorted(qs, key=picker_sort_key):
+        row = _item_picker_result(item)
+        row['unit'] = item.unit or ''
+        results.append(row)
+    return JsonResponse({'results': results})
 
 
 @login_required
@@ -552,7 +720,7 @@ def item_picker_search(request):
     selected_ids = [int(x) for x in selected_raw.split(',') if x.isdigit()]
     item_type = (request.GET.get('item_type') or '').strip()
 
-    qs = annotate_item_available_stock(Item.usable()).order_by('item_code', 'name')
+    qs = annotate_item_available_stock(Item.usable().select_related('product')).order_by('item_code', 'name')
     if item_type:
         qs = qs.filter(item_type=item_type)
     if exclude_ids:
@@ -560,19 +728,20 @@ def item_picker_search(request):
     if q:
         from .search import apply_text_search
 
-        qs = apply_text_search(qs, q, 'item_code', 'name', 'brand')
+        qs = apply_text_search(qs, q, 'item_code', 'name', 'brand', 'size', 'legacy_codes', 'product__name')
 
     results = []
     seen = set()
     if selected_ids:
-        selected_qs = annotate_item_available_stock(Item.usable().filter(pk__in=selected_ids))
+        selected_qs = annotate_item_available_stock(Item.usable().filter(pk__in=selected_ids).select_related('product'))
         if item_type:
             selected_qs = selected_qs.filter(item_type=item_type)
         for item in selected_qs:
             results.append(_item_picker_result(item))
             seen.add(item.pk)
 
-    for item in qs[:50]:
+    from .picker import picker_sort_key
+    for item in sorted(qs[:80], key=picker_sort_key):
         if item.pk in seen:
             continue
         results.append(_item_picker_result(item))
@@ -984,7 +1153,29 @@ class ItemCreateView(CreatePermissionMixin, CreateView):
         kwargs = super().get_form_kwargs()
         kwargs['user'] = self.request.user
         return kwargs
-    
+
+    def get_initial(self):
+        """Prefill from 'Add variant' on a product page (?product=&size=&brand=)."""
+        initial = super().get_initial()
+        if self.request.GET.get('item_type') in ('service', 'product'):
+            initial['item_type'] = self.request.GET['item_type']
+        pid = (self.request.GET.get('product') or '').strip()
+        if pid.isdigit():
+            from .models import Product
+            product = Product.objects.filter(pk=int(pid)).first()
+            if product:
+                size = (self.request.GET.get('size') or '').strip()
+                initial.update({
+                    'product': product.pk,
+                    'size': size,
+                    'brand': (self.request.GET.get('brand') or '').strip(),
+                    'name': f'{product.name} {size}'.strip(),
+                    'category': product.category_id,
+                    'unit': product.unit or 'pcs',
+                    'item_type': 'product',
+                })
+        return initial
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['title'] = 'Create Item'
@@ -1902,11 +2093,8 @@ def _consumable_request_redirect(consumable_request):
 @login_required
 def consumable_request_edit(request, pk):
     """Edit a pending consumable request (requester only)."""
-    consumable_request = get_object_or_404(
-        ConsumableRequest.objects.prefetch_related('items'),
-        pk=pk,
-        is_active=True,
-    )
+    # No prefetch of items: the total and project lines are rebuilt from them after saving.
+    consumable_request = get_object_or_404(ConsumableRequest, pk=pk, is_active=True)
 
     if consumable_request.requested_by != request.user:
         messages.error(request, 'Only the person who submitted this request can edit it.')
@@ -1921,10 +2109,18 @@ def consumable_request_edit(request, pk):
     if request.method == 'POST':
         form = ConsumableRequestForm(request.POST, instance=consumable_request)
         items_formset = ConsumableRequestItemFormSet(request.POST, instance=consumable_request)
+        saved = False
         if form.is_valid() and items_formset.is_valid():
-            form.save()
-            items_formset.save()
-            consumable_request.recalculate_total()
+            try:
+                with transaction.atomic():
+                    form.save()
+                    items_formset.save()
+                    consumable_request.recalculate_total()
+                    resync_consumable_request_project_item_lines(consumable_request)
+                saved = True
+            except ValidationError as exc:
+                form.add_error(None, exc)
+        if saved:
             for f in request.FILES.getlist('attachments'):
                 ConsumableRequestAttachment.objects.create(
                     consumable_request=consumable_request,
@@ -1964,8 +2160,14 @@ def consumable_request_delete(request, pk):
 
     request_number = consumable_request.request_number
     project_id = consumable_request.project_id
-    consumable_request.is_active = False
-    consumable_request.save(update_fields=['is_active', 'updated_at'])
+    try:
+        with transaction.atomic():
+            consumable_request.is_active = False
+            consumable_request.save(update_fields=['is_active', 'updated_at'])
+            resync_consumable_request_project_item_lines(consumable_request)
+    except ValidationError as exc:
+        messages.error(request, f'Request {request_number} was not deleted. {exc.messages[0]}')
+        return redirect('inventory:consumable_request_detail', pk=pk)
     messages.success(request, f'Request {request_number} deleted.')
 
     if project_id:
@@ -2124,8 +2326,17 @@ def consumable_request_reject(request, pk):
         form = ConsumableRequestRejectForm(request.POST)
         if form.is_valid():
             reason = form.cleaned_data['reason']
-            consumable_request.reject(request.user, reason)
-            messages.success(request, f'Request {consumable_request.request_number} rejected.')
+            try:
+                with transaction.atomic():
+                    consumable_request.reject(request.user, reason)
+                    resync_consumable_request_project_item_lines(consumable_request)
+            except ValidationError as exc:
+                messages.error(
+                    request,
+                    f'Request {consumable_request.request_number} was not rejected. {exc.messages[0]}',
+                )
+            else:
+                messages.success(request, f'Request {consumable_request.request_number} rejected.')
         else:
             messages.error(request, 'Please provide a rejection reason.')
     

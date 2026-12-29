@@ -286,7 +286,13 @@ class PayrollAllowanceLine(BaseModel):
 
 
 class EmployeeAdvance(BaseModel):
-    """Salary advance / loan to be recovered via payroll deductions."""
+    """Salary advance / loan: a receivable from the employee.
+
+    Issued: Dr Employee Advance (mapping ``payroll_employee_advance``) / Cr funding Bank/Cash.
+    Opening-balance advances (imported from the trial balance) carry no issue journal.
+    Recovered via payroll (Dr Salary Payable / Cr Employee Advance) or by direct
+    repayment (Dr Bank/Cash / Cr Employee Advance) — see apps.hr.advance_accounting.
+    """
 
     TYPE_SALARY_ADVANCE = 'salary_advance'
     TYPE_LOAN = 'loan'
@@ -302,7 +308,7 @@ class EmployeeAdvance(BaseModel):
     STATUS_CANCELLED = 'cancelled'
     STATUS_CHOICES = [
         (STATUS_ACTIVE, 'Active'),
-        (STATUS_FULLY_REPAID, 'Fully repaid'),
+        (STATUS_FULLY_REPAID, 'Closed (fully repaid)'),
         (STATUS_CANCELLED, 'Cancelled'),
     ]
 
@@ -324,6 +330,25 @@ class EmployeeAdvance(BaseModel):
     amount_remaining = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
     notes = models.TextField(blank=True)
+    is_opening_balance = models.BooleanField(
+        default=False,
+        help_text='Opening receivable carried in from the trial balance: no cash/issue journal.',
+    )
+    funding_account = models.ForeignKey(
+        'finance.BankAccount',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='employee_advances_issued',
+        help_text='Bank / cash account the advance was paid from.',
+    )
+    issue_journal = models.ForeignKey(
+        'finance.JournalEntry',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='employee_advance_issues',
+    )
 
     class Meta:
         ordering = ['-date_issued', '-pk']
@@ -344,7 +369,20 @@ class EmployeeAdvance(BaseModel):
 
 
 class AdvanceRepayment(BaseModel):
-    """One payroll (or manual) recovery against an advance."""
+    """One recovery against an advance: via payroll, or a direct cash/bank repayment."""
+
+    SOURCE_PAYROLL = 'payroll'
+    SOURCE_DIRECT = 'direct'
+    SOURCE_CHOICES = [
+        (SOURCE_PAYROLL, 'Payroll deduction'),
+        (SOURCE_DIRECT, 'Direct repayment'),
+    ]
+    STATUS_POSTED = 'posted'
+    STATUS_REVERSED = 'reversed'
+    STATUS_CHOICES = [
+        (STATUS_POSTED, 'Posted'),
+        (STATUS_REVERSED, 'Reversed'),
+    ]
 
     advance = models.ForeignKey(EmployeeAdvance, on_delete=models.CASCADE, related_name='repayments')
     payroll = models.ForeignKey(
@@ -357,12 +395,53 @@ class AdvanceRepayment(BaseModel):
     amount = models.DecimalField(max_digits=15, decimal_places=2)
     date = models.DateField()
     notes = models.TextField(blank=True)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_PAYROLL)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_POSTED)
+    payment_account = models.ForeignKey(
+        'finance.BankAccount',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='employee_advance_repayments',
+        help_text='Direct repayments: the bank / cash account the money was received into.',
+    )
+    journal_entry = models.ForeignKey(
+        'finance.JournalEntry',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='employee_advance_repayments',
+    )
+    reversal_journal = models.ForeignKey(
+        'finance.JournalEntry',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='employee_advance_repayment_reversals',
+    )
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reversed_advance_repayments',
+    )
+    reversal_reason = models.TextField(blank=True)
 
     class Meta:
         ordering = ['-date', '-pk']
 
     def __str__(self):
         return f'Repay {self.advance_id} {self.amount}'
+
+    @property
+    def method_display(self):
+        if self.source == self.SOURCE_PAYROLL:
+            return 'Payroll'
+        if self.payment_account_id:
+            return 'Cash' if self.payment_account.kind == 'cash' else 'Bank'
+        return '—'
 
 
 class PayrollTemplate(BaseModel):

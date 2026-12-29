@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block extra_css %}
+{% include 'includes/line_item_fields_css.html' %}
 <style>
 #itemsBody td:first-child .select2-container {
     width: 100% !important;
@@ -213,14 +214,14 @@
         <div class="card-body p-0">
             {{ items_formset.management_form }}
             <div class="table-responsive">
-                <table class="table mb-0">
+                <table class="table mb-0 line-item-fields">
                     <thead>
                         <tr>
-                            <th style="width:32%">Item / service</th>
+                            <th style="width:40%">Item / service</th>
                             <th style="width:8%" class="text-center po-current-stock-header">Current stock</th>
-                            <th style="width:9%">Qty</th>
-                            <th style="width:11%" id="unitPriceColHeader">Unit Price</th>
-                            <th style="width:16%">Tax Code</th>
+                            <th style="width:8%">Qty</th>
+                            <th style="width:9%" id="unitPriceColHeader">Unit Price</th>
+                            <th style="width:12%">Tax Code</th>
                             <th style="width:9%">VAT</th>
                             <th style="width:9%" class="text-end">Total</th>
                             <th style="width:5%"></th>
@@ -375,6 +376,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_variant_picker_js.html' %}
 {% include 'includes/line_items_reindex.html' %}
 {{ po_inventory_items_data|json_script:"po-inventory-items-data" }}
 <script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
@@ -495,16 +497,55 @@ function escapeHtml(text) {
 }
 
 function getPoInventoryOptions(selectedId) {
+    return buildVariantGroupedOptions(PO_INVENTORY_ITEMS, selectedId);
+}
+
+/** Build <option>s, wrapping 2+ variants of one product in an <optgroup>. */
+function buildVariantGroupedOptions(items, selectedId) {
     const selected = selectedId != null && selectedId !== '' ? String(selectedId) : '';
     let html = '<option value=""></option>';
-    if (!Array.isArray(PO_INVENTORY_ITEMS) || !PO_INVENTORY_ITEMS.length) {
-        return html;
-    }
-    PO_INVENTORY_ITEMS.forEach(row => {
+    if (!Array.isArray(items)) return html;
+    const opt = function (row) {
         const sel = selected && selected === String(row.id) ? ' selected' : '';
-        html += `<option value="${row.id}"${sel}>${escapeHtml(row.label || '')}</option>`;
-    });
+        const search = [row.product, row.size, row.brand, row.legacy_codes].filter(Boolean).join(' ');
+        return `<option value="${row.id}"${sel} data-search="${escapeHtml(search)}">${escapeHtml(row.label || '')}</option>`;
+    };
+    let i = 0;
+    while (i < items.length) {
+        const pid = items[i].product_id;
+        let j = i + 1;
+        while (pid && j < items.length && items[j].product_id === pid) j++;
+        if (pid && j - i > 1) {
+            html += `<optgroup label="${escapeHtml(items[i].product || '')}">`;
+            for (let k = i; k < j; k++) html += opt(items[k]);
+            html += '</optgroup>';
+        } else {
+            for (let k = i; k < j; k++) html += opt(items[k]);
+        }
+        i = j;
+    }
     return html;
+}
+
+/** Select2 matcher: every word must appear in the label, product, size, brand or merged codes. */
+function variantSelect2Matcher(params, data) {
+    const term = String(params.term || '').trim().toLowerCase();
+    if (!term) return data;
+    const tokens = term.split(/\s+/).map(function (t) { return t.replace(/["'″”]+$/g, ''); }).filter(Boolean);
+    const hit = function (d) {
+        const extra = d.element && d.element.dataset ? (d.element.dataset.search || '') : '';
+        const hay = ((d.text || '') + ' ' + extra).toLowerCase();
+        return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
+    };
+    if (data.children && data.children.length) {
+        const groupHit = tokens.every(function (t) { return (data.text || '').toLowerCase().indexOf(t) !== -1; });
+        const kids = groupHit ? data.children : data.children.filter(hit);
+        if (!kids.length) return null;
+        const m = $.extend({}, data, true);
+        m.children = kids;
+        return m;
+    }
+    return hit(data) ? data : null;
 }
 
 function destroyPoInventorySelect2(selectEl) {
@@ -539,12 +580,13 @@ function initPoInventorySelect2(selectEl) {
     $el.select2({
         theme: 'bootstrap-5',
         width: '100%',
-        placeholder: 'Search by code or name…',
+        placeholder: 'Search product, size, brand or code…',
         allowClear: true,
         dropdownParent: $(document.body),
         minimumResultsForSearch: 0,
         dropdownAutoWidth: true,
         dropdownCssClass: 'po-inventory-select2-dropdown',
+        matcher: variantSelect2Matcher,
         language: {
             noResults: function() { return 'No matching items — try item code or name'; },
         },
@@ -553,6 +595,7 @@ function initPoInventorySelect2(selectEl) {
         $el.val(current).trigger('change.select2');
     }
     bindPoInventorySelectHandlers(selectEl);
+    if (window.VariantPicker) VariantPicker.attach(selectEl);
 }
 
 function initAllPoInventorySelect2() {

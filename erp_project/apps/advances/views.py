@@ -403,7 +403,8 @@ def customer_advance_edit(request, pk):
         messages.error(request, 'Permission denied.')
         return redirect('advances:customer_advance_detail', pk=pk)
 
-    is_draft = advance.status == 'draft'
+    was_status = advance.status
+    is_draft = advance.figures_editable  # full form (amount, VAT, date, account)
     form_class = CustomerAdvanceForm if is_draft else CustomerAdvancePostedEditForm
 
     if request.method == 'POST':
@@ -418,8 +419,29 @@ def customer_advance_edit(request, pk):
         if form.is_valid():
             adv = form.save(commit=False)
             if is_draft:
-                adv.save()
-                messages.success(request, f'Advance {adv.advance_number} updated.')
+                from django.db import transaction
+                values = {f: getattr(adv, f) for f in form._meta.fields}
+                post_now = was_status == 'posted' or bool(request.POST.get('post_now'))
+                try:
+                    with transaction.atomic():
+                        fresh = CustomerAdvance.objects.select_for_update().get(pk=advance.pk)
+                        fresh.reopen_for_edit(request.user)
+                        for f, v in values.items():
+                            setattr(fresh, f, v)
+                        fresh.save()
+                        if post_now:
+                            fresh.post_to_accounting(user=request.user)
+                except ValidationError as exc:
+                    messages.error(request, '; '.join(exc.messages))
+                    return redirect('advances:customer_advance_edit', pk=pk)
+                if was_status == 'posted':
+                    messages.success(request, f'Advance {fresh.advance_number} updated — old entry reversed and re-posted with the new figures.')
+                elif post_now:
+                    messages.success(request, f'Advance {fresh.advance_number} updated and posted.')
+                elif was_status == 'reversed':
+                    messages.success(request, f'Advance {fresh.advance_number} re-opened as draft with the new figures. Post it to book it.')
+                else:
+                    messages.success(request, f'Advance {fresh.advance_number} updated.')
             else:
                 adv.save(update_fields=['project', 'reference', 'notes', 'updated_at'])
                 messages.success(
@@ -441,6 +463,7 @@ def customer_advance_edit(request, pk):
         'advance': advance,
         'form': form,
         'is_draft': is_draft,
+        'was_status': was_status,
         'today': date.today().isoformat(),
     })
 
@@ -662,17 +685,42 @@ def vendor_advance_edit(request, pk):
         queryset = queryset.select_for_update()
     advance = get_object_or_404(queryset, pk=pk, is_active=True)
 
-    if advance.status != 'draft':
-        messages.error(request, 'Only draft advances can be edited.')
+    if not advance.figures_editable:
+        messages.error(
+            request,
+            'This advance is applied to a bill. Reverse it first (this un-applies it), then edit it.',
+        )
         return redirect('advances:vendor_advance_detail', pk=pk)
 
+    was_status = advance.status
     if request.method == 'POST':
         form = VendorAdvanceForm(request.POST, instance=advance)
         if form.is_valid():
-            adv = form.save()
+            adv = form.save(commit=False)
+            values = {f: getattr(adv, f) for f in form._meta.fields}
+            post_now = was_status == 'posted' or bool(request.POST.get('post_now'))
+            try:
+                with transaction.atomic():
+                    fresh = VendorAdvance.objects.select_for_update().get(pk=advance.pk)
+                    fresh.reopen_for_edit(request.user)
+                    for f, v in values.items():
+                        setattr(fresh, f, v)
+                    fresh.save()
+                    if post_now:
+                        fresh.post_to_accounting(user=request.user)
+            except ValidationError as exc:
+                messages.error(request, '; '.join(exc.messages))
+                return redirect('advances:vendor_advance_edit', pk=pk)
             from apps.core.audit import audit_vendor_advance_update
-            audit_vendor_advance_update(adv, request.user, request=request)
-            messages.success(request, f'Advance {advance.advance_number} updated.')
+            audit_vendor_advance_update(fresh, request.user, request=request)
+            if was_status == 'posted':
+                messages.success(request, f'Advance {fresh.advance_number} updated — old entry reversed and re-posted with the new figures.')
+            elif post_now:
+                messages.success(request, f'Advance {fresh.advance_number} updated and posted.')
+            elif was_status == 'reversed':
+                messages.success(request, f'Advance {fresh.advance_number} re-opened as draft with the new figures. Post it to book it.')
+            else:
+                messages.success(request, f'Advance {fresh.advance_number} updated.')
             return redirect('advances:vendor_advance_detail', pk=pk)
     else:
         form = VendorAdvanceForm(instance=advance)
@@ -681,6 +729,7 @@ def vendor_advance_edit(request, pk):
         'title': f'Edit — {advance.advance_number}',
         'advance': advance,
         'form': form,
+        'was_status': was_status,
     })
 
 
@@ -1041,7 +1090,7 @@ def available_vendor_advances_api(request, vendor_pk):
 @require_POST
 def apply_advance_to_invoice(request, invoice_pk):
     """Apply a chosen posted customer advance to this invoice (VAT-safe)."""
-    from decimal import Decimal, ROUND_DOWN
+    from decimal import Decimal
     from datetime import date as _date
     from apps.sales.models import Invoice
 
@@ -1067,10 +1116,7 @@ def apply_advance_to_invoice(request, invoice_pk):
         net = bal
     # Cap so the gross (net + proportional VAT) never exceeds the balance due.
     inv_balance = (invoice.total_amount - invoice.paid_amount).quantize(Decimal('0.01'))
-    ratio = Decimal('1')
-    if advance.amount > 0 and advance.vat_amount > 0:
-        ratio = Decimal('1') + advance.vat_amount / advance.amount
-    max_net = (inv_balance / ratio).quantize(Decimal('0.01'), rounding=ROUND_DOWN)
+    max_net = advance.max_net_for_gross(inv_balance)
     if net > max_net:
         net = max_net
     if net <= 0:
@@ -1122,8 +1168,9 @@ def apply_advance_to_bill(request, bill_pk):
     if amt <= 0 or amt > bal:
         amt = bal
     bill_balance = (bill.total_amount - bill.paid_amount).quantize(Decimal('0.01'))
-    if amt > bill_balance:
-        amt = bill_balance
+    max_net = advance.max_net_for_gross(bill_balance)
+    if amt > max_net:
+        amt = max_net
     if amt <= 0:
         messages.error(request, 'Nothing to apply — the bill has no balance due.')
         return redirect('purchase:bill_detail', pk=bill_pk)

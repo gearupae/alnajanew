@@ -1206,6 +1206,9 @@ class CustomerDetailView(PermissionRequiredMixin, DetailView):
         context['can_create_estimate'] = self.request.user.is_superuser or PermissionChecker.has_permission(
             self.request.user, 'sales', 'create'
         )
+        context['can_edit_estimate'] = self.request.user.is_superuser or PermissionChecker.has_permission(
+            self.request.user, 'sales', 'edit'
+        )
         context['invoice_count'] = Invoice.objects.filter(
             customer=self.object, is_active=True
         ).count()

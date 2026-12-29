@@ -53,7 +53,7 @@
                 <td class="text-end text-nowrap">{{ invoice.paid_amount|floatformat:2 }}</td>
                 <td class="text-end fw-medium text-nowrap">{{ invoice.balance|floatformat:2 }}</td>
                 <td class="text-center">
-                    <div class="d-flex flex-wrap gap-1 justify-content-center align-items-center">{% if can_edit_invoice %}
+                    <div class="d-flex flex-wrap gap-1 justify-content-center align-items-center">{% if can_edit_invoice and invoice.status == 'draft' or can_edit_invoice and invoice.status == 'rejected' %}
                         <a href="{% url 'sales:invoice_edit' invoice.pk %}" class="btn btn-action btn-outline-primary" title="Edit">
                             <i class="fas fa-edit"></i>
                         </a>

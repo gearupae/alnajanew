@@ -1,0 +1,262 @@
+{% extends 'base.html' %}
+
+{% block extra_css %}
+<style>
+    .brand-card { border-left: 4px solid var(--bs-primary); }
+    .brand-card .card-header { background: #f8fafc; }
+    .variant-table th { font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: #6b7280; white-space: nowrap; }
+    .variant-table td { vertical-align: top; }
+    .variant-table input.form-control, .variant-table select.form-select { min-width: 84px; }
+    .variant-table .bound-group { min-width: 150px; }
+    .variant-row.row-removed { opacity: .45; text-decoration: line-through; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-2">
+                <li class="breadcrumb-item"><a href="{% url 'inventory:item_list' %}">Items</a></li>
+                {% if product %}<li class="breadcrumb-item"><a href="{% url 'inventory:product_detail' product.pk %}">{{ product.name }}</a></li>{% endif %}
+                <li class="breadcrumb-item active">{% if product %}Edit{% else %}New product{% endif %}</li>
+            </ol>
+        </nav>
+        <h4 class="mb-0 fw-bold"><i class="fas fa-layer-group me-2 text-primary"></i>{{ title }}</h4>
+    </div>
+    {% if not product %}
+    <a href="{% url 'inventory:item_create' %}?item_type=service" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-concierge-bell me-1"></i>Add a service instead
+    </a>
+    {% endif %}
+</div>
+
+{% if errors %}
+<div class="alert alert-danger">
+    <h6 class="alert-heading mb-2"><i class="fas fa-exclamation-triangle me-2"></i>Please correct these:</h6>
+    <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<form method="post" id="productForm" novalidate>
+    {% csrf_token %}
+
+    <div class="card mb-3">
+        <div class="card-header"><h6 class="mb-0 fw-semibold"><i class="fas fa-box me-2 text-secondary"></i>Product details <span class="text-muted small fw-normal">(shared by every brand and size)</span></h6></div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">Product name <span class="text-danger">*</span></label>
+                    <input type="text" name="name" class="form-control" value="{{ shared.name }}" required maxlength="200" placeholder="e.g. Water, Pigtail Hose">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Category</label>
+                    <select name="category" class="form-select">
+                        <option value="">—</option>
+                        {% for c in categories %}<option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == shared.category|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Unit</label>
+                    <input type="text" name="unit" class="form-control" value="{{ shared.unit }}" maxlength="20" placeholder="pcs">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Tax code (VAT)</label>
+                    <select name="tax_code" class="form-select">
+                        <option value="">No tax code (0%)</option>
+                        {% for t in tax_codes %}<option value="{{ t.pk }}" {% if t.pk|stringformat:"s" == shared.tax_code|stringformat:"s" %}selected{% endif %}>{{ t.code }} — {{ t.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Description</label>
+                    <input type="text" name="description" class="form-control" value="{{ shared.description }}">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="brandCards">
+        {% for card in cards %}
+        {% with bi=forloop.counter0 %}
+        <div class="card mb-3 brand-card" data-bi="{{ bi }}">
+            <div class="card-header">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small mb-1">Brand <span class="text-danger">*</span></label>
+                        <input type="text" name="b-{{ bi }}-brand" class="form-control fw-semibold" value="{{ card.brand }}" maxlength="100" placeholder="e.g. Al Ain">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">Storage location</label>
+                        <select name="b-{{ bi }}-storage_master" class="form-select">
+                            <option value="">—</option>
+                            {% for s in storage_locations %}<option value="{{ s.pk }}" {% if s.pk|stringformat:"s" == card.storage_master|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">Shelf / bin</label>
+                        <input type="text" name="b-{{ bi }}-storage_location" class="form-control" value="{{ card.storage_location }}" maxlength="200" placeholder="e.g. Rack 2">
+                    </div>
+                    <div class="col-md-2 text-md-end">
+                        <button type="button" class="btn btn-outline-danger btn-sm remove-card" title="Remove this brand card (new cards only)"><i class="fas fa-times"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 variant-table align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Size / spec</th>
+                                <th>Purchase</th>
+                                <th>Selling</th>
+                                <th>Min selling</th>
+                                <th>Max selling</th>
+                                <th>Min stock</th>
+                                <th>Stock</th>
+                                <th>Barcode</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody class="variant-rows">
+                            {% for row in card.rows %}
+                            {% include 'inventory/_product_variant_row.html' with bi=bi vi=forloop.counter0 row=row %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-footer bg-white">
+                <button type="button" class="btn btn-sm btn-outline-primary add-row"><i class="fas fa-plus me-1"></i>Add size</button>
+            </div>
+        </div>
+        {% endwith %}
+        {% endfor %}
+    </div>
+
+    <div class="d-flex justify-content-between flex-wrap gap-2 mb-5">
+        <button type="button" class="btn btn-outline-primary" id="addBrand"><i class="fas fa-plus me-1"></i>Add brand</button>
+        <div class="d-flex gap-2">
+            <a href="{% if product %}{% url 'inventory:product_detail' product.pk %}{% else %}{% url 'inventory:item_list' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>Save product</button>
+        </div>
+    </div>
+</form>
+
+<template id="brandCardTemplate">
+    <div class="card mb-3 brand-card" data-bi="__BI__">
+        <div class="card-header">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small mb-1">Brand <span class="text-danger">*</span></label>
+                    <input type="text" name="b-__BI__-brand" class="form-control fw-semibold" maxlength="100" placeholder="e.g. Rivere">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">Storage location</label>
+                    <select name="b-__BI__-storage_master" class="form-select">
+                        <option value="">—</option>
+                        {% for s in storage_locations %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">Shelf / bin</label>
+                    <input type="text" name="b-__BI__-storage_location" class="form-control" maxlength="200">
+                </div>
+                <div class="col-md-2 text-md-end">
+                    <button type="button" class="btn btn-outline-danger btn-sm remove-card" title="Remove this brand card"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 variant-table align-middle">
+                    <thead class="table-light">
+                        <tr><th>Size / spec</th><th>Purchase</th><th>Selling</th><th>Min selling</th><th>Max selling</th><th>Min stock</th><th>Stock</th><th>Barcode</th><th></th></tr>
+                    </thead>
+                    <tbody class="variant-rows"></tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card-footer bg-white">
+            <button type="button" class="btn btn-sm btn-outline-primary add-row"><i class="fas fa-plus me-1"></i>Add size</button>
+        </div>
+    </div>
+</template>
+
+<template id="variantRowTemplate">
+    {% include 'inventory/_product_variant_row.html' with bi='__BI__' vi='__VI__' row=None %}
+</template>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const cards = document.getElementById('brandCards');
+    const cardTpl = document.getElementById('brandCardTemplate').innerHTML;
+    const rowTpl = document.getElementById('variantRowTemplate').innerHTML;
+    let nextBi = cards.querySelectorAll('.brand-card').length;
+
+    let nextVi = 1000;  // unique row index for added rows (server keeps the order)
+    function addRow(card) {
+        const bi = card.dataset.bi;
+        const body = card.querySelector('.variant-rows');
+        body.insertAdjacentHTML('beforeend', rowTpl.replace(/__BI__/g, bi).replace(/__VI__/g, nextVi++));
+        const last = body.lastElementChild;
+        if (last) { const f = last.querySelector('input[name$="-size"]'); if (f) f.focus(); }
+    }
+
+    function addCard() {
+        const bi = nextBi++;
+        cards.insertAdjacentHTML('beforeend', cardTpl.replace(/__BI__/g, bi));
+        const card = cards.lastElementChild;
+        addRow(card);
+        const b = card.querySelector('input[name$="-brand"]'); if (b) b.focus();
+    }
+
+    document.getElementById('addBrand').addEventListener('click', addCard);
+
+    cards.addEventListener('click', function (ev) {
+        const addBtn = ev.target.closest('.add-row');
+        if (addBtn) { addRow(addBtn.closest('.brand-card')); return; }
+        const rmCard = ev.target.closest('.remove-card');
+        if (rmCard) {
+            const card = rmCard.closest('.brand-card');
+            if (card.querySelector('input[name$="-id"][value]:not([value=""])')) {
+                alert('This brand has saved sizes. Tick "remove" on each size instead (only sizes with no stock can be removed).');
+                return;
+            }
+            card.remove();
+            return;
+        }
+        const rmRow = ev.target.closest('.remove-new-row');
+        if (rmRow) {
+            rmRow.closest('.variant-row').remove();
+        }
+    });
+
+    // Same formula as the item form: selling = min = purchase + 40%, max = purchase + 100%.
+    // Fills when the purchase price is typed; each field can still be changed afterwards.
+    const SELLING_MARKUP_PCT = 40, MAX_MARKUP_PCT = 100;
+    const money = function (x) { return (Math.round((x + Number.EPSILON) * 100) / 100).toFixed(2); };
+    cards.addEventListener('input', function (ev) {
+        if (!ev.target.matches('input[name$="-purchase_price"]')) return;
+        const tr = ev.target.closest('.variant-row');
+        const purchase = parseFloat(String(ev.target.value).replace(/,/g, ''));
+        if (!tr || !(purchase > 0)) return;
+        const sell = money(purchase * (1 + SELLING_MARKUP_PCT / 100));
+        const max = money(purchase * (1 + MAX_MARKUP_PCT / 100));
+        const set = function (suffix, v) { const el = tr.querySelector('[name$="-' + suffix + '"]'); if (el) el.value = v; };
+        set('selling_price', sell);
+        set('min_price', sell);
+        set('max_price', max);
+        set('min_type', 'amount');
+        set('max_type', 'amount');
+    });
+
+    cards.addEventListener('change', function (ev) {
+        if (ev.target.matches('.remove-existing')) {
+            ev.target.closest('.variant-row').classList.toggle('row-removed', ev.target.checked);
+        }
+    });
+})();
+</script>
+{% endblock %}

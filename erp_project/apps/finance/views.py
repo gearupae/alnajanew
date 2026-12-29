@@ -313,7 +313,9 @@ class JournalEntryDetailView(PermissionRequiredMixin, DetailView):
         context['can_edit'] = has_edit_permission and self.object.is_editable
         context['can_delete'] = has_edit_permission and self.object.is_deletable
         context['can_post'] = has_edit_permission and self.object.is_editable and self.object.is_balanced and self.object.line_count >= 2
-        context['can_reverse'] = has_edit_permission and self.object.is_reversible
+        reversible = has_edit_permission and self.object.is_reversible
+        context['reversal_block'] = self.object.source_reversal_block if reversible else ''
+        context['can_reverse'] = reversible and not context['reversal_block']
         
         # Show reason why actions are blocked
         context['edit_restriction_reason'] = self.object.edit_restriction_reason
@@ -401,6 +403,10 @@ def journal_reverse(request, pk):
             messages.error(request, f'Cannot reverse - fiscal year {entry.fiscal_year.name} is closed.')
         else:
             messages.error(request, 'This journal entry cannot be reversed.')
+        return redirect('finance:journal_detail', pk=pk)
+
+    if entry.source_reversal_block:
+        messages.error(request, entry.source_reversal_block)
         return redirect('finance:journal_detail', pk=pk)
     
     reason = request.POST.get('reason', 'User requested reversal')
@@ -5281,6 +5287,29 @@ def ap_aging(request):
 
 
 @login_required
+def bankaccount_transactions_export(request, pk):
+    """Excel of every transaction in/out of one bank account, with party names."""
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'finance', 'view')):
+        messages.error(request, 'Permission denied.')
+        return redirect('dashboard')
+    from .bank_account_export import export_bank_account_transactions
+    bank_account = get_object_or_404(BankAccount.objects.select_related('gl_account'), pk=pk)
+    if not bank_account.gl_account_id:
+        messages.error(request, 'This bank account has no GL account linked.')
+        return redirect('finance:bankaccount_list')
+    start_date = request.GET.get('start_date') or None
+    end_date = request.GET.get('end_date') or None
+    company_name = ''
+    try:
+        from apps.settings_app.models import CompanySettings
+        cs = CompanySettings.objects.first()
+        company_name = getattr(cs, 'company_name', '') or ''
+    except Exception:
+        pass
+    return export_bank_account_transactions(bank_account, start_date, end_date, company_name)
+
+
+@login_required
 def bank_ledger(request):
     """Bank Ledger - Transactions for a specific bank account."""
     if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'finance', 'view')):
@@ -8016,7 +8045,8 @@ ACCOUNT_MAPPING_MODULE_TYPE_MAP = {
         'payroll_gratuity_expense', 'payroll_gratuity_payable',
         'payroll_pension_expense', 'payroll_pension_payable',
         'payroll_wps_deduction', 'payroll_payment',
-        'payroll_payment_clear',
+        'payroll_payment_clear', 'payroll_employee_advance',
+        'payroll_advance_repayment_cash',
     ],
     'banking': [
         'bank_charges', 'bank_interest_income',

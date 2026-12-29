@@ -1,5 +1,5 @@
 """HR Models - Departments, Employees, Leave, Payroll"""
-from django.db import models
+from django.db import models, transaction
 from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from decimal import Decimal
@@ -358,6 +358,7 @@ class Payroll(BaseModel):
         self.net_salary = self.basic_salary + self.allowances - self.deductions
         self.save(update_fields=['net_salary'])
     
+    @transaction.atomic
     def post_to_accounting(self, user=None):
         """
         Post payroll to accounting when processed.
@@ -366,8 +367,10 @@ class Payroll(BaseModel):
         Dr Salary Expense (gross salary)
         Cr Salary Payable (net salary)
         Cr Other Deductions (if any)
+        Advance recovery (if any): Dr Salary Payable / Cr Employee Advance (receivable)
         """
-        from apps.finance.models import JournalEntry, JournalEntryLine, Account, AccountType, AccountMapping, FiscalYear, FinanceSettings
+        from apps.finance.models import JournalEntry, JournalEntryLine, Account, AccountType, AccountMapping, FiscalYear
+        from apps.finance.models import AccountingSettings as FinanceSettings
         from django.core.exceptions import ValidationError
 
         if self.status != 'draft':
@@ -395,7 +398,14 @@ class Payroll(BaseModel):
             )
         
         gross_salary = self.basic_salary + self.allowances
-        
+
+        # Salary-advance recoveries clear the Employee Advance receivable (validated
+        # against each advance's remaining balance before anything is written).
+        from apps.hr.advance_accounting import employee_advance_account, payroll_advance_recoveries
+
+        advance_recoveries = payroll_advance_recoveries(self)
+        employee_advance_gl = employee_advance_account() if advance_recoveries else None
+
         # Create journal entry
         journal = JournalEntry.objects.create(
             date=self.month,
@@ -432,7 +442,25 @@ class Payroll(BaseModel):
                 debit=Decimal('0.00'),
                 credit=self.deductions,
             )
-        
+
+        if advance_recoveries:
+            recovered = sum((amt for _adv, amt in advance_recoveries), Decimal('0.00'))
+            JournalEntryLine.objects.create(
+                journal_entry=journal,
+                account=salary_payable,
+                description=f"Advance recovery - {self.employee.full_name}",
+                debit=recovered,
+                credit=Decimal('0.00'),
+            )
+            for adv, amt in advance_recoveries:
+                JournalEntryLine.objects.create(
+                    journal_entry=journal,
+                    account=employee_advance_gl,
+                    description=f"Employee advance #{adv.pk} recovered - {self.employee.full_name}",
+                    debit=Decimal('0.00'),
+                    credit=amt,
+                )
+
         journal.calculate_totals()
         if FinanceSettings.should_auto_post('payroll'):
             journal.post(user)

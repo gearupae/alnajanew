@@ -664,6 +664,41 @@ class JournalEntry(BaseModel):
         if self.fiscal_year and self.fiscal_year.is_closed:
             return False
         return True
+
+    @property
+    def source_reversal_block(self):
+        """
+        Why Finance must not reverse this journal directly ('' when it may).
+
+        Payroll and salary-advance journals move the employee's advance balance.
+        Reversing only the journal would leave that balance unchanged, so the
+        Employee Advance account would no longer equal the advances outstanding.
+        """
+        if self.source_module not in ('payroll', 'reversal'):
+            return ''
+        repayment = self.employee_advance_repayments.filter(source='direct').first()
+        if repayment:
+            return (
+                f'This is a salary advance repayment. Reverse it from the advance page '
+                f'(HR → Payroll → Advances → advance #{repayment.advance_id}) so the balance is restored too.'
+            )
+        if self.employee_advance_repayment_reversals.exists():
+            return (
+                'This entry reversed a salary advance repayment. '
+                'Record a new repayment on the advance page instead.'
+            )
+        advance = self.employee_advance_issues.first()
+        if advance:
+            return (
+                f'This entry issued salary advance #{advance.pk}, which would stay outstanding. '
+                f'If the money came back, use "Record repayment" on the advance page.'
+            )
+        if self.payroll_entries.exists():
+            return (
+                'This is a payroll journal. Reversing it here would leave the payroll processed '
+                'and any advance recovered by it still marked as repaid.'
+            )
+        return ''
     
     @property
     def edit_restriction_reason(self):
@@ -1025,7 +1060,10 @@ class JournalEntry(BaseModel):
             # linked invoice back to an editable state so it can be corrected and
             # re-posted cleanly. Non-sales reversals (inventory, etc.) are untouched.
             if self.source_module == 'sales':
+                from apps.sales.invoice_stock import return_invoice_stock
+
                 for inv in list(self.sales_invoices.all()):
+                    return_invoice_stock(inv, user=user)
                     inv.status = 'draft'
                     inv.paid_amount = Decimal('0.00')
                     inv.journal_entry = None
@@ -4240,6 +4278,8 @@ class AccountMapping(models.Model):
         ('payroll_wps_deduction', 'Payroll - WPS Deduction'),
         ('payroll_payment', 'Payroll Payment - Bank'),
         ('payroll_payment_clear', 'Payroll Payment - Clear Payable'),
+        ('payroll_employee_advance', 'Payroll - Employee Salary Advance (Receivable)'),
+        ('payroll_advance_repayment_cash', 'Payroll - Advance Repayment, Default Cash Account'),
         
         # Banking
         ('bank_charges', 'Bank Charges Expense'),

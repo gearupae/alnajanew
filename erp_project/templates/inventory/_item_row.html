@@ -1,0 +1,77 @@
+{# One stand-alone inventory item row (items without a product). #}
+<tr>
+                        <td class="text-nowrap erp-col-tight">
+                            <a href="{% url 'inventory:item_detail' item.pk %}" class="fw-medium text-decoration-none">{{ item.item_code }}</a>
+                        </td>
+                        <td class="erp-ellipsis" title="{{ item.name|escape }}">{{ item.name }}</td>
+                        <td class="erp-ellipsis" title="{{ item.category.name|default:'-'|escape }}">{{ item.category.name|default:"-" }}</td>
+                        <td class="erp-ellipsis small">{% if item.brand %}<span class="badge bg-light text-dark border">{{ item.brand }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                        <td class="erp-col-tight">
+                            {% if item.item_type == 'product' %}
+                            <span class="badge" style="background:#dbeafe;color:#1e40af;">Product</span>
+                            {% else %}
+                            <span class="badge" style="background:#f3e8ff;color:#7c3aed;">Service</span>
+                            {% endif %}
+                        </td>
+                        <td class="erp-ellipsis" title="{% for sr in item.active_stock_records %}{{ sr.warehouse.name }}{% if not forloop.last %}, {% endif %}{% empty %}-{% endfor %}">
+                            {% for sr in item.active_stock_records %}
+                            <span class="badge bg-light text-dark border me-1 mb-1" title="{{ sr.quantity }} {{ item.unit }}">
+                                <i class="fas fa-warehouse me-1 text-muted" style="font-size:0.7em;"></i>{{ sr.warehouse.name }}
+                            </span>
+                            {% empty %}
+                            <span class="text-muted small">-</span>
+                            {% endfor %}
+                        </td>
+                        <td class="text-end text-nowrap erp-col-tight">{{ item.purchase_price|floatformat:2 }}</td>
+                        <td class="text-end text-nowrap erp-col-tight">{{ item.selling_price|floatformat:2 }}</td>
+                        <td class="text-end text-nowrap erp-col-tight">
+                            {% if item.item_type == 'product' %}
+                                {% with stock_qty=item.total_stock_calc|default:0 %}
+                                {% if stock_qty < item.minimum_stock %}
+                                <span class="text-danger fw-medium">{{ stock_qty }}</span>
+                                {% else %}
+                                {{ stock_qty }}
+                                {% endif %}
+                                {% endwith %}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td class="erp-col-tight">
+                            {% if item.condition_status == 'in_store' %}
+                            <span class="badge" style="background:#dcfce7;color:#166534;">In Store</span>
+                            {% elif item.condition_status == 'in_use' %}
+                            <span class="badge" style="background:#dbeafe;color:#1e40af;">In Use</span>
+                            {% elif item.condition_status == 'repair' %}
+                            <span class="badge" style="background:#fef3c7;color:#92400e;">Repair</span>
+                            {% elif item.condition_status == 'damaged' %}
+                            <span class="badge" style="background:#fecaca;color:#991b1b;">Damaged</span>
+                            {% else %}
+                            <span class="badge bg-secondary">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="erp-col-tight">
+                            {% if item.status == 'active' %}
+                            <span class="badge badge-active">Active</span>
+                            {% elif item.status == 'pending_approval' %}
+                            <span class="badge bg-warning text-dark">Pending Approval</span>
+                            {% elif item.status == 'rejected' %}
+                            <span class="badge bg-danger">Rejected</span>
+                            {% else %}
+                            <span class="badge badge-inactive">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td class="erp-col-tight">
+                            <div class="d-flex justify-content-center gap-1 flex-nowrap">{% if can_edit %}
+                                <a href="{% url 'inventory:item_edit' item.pk %}" class="btn btn-sm btn-outline-primary" title="Edit">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                                {% endif %}
+                                {% if can_delete %}
+                                <a href="{% url 'inventory:item_delete' item.pk %}" class="btn btn-sm btn-outline-danger" title="Delete" onclick="return confirm('Delete this item?');">
+                                    <i class="fas fa-trash"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>

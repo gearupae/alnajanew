@@ -4,6 +4,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/estimate-group-bands.css' %}?v=20261225-gapfix">
+{% include 'includes/line_item_fields_css.html' %}
 <style>
 /* Line items: fixed header + scrollable body (inventory names stay visible) */
 .line-items-scroll-block {
@@ -87,7 +88,41 @@
     padding-left: 0.2rem;
     padding-right: 0.2rem;
 }
-/* Percent widths sum to 100% — keeps table inside card (no overflow-x scroll) */
+/* Header and body tables scroll sideways together when the screen is too narrow for one-line Item/Brand/Size */
+.line-items-scroll-block {
+    overflow-x: auto;
+}
+.line-items-head-wrap,
+.line-items-table-wrap {
+    min-width: 80rem;
+}
+.estimate-items-table .vp-wrap {
+    min-width: 0;
+}
+/* Tight side padding so the one-line item picker leaves room for the number columns */
+.main-content .estimate-items-table > thead > tr > th,
+.main-content .estimate-items-table > tbody > tr.item-row > td {
+    padding-left: 0.25rem !important;
+    padding-right: 0.25rem !important;
+}
+/* The picker hides the original select; keep it at the top of its cell so it adds no scroll space
+   below the last row (that space pushed the first row under the header). */
+.estimate-items-table .items-col-inventory select.item-inventory.vp-hidden-original {
+    top: 0;
+}
+/* "Pick group" is an action, not a value: show just the arrow and leave the room to the group name */
+.main-content .estimate-items-table tr.item-row .estimate-group-combo .estimate-pick-group {
+    flex: 0 0 1.75rem;
+    width: 1.75rem;
+    min-width: 1.75rem;
+    padding: 0 !important;
+    color: transparent;
+    background-position: center;
+}
+.estimate-items-table .estimate-pick-group option {
+    color: #212529;
+}
+/* Percent widths are relative shares of the fixed-layout table */
 .estimate-items-table .items-col-drag {
     width: 2%;
     padding-left: 0.1rem !important;
@@ -147,8 +182,7 @@
     min-width: 0;
 }
 .estimate-items-table .items-col-inventory {
-    width: 19%;
-    min-width: 12rem;
+    width: 38%;
     position: relative;
     overflow: visible;
 }
@@ -279,13 +313,13 @@
 }
 /* Qty / Base / Profit / Profit # / Rate / Tax — a bit wider; totals 100% with other cols */
 .estimate-items-table .items-col-qty {
-    width: 7%;
+    width: 6.5%;
 }
 .estimate-items-table .items-col-base {
-    width: 9%;
+    width: 8%;
 }
 .estimate-items-table .items-col-profit {
-    width: 7%;
+    width: 6.5%;
 }
 .estimate-items-table .items-col-profit .form-select {
     font-size: 0.75rem;
@@ -293,10 +327,10 @@
     padding-right: 1.1rem;
 }
 .estimate-items-table .items-col-profit-num {
-    width: 6%;
+    width: 7%;
 }
 .estimate-items-table .items-col-rate {
-    width: 6%;
+    width: 8%;
 }
 .estimate-items-table .items-col-tax {
     width: 7%;
@@ -307,10 +341,10 @@
     padding-right: 1.1rem;
 }
 .estimate-items-table .items-col-net {
-    width: 6%;
+    width: 8%;
 }
 .estimate-items-table .items-col-gross {
-    width: 6%;
+    width: 8%;
 }
 .estimate-items-table .items-col-base,
 .estimate-items-table .items-col-profit-num {
@@ -325,6 +359,11 @@
 .estimate-items-table .items-col-actions .btn {
     padding: 0.15rem 0.25rem;
     line-height: 1;
+}
+.main-content .estimate-items-table tr.item-row .items-col-actions > .btn {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
 }
 /* Base: number spinners stay on the input; eye sits in its own button to the right */
 .estimate-items-table .estimate-price-input-group .item-base-price {
@@ -828,7 +867,7 @@
                     </table>
                 </div>
                 <div class="line-items-table-wrap">
-                    <table class="table mb-0 table-sm align-middle estimate-items-table" id="itemsTable">
+                    <table class="table mb-0 table-sm align-middle estimate-items-table line-item-fields" id="itemsTable">
                         <tbody id="itemsBody">
                         {% for item_form in items_formset %}
                         <tr class="item-row" {% if item_form.DELETE.value %}style="display:none;"{% endif %}>
@@ -840,7 +879,7 @@
                             <td class="items-col-group">
                                 {{ item_form.id }}
                                 <div class="input-group input-group-sm flex-nowrap estimate-group-combo">
-                                    <select class="form-select form-select-sm estimate-add-from-group estimate-pick-group" aria-label="Pick inventory group to add all its lines on this estimate"></select>
+                                    <select class="form-select form-select-sm estimate-add-from-group estimate-pick-group" title="Pick a group to add all its items" aria-label="Pick inventory group to add all its lines on this estimate"></select>
                                     {{ item_form.group_name }}
                                 </div>
                                 {{ item_form.sort_order }}
@@ -952,6 +991,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_variant_picker_js.html' %}
 {% include 'includes/line_items_reindex.html' %}
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
@@ -1046,14 +1086,33 @@ function searchInventoryItems(term, limit) {
         const it = inventoryItems[i];
         if (tokens.length) {
             const hay = (
-                (it.item_code || '') + ' ' + (it.name || '') + ' ' + (it.brand || '')
+                (it.item_code || '') + ' ' + (it.name || '') + ' ' + (it.brand || '') + ' '
+                + (it.product || '') + ' ' + (it.size || '') + ' ' + (it.legacy_codes || '')
             ).toLowerCase();
             if (!tokens.every(function (t) { return hay.indexOf(t) !== -1; })) continue;
         }
-        results.push({ id: String(it.id), text: formatInventoryItemLabel(it) });
+        results.push({ id: String(it.id), text: formatInventoryItemLabel(it), product_id: it.product_id, product: it.product });
         if (results.length >= max) break;
     }
-    return results;
+    return groupInventoryResultsByProduct(results);
+}
+
+/** Variants of one product (2+) appear under the product name as a Select2 group. */
+function groupInventoryResultsByProduct(rows) {
+    const out = [];
+    let i = 0;
+    while (i < rows.length) {
+        const pid = rows[i].product_id;
+        let j = i + 1;
+        while (pid && j < rows.length && rows[j].product_id === pid) j++;
+        if (pid && j - i > 1) {
+            out.push({ text: rows[i].product || '', children: rows.slice(i, j) });
+        } else {
+            for (let k = i; k < j; k++) out.push(rows[k]);
+        }
+        i = j;
+    }
+    return out;
 }
 
 /** Round to 2 decimal places (avoids float errors e.g. 21.60 + 8.64 > 30.24). */
@@ -1387,7 +1446,7 @@ function initInventorySelect2(selectEl) {
     $el.select2({
         theme: 'bootstrap-5',
         width: '100%',
-        placeholder: 'Search by code, name, or brand…',
+        placeholder: 'Search product, size, brand or code…',
         allowClear: true,
         dropdownParent: $(document.body),
         minimumResultsForSearch: 0,
@@ -1449,6 +1508,7 @@ function initInventorySelect2(selectEl) {
     });
     syncInventoryFieldHeight(selectEl.closest('tr'));
     syncInventorySelectTitle(selectEl);
+    if (window.VariantPicker) VariantPicker.attach(selectEl);
 }
 
 function syncInventorySelectTitle(selectEl) {
@@ -2254,7 +2314,7 @@ function addItemRow(options) {
         <td class="items-col-group">
             <input type="hidden" name="items-${formCount}-id" id="id_items-${formCount}-id">
             <div class="input-group input-group-sm flex-nowrap estimate-group-combo">
-                <select class="form-select form-select-sm estimate-add-from-group estimate-pick-group" aria-label="Pick inventory group to add all its lines on this estimate"></select>
+                <select class="form-select form-select-sm estimate-add-from-group estimate-pick-group" title="Pick a group to add all its items" aria-label="Pick inventory group to add all its lines on this estimate"></select>
                 <input type="text" name="items-${formCount}-group_name" class="form-control form-control-sm item-group-name" value="${inheritGroup.replace(/"/g, '&quot;')}" list="estimate-group-names" placeholder="PDF section" title="Estimate / PDF section title for this line. Editing this does not change inventory masters—only how this estimate is grouped on the PDF.">
             </div>
             <input type="hidden" name="items-${formCount}-sort_order" value="${formCount}" id="id_items-${formCount}-sort_order">
@@ -2334,16 +2394,18 @@ function syncFormsetManagementCounts() {
 }
 
 /** Keep one blank line ready after the last filled row. */
-function ensureTrailingEmptyRow() {
+function ensureTrailingEmptyRow(options) {
+    // When a saved estimate opens, stay on its first line instead of jumping to the end.
+    const scroll = !(options && options.scroll === false);
     if (suppressTrailingEmptyRow) return;
     const rows = getVisibleEstimateRows();
     if (!rows.length) {
-        addItemRow({ scroll: true });
+        addItemRow({ scroll: scroll });
         return;
     }
     const last = rows[rows.length - 1];
     if (isEstimateRowFilled(last)) {
-        addItemRow({ scroll: true, inheritGroup: false });
+        addItemRow({ scroll: scroll, inheritGroup: false });
     }
     refreshEstimateRowDragStates();
 }
@@ -2820,7 +2882,7 @@ document.addEventListener('DOMContentLoaded', function() {
     {% if object %}
     pruneInteriorEmptyLineRows();
     {% endif %}
-    ensureTrailingEmptyRow();
+    ensureTrailingEmptyRow({ scroll: false });
     syncEstimateItemSortOrder();
     refreshEstimateRowDragStates();
     initEstimateLineItemsSortable();

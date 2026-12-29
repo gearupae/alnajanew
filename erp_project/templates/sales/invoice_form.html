@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block extra_css %}
+{% include 'includes/line_item_fields_css.html' %}
 <style>
 #itemsTable td:first-child .select2-container {
     width: 100% !important;
@@ -21,6 +22,15 @@
 .invoice-inventory-select2-dropdown .select2-search__field {
     width: 100% !important;
 }
+/* A long account name is shortened in its box instead of widening the column and squeezing the item */
+.main-content #itemsTable.line-item-fields tr.item-row .item-account + .select2-container {
+    width: 9rem !important;
+    min-width: 100% !important;
+}
+.invoice-account-select2-dropdown {
+    min-width: 20rem !important;
+    z-index: 1060;
+}
 .invoice-header-select2-dropdown {
     z-index: 1060;
 }
@@ -31,14 +41,13 @@
 .invoice-item-cell .invoice-description-input.d-none {
     display: none !important;
 }
-.invoice-mode-service .select2-container {
+.invoice-mode-service .invoice-item-cell .select2-container {
     display: none !important;
 }
+/* The badge above the field pushed it out of line with the rest of the row; the fields themselves
+   already show the type (Item / Brand / Size boxes, or one free-text service box). */
 .invoice-line-type-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.3rem;
+    display: none;
 }
 .invoice-line-type-badge {
     display: inline-flex;
@@ -352,15 +361,15 @@
         <div class="card-body p-0">
             {{ items_formset.management_form }}
             <div class="table-responsive">
-                <table class="table mb-0" id="itemsTable">
+                <table class="table mb-0 line-item-fields" id="itemsTable">
                     <thead>
                         <tr>
-                            <th style="width: 24%">Description</th>
-                            <th style="width: 13%">Account</th>
-                            <th style="width: 10%">Qty</th>
-                            <th style="width: 12%" id="unitPriceColHeader">Unit Price</th>
-                            <th style="width: 18%">Tax Code</th>
-                            <th style="width: 10%">VAT</th>
+                            <th style="width: 36%">Description</th>
+                            <th style="width: 11%">Account</th>
+                            <th style="width: 8%">Qty</th>
+                            <th style="width: 10%" id="unitPriceColHeader">Unit Price</th>
+                            <th style="width: 13%">Tax Code</th>
+                            <th style="width: 8%">VAT</th>
                             <th style="width: 10%" class="text-end">Total</th>
                             <th style="width: 5%"></th>
                         </tr>
@@ -543,6 +552,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'inventory/_variant_picker_js.html' %}
 {% include 'includes/line_items_reindex.html' %}
 <script src="{% static 'js/simple_rich_text.js' %}?v=20261208a"></script>
 <script>
@@ -641,6 +651,7 @@ function guessInvoiceInventoryIdFromDescription(desc) {
         const row = INVOICE_INVENTORY_ITEMS[i];
         if ((row.name || '').toLowerCase() === d) return String(row.id);
         if ((row.label || '').toLowerCase() === d) return String(row.id);
+        if (((row.item_code || '') + ' - ' + (row.name || '')).toLowerCase() === d) return String(row.id);
     }
     for (let j = 0; j < INVOICE_INVENTORY_ITEMS.length; j++) {
         const row2 = INVOICE_INVENTORY_ITEMS[j];
@@ -800,6 +811,25 @@ function bindInvoiceInventorySelectHandlers(selectEl) {
     });
 }
 
+
+/** Variants of one product (2+) appear under the product name as a Select2 group. */
+function groupInventoryResultsByProduct(rows) {
+    const out = [];
+    let i = 0;
+    while (i < rows.length) {
+        const pid = rows[i].product_id;
+        let j = i + 1;
+        while (pid && j < rows.length && rows[j].product_id === pid) j++;
+        if (pid && j - i > 1) {
+            out.push({ text: rows[i].product || '', children: rows.slice(i, j) });
+        } else {
+            for (let k = i; k < j; k++) out.push(rows[k]);
+        }
+        i = j;
+    }
+    return out;
+}
+
 function initInvoiceInventorySelect2(selectEl, selectedId) {
     if (!selectEl || typeof $ === 'undefined' || !$.fn.select2) return;
     const current = selectedId != null && selectedId !== '' ? String(selectedId) : (selectEl.value || '');
@@ -815,7 +845,7 @@ function initInvoiceInventorySelect2(selectEl, selectedId) {
     $el.select2({
         theme: 'bootstrap-5',
         width: '100%',
-        placeholder: 'Type to search inventory catalog…',
+        placeholder: 'Search product, size, brand or code…',
         allowClear: true,
         dropdownParent: $(document.body),
         minimumInputLength: 0,
@@ -831,7 +861,7 @@ function initInvoiceInventorySelect2(selectEl, selectedId) {
             processResults: function (data) {
                 const results = data.results || [];
                 results.forEach(cacheInvoiceInventoryMeta);
-                return { results: results };
+                return { results: groupInventoryResultsByProduct(results) };
             },
         },
         templateResult: formatInvoiceInventoryOption,
@@ -849,6 +879,7 @@ function initInvoiceInventorySelect2(selectEl, selectedId) {
         $el.val(current).trigger('change.select2');
     }
     bindInvoiceInventorySelectHandlers(selectEl);
+    if (window.VariantPicker) VariantPicker.attach(selectEl);
 }
 
 function initInvoiceRowInventorySelect(row) {
@@ -1090,6 +1121,21 @@ function calculateTotals() {
     }
 }
 
+/** Searchable Account box (type a code or name) on an item line. */
+function initAccountSelect2(selectEl) {
+    if (!selectEl || typeof $ === 'undefined' || !$.fn.select2) return;
+    const $el = $(selectEl);
+    if ($el.data('select2')) return;
+    $el.select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        // No placeholder: it would drop "-- Default sales account --" from the list.
+        minimumResultsForSearch: 0,
+        dropdownParent: $(document.body),
+        dropdownCssClass: 'invoice-account-select2-dropdown',
+    });
+}
+
 function addItemRow(lineType) {
     const tbody = document.getElementById('itemsBody');
     const totalForms = document.getElementById('id_items-TOTAL_FORMS');
@@ -1120,6 +1166,7 @@ function addItemRow(lineType) {
         sel.value = String(defaultTaxCodeId);
     }
     totalForms.value = idx + 1;
+    initAccountSelect2(row.querySelector('.item-account'));
     applyInvoiceRowLineMode(row);
     calculateRowTotal(row.querySelector('.item-qty'));
 }
@@ -1440,6 +1487,7 @@ $(function () {
     setTimeout(applyInvoicePreselectedProject, 350);
     setTimeout(loadInvoiceAdvances, 400);
     initInvoiceLineRows();
+    document.querySelectorAll('#itemsBody .item-account').forEach(initAccountSelect2);
     updateVatPricingLabels();
     syncLineVatInclusiveFlags();
     document.querySelectorAll('#itemsBody tr.item-row').forEach(row => {

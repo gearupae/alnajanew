@@ -34,7 +34,13 @@
                     <span class="badge bg-secondary">{{ estimate.get_status_display }}</span>
                 </td>
                 <td class="text-end text-nowrap">{{ estimate.total_amount|floatformat:2 }}</td>
-                <td class="text-center"></td>
+                <td class="text-center">
+                    {% if can_edit_estimate and estimate.status == 'draft' %}
+                    <a href="{% url 'sales:estimate_edit' estimate.pk %}" class="btn btn-action btn-outline-primary" title="Edit">
+                        <i class="fas fa-edit"></i>
+                    </a>
+                    {% endif %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>
