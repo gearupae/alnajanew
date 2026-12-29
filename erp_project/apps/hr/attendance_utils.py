@@ -216,6 +216,14 @@ def apply_auto_calculations_to_record(record: AttendanceRecord) -> None:
         return
 
     status_lower = (record.status or '').lower()
+    if status_lower == 'absent':
+        record.check_in = None
+        record.check_out = None
+        record.working_hours = None
+        record.overtime_hours = Decimal('0.00')
+        record.late_minutes = 0
+        record.overtime_type = 'normal'
+        return
     if record.check_in and record.check_out:
         hrs = hours_between_punches(d, record.check_in, record.check_out) or Decimal('0.00')
         record.working_hours = hrs
@@ -472,16 +480,23 @@ def parse_attendance_lookup_date(raw: str):
     return None
 
 
-def attendance_mark_blocked_for(employee: Employee, ad: date) -> tuple[bool, str]:
-    """Whether the mark-attendance form should block saves for this employee/day."""
+def attendance_mark_blocked_for(employee: Employee, ad: date, exclude_pk=None) -> tuple[bool, str]:
+    """Whether the mark-attendance form should block saves for this employee/day.
+
+    Editing the existing bulk-present row is allowed (exclude_pk); creating a
+    second mark for that day is not.
+    """
     if not employee or not ad:
         return False, ''
-    rec = AttendanceRecord.objects.filter(
+    qs = AttendanceRecord.objects.filter(
         employee=employee,
         date=ad,
         is_active=True,
         source='bulk_present',
-    ).first()
+    )
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    rec = qs.first()
     if rec:
         return True, bulk_present_block_message()
     return False, ''

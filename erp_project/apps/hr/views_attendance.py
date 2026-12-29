@@ -275,7 +275,7 @@ class AttendanceRecordUpdateView(UpdatePermissionMixin, UpdateView):
         ctx['title'] = f'Edit attendance — {rec.employee.employee_code}'
         ctx['is_edit'] = True
         ctx['snapshot'] = attendance_snapshot_today()
-        blocked, message = attendance_mark_blocked_for(rec.employee, rec.date)
+        blocked, message = attendance_mark_blocked_for(rec.employee, rec.date, exclude_pk=rec.pk)
         ctx['attendance_mark_blocked'] = blocked
         ctx['attendance_mark_blocked_message'] = message
         return ctx
@@ -379,7 +379,11 @@ class AttendanceMarkView(CreatePermissionMixin, FormView):
         if form is not None:
             instance = form.instance
             if getattr(instance, 'employee_id', None) and getattr(instance, 'date', None):
-                blocked, message = attendance_mark_blocked_for(instance.employee, instance.date)
+                blocked, message = attendance_mark_blocked_for(
+                    instance.employee,
+                    instance.date,
+                    exclude_pk=instance.pk,
+                )
         if not blocked:
             emp_id = self.request.GET.get('employee')
             d_raw = self.request.GET.get('date')

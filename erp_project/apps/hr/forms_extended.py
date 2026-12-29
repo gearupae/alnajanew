@@ -365,6 +365,9 @@ class AttendanceRecordForm(forms.ModelForm):
 
         employee = cleaned.get('employee')
         ad = cleaned.get('date')
+        if (cleaned.get('status') or '').lower() == 'absent':
+            cleaned['check_in'] = None
+            cleaned['check_out'] = None
         check_in = cleaned.get('check_in')
         check_out = cleaned.get('check_out')
         if employee and ad:
