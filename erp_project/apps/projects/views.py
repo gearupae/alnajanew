@@ -1618,10 +1618,12 @@ class ProjectDetailView(PermissionRequiredMixin, DetailView):
 
                 remaining = project_item_remaining_qty(self.object, item) or Decimal('0')
                 max_qty = min(remaining, line.quantity)
+                from apps.inventory.quantity import parse_quantity
+
                 try:
-                    qty = Decimal(str(qty_raw)).quantize(Decimal('0.01'))
-                except Exception:
-                    failed.append(f'{item.name}: enter a valid quantity.')
+                    qty = parse_quantity(qty_raw, label=item.name)
+                except ValidationError as exc:
+                    failed.append(exc.messages[0])
                     continue
 
                 if qty <= 0:
@@ -1701,10 +1703,12 @@ class ProjectDetailView(PermissionRequiredMixin, DetailView):
                         returnable = project_item_returnable_qty(self.object, item)
                         max_qty = min(returnable, line.quantity)
 
+            from apps.inventory.quantity import parse_quantity
+
             try:
-                qty = Decimal(str(request.POST.get('quantity', ''))).quantize(Decimal('0.01'))
-            except Exception:
-                messages.error(request, 'Enter a valid quantity.')
+                qty = parse_quantity(request.POST.get('quantity', ''), label='Quantity')
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0])
                 return redirect('projects:project_detail', pk=self.object.pk)
 
             if qty <= 0:

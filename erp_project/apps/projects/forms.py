@@ -617,8 +617,8 @@ class ProjectItemDeliveryForm(forms.Form):
     quantity = forms.DecimalField(
         max_digits=15,
         decimal_places=2,
-        min_value=Decimal('1'),
-        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '1', 'min': '1'}),
+        min_value=Decimal('0.01'),
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0.01', 'inputmode': 'decimal'}),
     )
     delivered_date = forms.DateField(
         label='Delivered date',
@@ -677,6 +677,9 @@ class ProjectItemDeliveryForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        from apps.inventory.quantity import check_whole_quantity
+
+        check_whole_quantity(self, cleaned, item_field='item')
         if self.project is None:
             self.project = cleaned.get('project')
         if not self.project:
@@ -714,8 +717,8 @@ class ProjectItemReturnForm(forms.Form):
     quantity = forms.DecimalField(
         max_digits=15,
         decimal_places=2,
-        min_value=Decimal('1'),
-        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '1', 'min': '1'}),
+        min_value=Decimal('0.01'),
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0.01', 'inputmode': 'decimal'}),
     )
     returned_date = forms.DateField(
         widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
@@ -733,6 +736,9 @@ class ProjectItemReturnForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        from apps.inventory.quantity import check_whole_quantity
+
+        check_whole_quantity(self, cleaned, item_field='item')
         item = cleaned.get('item')
         qty = cleaned.get('quantity')
         if self.project and item and qty is not None:

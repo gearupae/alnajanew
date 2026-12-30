@@ -552,10 +552,10 @@
                                 <td class="text-center">
                                     {% if line.inventory_item %}
                                     {% if line.delivered_qty > 0 %}
-                                    <span class="fw-medium {% if line.delivered_qty >= line.quantity %}text-success{% else %}text-primary{% endif %}">{{ line.delivered_qty|floatformat:0 }}</span>
-                                    {% if line.delivered_qty < line.quantity %}<span class="text-muted"> / {{ line.quantity|floatformat:0 }}</span>{% endif %}
+                                    <span class="fw-medium {% if line.delivered_qty >= line.quantity %}text-success{% else %}text-primary{% endif %}">{{ line.delivered_qty|floatformat:"-2" }}</span>
+                                    {% if line.delivered_qty < line.quantity %}<span class="text-muted"> / {{ line.quantity|floatformat:"-2" }}</span>{% endif %}
                                     {% else %}
-                                    <span class="text-muted">0</span><span class="text-muted"> / {{ line.quantity|floatformat:0 }}</span>
+                                    <span class="text-muted">0</span><span class="text-muted"> / {{ line.quantity|floatformat:"-2" }}</span>
                                     {% endif %}
                                     {% else %}
                                     <span class="text-muted">—</span>
@@ -1111,9 +1111,9 @@
                                     <a href="{% url 'inventory:consumable_request_detail' req.pk %}" class="fw-medium text-decoration-none">{{ req.request_number }}</a>
                                     <div class="text-muted text-truncate">
                                         {% if req.items.exists %}
-                                            {% for li in req.items.all %}{{ li.item.name }} × {{ li.quantity|floatformat:0 }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                            {% for li in req.items.all %}{{ li.item.name }} × {{ li.quantity|floatformat:"-2" }}{% if not forloop.last %}, {% endif %}{% endfor %}
                                         {% else %}
-                                            {{ req.item.name|default:"—" }}{% if req.quantity %} × {{ req.quantity|floatformat:0 }}{% endif %}
+                                            {{ req.item.name|default:"—" }}{% if req.quantity %} × {{ req.quantity|floatformat:"-2" }}{% endif %}
                                         {% endif %}
                                     </div>
                                     <div class="text-muted">{{ req.request_date|date:"d M Y" }}{% if req.requested_by_id != request.user.id %} · {{ req.requested_by.get_full_name|default:req.requested_by.username }}{% endif %}</div>

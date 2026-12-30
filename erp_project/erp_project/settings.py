@@ -40,6 +40,16 @@ CSRF_COOKIE_SAMESITE = 'Lax'
 # Estimates with scope-of-work can POST 100+ line rows (Django default limit is 1000 fields).
 DATA_UPLOAD_MAX_NUMBER_FIELDS = config('DATA_UPLOAD_MAX_NUMBER_FIELDS', default=20000, cast=int)
 
+# Item quantities accept decimals (1.5 m, 0.75 kg, 2.25 l). Units listed here are
+# piece counts and must be whole numbers (a fraction is rejected, never rounded).
+# Override with env INVENTORY_WHOLE_QUANTITY_UNITS (comma-separated; empty = decimals
+# everywhere). Serial-tracked items are always whole. See apps/inventory/quantity.py.
+INVENTORY_WHOLE_QUANTITY_UNITS = config(
+    'INVENTORY_WHOLE_QUANTITY_UNITS',
+    default='pcs,pc,piece,pieces,nos,no,each,ea,unit',
+    cast=Csv(),
+)
+
 # Application definition
 INSTALLED_APPS = [
     'django.contrib.admin',

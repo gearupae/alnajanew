@@ -139,15 +139,13 @@ def parse_public_item_request_post(post, *, project: Project) -> list[tuple[Item
         raw_qty = post.get(f'qty_{item_id}', '')
         if raw_qty in (None, ''):
             raise ValidationError(f'Enter a quantity for {item.name}.')
-        try:
-            qty = Decimal(str(raw_qty).strip().replace(',', '.'))
-        except (InvalidOperation, AttributeError, TypeError):
-            raise ValidationError(f'Enter a valid quantity for {item.name}.')
-        if qty <= 0:
-            raise ValidationError(f'Quantity for {item.name} must be greater than zero.')
-        qty = Item.normalize_quantity(item, qty)
-        if item.requires_whole_quantity() and qty != qty.to_integral_value():
-            raise ValidationError(f'{item.name} must be requested in whole units.')
+        from apps.inventory.quantity import parse_quantity
+
+        qty = parse_quantity(
+            str(raw_qty).strip().replace(',', '.'),
+            label=item.name,
+            whole=item.requires_whole_quantity(),
+        )
         max_qty = project_public_max_request_qty(project, item)
         if max_qty <= 0:
             raise ValidationError(

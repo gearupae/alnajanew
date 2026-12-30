@@ -2319,7 +2319,7 @@ function addItemRow(options) {
             </div>
             <input type="hidden" name="items-${formCount}-sort_order" value="${formCount}" id="id_items-${formCount}-sort_order">
         </td>
-        <td class="items-col-group-mult"><input type="number" name="items-${formCount}-group_qty_multiplier" value="1" step="1" min="1" class="form-control form-control-sm item-group-qty-mult" title="Multiplied with qty for every line in this group"></td>
+        <td class="items-col-group-mult"><input type="number" name="items-${formCount}-group_qty_multiplier" value="1" step="0.01" min="0.01" class="form-control form-control-sm item-group-qty-mult" title="Multiplied with qty for every line in this group"></td>
         <td class="items-col-inventory"><select name="items-${formCount}-inventory_item" class="form-select form-select-sm item-inventory">${getInventoryOptions()}</select></td>
         <td class="items-col-desc"><input type="text" name="items-${formCount}-description" class="form-control form-control-sm"></td>
         <td class="items-col-qty"><input type="number" name="items-${formCount}-quantity" value="1" step="0.01" min="0.01" class="form-control form-control-sm item-qty"></td>

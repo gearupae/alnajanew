@@ -300,7 +300,7 @@
                     </div>
                     <div class="col-md-2">
                         <label class="form-label small mb-1">Qty</label>
-                        <input type="number" name="add_item_qty" value="1" min="1" step="1" class="form-control form-control-sm">
+                        <input type="number" name="add_item_qty" value="1" min="0.01" step="0.01" inputmode="decimal" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-3">
                         <button type="submit" class="btn btn-primary btn-sm w-100"><i class="fas fa-plus me-1"></i>Add</button>
@@ -346,9 +346,9 @@
                                     </td>
                                     <td class="col-qty">
                                         {% if can_edit %}
-                                        <input type="number" form="saveGroupQtyForm" name="qty_{{ m.pk }}" value="{{ m.default_quantity|floatformat:0 }}" min="1" step="1" class="form-control form-control-sm" title="Default quantity when this group is added to an estimate">
+                                        <input type="number" form="saveGroupQtyForm" name="qty_{{ m.pk }}" value="{{ m.default_quantity|floatformat:"-2" }}" min="0.01" step="0.01" inputmode="decimal" class="form-control form-control-sm" title="Default quantity when this group is added to an estimate">
                                         {% else %}
-                                        {{ m.default_quantity|floatformat:0 }}
+                                        {{ m.default_quantity|floatformat:"-2" }}
                                         {% endif %}
                                     </td>
                                     {% if can_edit %}

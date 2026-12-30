@@ -690,9 +690,10 @@ function refreshRowStockFromSelect(row) {
 }
 
 function formatPoQty(quantity) {
+    // Keep decimal quantities (1.5 m, 0.75 kg); only tidy to 2 dp, never to whole units.
     const n = parseFloat(quantity);
     if (isNaN(n) || n < 0) return '0';
-    return String(Math.round(n));
+    return String(n);
 }
 
 function bindPoQtyInput(input) {
@@ -713,7 +714,7 @@ function addInventoryItemRow(inventoryItemId = null, quantity = '0', unitPrice =
     newRow.innerHTML = `
         <td class="po-line-cell td-inv"></td>
         <td class="text-center text-nowrap align-middle item-current-stock po-current-stock-cell text-muted small">—</td>
-        <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="${formatPoQty(quantity)}" step="1" min="0"></td>
+        <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="${formatPoQty(quantity)}" step="0.01" min="0" inputmode="decimal"></td>
         <td><input type="number" name="items-${idx}-unit_price" class="form-control form-control-sm item-price" value="${unitPrice}" step="0.01" min="0"></td>
         <td><select name="items-${idx}-tax_code" class="form-select form-select-sm item-tax-code">${getTaxCodeOptions(taxCodeId || defaultTaxCodeId)}</select></td>
         <td class="text-end"><span class="row-vat text-muted small">0.00</span></td>
@@ -760,7 +761,7 @@ function addServiceItemRow(description = '', quantity = '0', unitPrice = '0', ta
             <input type="text" name="items-${idx}-description" class="form-control form-control-sm item-description item-description-service" value="${escapeHtml(description)}" placeholder="Service / line description…" maxlength="500">
         </td>
         <td class="text-center text-nowrap align-middle item-current-stock po-current-stock-cell text-muted small">—</td>
-        <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="${formatPoQty(quantity)}" step="1" min="0"></td>
+        <td><input type="number" name="items-${idx}-quantity" class="form-control form-control-sm item-qty" value="${formatPoQty(quantity)}" step="0.01" min="0" inputmode="decimal"></td>
         <td><input type="number" name="items-${idx}-unit_price" class="form-control form-control-sm item-price" value="${unitPrice}" step="0.01" min="0"></td>
         <td><select name="items-${idx}-tax_code" class="form-select form-select-sm item-tax-code">${getTaxCodeOptions(taxCodeId || defaultTaxCodeId)}</select></td>
         <td class="text-end"><span class="row-vat text-muted small">0.00</span></td>

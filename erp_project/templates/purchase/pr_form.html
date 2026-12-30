@@ -588,7 +588,7 @@ function addInventoryItemRow(inventoryItemId = null, quantity = '0', unit = 'pcs
     newRow.innerHTML = `
         <td class="pr-item-cell td-inv"></td>
         <td class="text-center text-nowrap align-middle item-current-stock pr-current-stock-cell text-muted small">—</td>
-        <td><input type="number" name="items-${idx}-quantity" class="form-control item-qty" value="${escapeHtml(String(quantity || '0'))}" step="1" min="0"></td>
+        <td><input type="number" name="items-${idx}-quantity" class="form-control item-qty" value="${escapeHtml(String(quantity || '0'))}" step="0.01" min="0" inputmode="decimal"></td>
         <td><select name="items-${idx}-unit" class="form-select item-unit-select"><option value="pcs">Pcs</option><option value="box">Box</option><option value="kg">Kg</option><option value="ltr">Ltr</option><option value="set">Set</option><option value="other">Other</option></select></td>
         <td><input type="number" name="items-${idx}-estimated_price" class="form-control item-cost" value="${escapeHtml(String(estimatedPrice || '0'))}" step="0.01" min="0"></td>
         <td class="item-total align-middle">0.00</td>
@@ -636,7 +636,7 @@ function addServiceItemRow(description = '', quantity = '0', unit = 'other', est
             <input type="text" name="items-${idx}-description" class="form-control form-control-sm item-description-input" value="${escapeHtml(description || '')}" placeholder="Service / line description…">
         </td>
         <td class="text-center text-nowrap align-middle item-current-stock pr-current-stock-cell text-muted small">—</td>
-        <td><input type="number" name="items-${idx}-quantity" class="form-control item-qty" value="${escapeHtml(String(quantity || '0'))}" step="1" min="0"></td>
+        <td><input type="number" name="items-${idx}-quantity" class="form-control item-qty" value="${escapeHtml(String(quantity || '0'))}" step="0.01" min="0" inputmode="decimal"></td>
         <td><select name="items-${idx}-unit" class="form-select item-unit-select"><option value="pcs">Pcs</option><option value="box">Box</option><option value="kg">Kg</option><option value="ltr">Ltr</option><option value="set">Set</option><option value="other">Other</option></select></td>
         <td><input type="number" name="items-${idx}-estimated_price" class="form-control item-cost" value="${escapeHtml(String(estimatedPrice || '0'))}" step="0.01" min="0"></td>
         <td class="item-total align-middle">0.00</td>

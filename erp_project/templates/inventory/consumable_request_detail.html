@@ -194,7 +194,7 @@
                                         {{ li.item.item_code }} — {{ li.item.name }}{% if li.item.brand %} · {{ li.item.brand }}{% endif %}{% if li.item.size and li.item.size not in li.item.name %} · {{ li.item.size }}{% endif %}
                                     </a>
                                 </td>
-                                <td class="text-end">{{ li.quantity|floatformat:0 }} {{ li.item.unit }}</td>
+                                <td class="text-end">{{ li.quantity|floatformat:"-2" }} {{ li.item.unit }}</td>
                                 {% if is_admin %}
                                 <td class="text-end">AED {{ li.unit_cost|floatformat:2 }}</td>
                                 <td class="text-end">AED {{ li.total_cost|floatformat:2 }}</td>
@@ -218,7 +218,7 @@
                         <div class="col-6 col-md-4 col-xl-3">
     <div class="overview-label">Quantity</div>
     <div class="overview-value">{% if request_obj.quantity is not None %}
-                                {{ request_obj.quantity|floatformat:0 }} {{ request_obj.item.unit|default:"" }}
+                                {{ request_obj.quantity|floatformat:"-2" }} {{ request_obj.item.unit|default:"" }}
                                 {% else %}—{% endif %}</div>
 </div>
                     </div>

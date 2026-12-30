@@ -274,10 +274,9 @@ def deliver_items_to_project(
     Serial items: FIFO auto-assign model numbers.
     Non-serial items: stock movement out + delivery log row.
     """
-    try:
-        qty = Decimal(str(quantity)).quantize(Decimal('0.01'))
-    except Exception as exc:
-        raise ValidationError('Invalid quantity.') from exc
+    from apps.inventory.quantity import parse_quantity
+
+    qty = parse_quantity(quantity, label=item.name, whole=item.requires_whole_quantity())
     if qty <= 0:
         raise ValidationError('Quantity must be greater than zero.')
 
@@ -418,10 +417,9 @@ def return_items_from_project(
     Serial items: LIFO (most recently delivered first) unless quantity is 1 with one serial.
     Non-serial: stock movement in + return log.
     """
-    try:
-        qty = Decimal(str(quantity)).quantize(Decimal('0.01'))
-    except Exception as exc:
-        raise ValidationError('Invalid quantity.') from exc
+    from apps.inventory.quantity import parse_quantity
+
+    qty = parse_quantity(quantity, label=item.name, whole=item.requires_whole_quantity())
     if qty <= 0:
         raise ValidationError('Quantity must be greater than zero.')
 

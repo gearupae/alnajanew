@@ -164,10 +164,10 @@
                             </td>
                             <td class="text-center small text-muted">{{ row.item.unit }}</td>
                             <td class="text-center small">
-                                {% if row.project_qty is not None %}{{ row.project_qty|floatformat:0 }}{% else %}<span class="text-muted">—</span>{% endif %}
+                                {% if row.project_qty is not None %}{{ row.project_qty|floatformat:"-2" }}{% else %}<span class="text-muted">—</span>{% endif %}
                             </td>
                             <td class="text-center small {% if row.stock_qty > 0 %}pir-stock-ok{% else %}pir-stock-low{% endif %}">
-                                {{ row.stock_qty|floatformat:0 }}
+                                {{ row.stock_qty|floatformat:"-2" }}
                             </td>
                             <td class="text-center pe-2">
                                 <input type="number" name="qty_{{ row.item.pk }}" id="qty-{{ row.item.pk }}"

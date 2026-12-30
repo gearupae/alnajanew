@@ -273,8 +273,8 @@ class EstimateItemForm(forms.ModelForm):
             }),
             'group_qty_multiplier': forms.NumberInput(attrs={
                 'class': 'form-control form-control-sm item-group-qty-mult',
-                'step': '1',
-                'min': '1',
+                'step': '0.01',
+                'min': '0.01',
                 'title': 'Multiplied with qty for every line in this group (effective qty = qty × group ×).',
             }),
             'sort_order': forms.HiddenInput(),
@@ -330,6 +330,9 @@ class EstimateItemForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        from apps.inventory.quantity import check_whole_quantity
+
+        check_whole_quantity(self, cleaned)
         inv = cleaned.get('inventory_item')
         unit_price = cleaned.get('unit_price')
         if inv and unit_price is not None:
@@ -728,6 +731,9 @@ class InvoiceItemForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        from apps.inventory.quantity import check_whole_quantity
+
+        check_whole_quantity(self, cleaned_data)
         description = (cleaned_data.get('description') or '').strip()
         unit_price = cleaned_data.get('unit_price')
         if not description and not unit_price:

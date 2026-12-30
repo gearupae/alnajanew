@@ -507,7 +507,7 @@
                         <div class="small text-muted mb-2">
                             {% for line in bill.items.all %}
                             {% if line.purchase_order_item_id %}
-                            <div>{{ line.description|truncatechars:36 }} × {{ line.quantity|floatformat:0 }}</div>
+                            <div>{{ line.description|truncatechars:36 }} × {{ line.quantity|floatformat:"-2" }}</div>
                             {% endif %}
                             {% endfor %}
                         </div>

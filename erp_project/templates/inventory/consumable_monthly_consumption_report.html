@@ -387,7 +387,7 @@
                             </div>
                         </td>
                         <td class="text-end">{{ user.total_requests }}</td>
-                        <td class="text-end">{{ user.total_quantity|floatformat:0 }}</td>
+                        <td class="text-end">{{ user.total_quantity|floatformat:"-2" }}</td>
                         <td class="text-end">AED {{ user.total_cost|default:0|floatformat:2 }}</td>
                         <td class="text-center">
                             {% if user.total_requests > 10 %}
@@ -432,7 +432,7 @@
                         <td class="fw-medium">{{ item.item__name }}</td>
                         <td>{{ item.item__unit }}</td>
                         <td class="text-end">{{ item.request_count }}</td>
-                        <td class="text-end fw-bold">{{ item.total_quantity|floatformat:0 }}</td>
+                        <td class="text-end fw-bold">{{ item.total_quantity|floatformat:"-2" }}</td>
                         <td class="text-end">AED {{ item.total_cost|floatformat:2 }}</td>
                     </tr>
                     {% empty %}
@@ -449,7 +449,7 @@
                     <tr class="fw-bold">
                         <td colspan="3">TOTAL</td>
                         <td class="text-end">{{ totals.total_requests }}</td>
-                        <td class="text-end">{{ totals.total_quantity|floatformat:0 }}</td>
+                        <td class="text-end">{{ totals.total_quantity|floatformat:"-2" }}</td>
                         <td class="text-end">AED {{ totals.total_cost|floatformat:2 }}</td>
                     </tr>
                 </tfoot>

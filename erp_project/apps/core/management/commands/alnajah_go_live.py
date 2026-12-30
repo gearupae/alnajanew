@@ -335,6 +335,11 @@ BANKS = {
     'PETTY': {'name': 'Petty Cash – Sweatha', 'bank_name': 'Petty Cash', 'gl': '1020'},
 }
 
+# Units the opening-stock import treats as piece counts (fixed for that one-off load).
+_GO_LIVE_WHOLE_UNITS = frozenset({
+    'pcs', 'pc', 'piece', 'pieces', 'box', 'set', 'pair', 'unit', 'ea', 'each',
+})
+
 UNIT_MAP = {
     'nos': 'pcs', 'no': 'pcs', 'pcs': 'pcs', 'length': 'length', 'lengths': 'length', 'l': 'length',
     'mtr': 'm', 'roll': 'roll', 'rolls': 'roll', 'box': 'box', 'boxes': 'box', 'packt': 'pkt',
@@ -782,7 +787,7 @@ class Command(BaseCommand):
             price = price.quantize(TWO, rounding=ROUND_HALF_UP)
             name = f"{main['description']} {main['size']}".strip()
             unit = UNIT_MAP.get(main['unit'].strip().lower(), main['unit'].strip().lower() or 'pcs')
-            if qty != qty.to_integral_value() and unit in Item.WHOLE_QUANTITY_UNITS:
+            if qty != qty.to_integral_value() and unit in _GO_LIVE_WHOLE_UNITS:
                 unit = 'length' if 'pipe' in name.lower() else 'sheet'
             text = name.lower() + ' '
             cat_name = next((c for c, keys in CATEGORY_RULES if any(k in text for k in keys)), 'General Materials')

@@ -140,9 +140,9 @@
                         </td>
                         <td class="text-end">
                             {% if req.items.exists %}
-                                {% for li in req.items.all %}{{ li.quantity|floatformat:0 }} {{ li.item.unit }}{% if not forloop.last %}; {% endif %}{% endfor %}
+                                {% for li in req.items.all %}{{ li.quantity|floatformat:"-2" }} {{ li.item.unit }}{% if not forloop.last %}; {% endif %}{% endfor %}
                             {% else %}
-                                {{ req.quantity|floatformat:0 }} {{ req.item.unit|default:"" }}
+                                {{ req.quantity|floatformat:"-2" }} {{ req.item.unit|default:"" }}
                             {% endif %}
                         </td>
                         {% if is_admin %}

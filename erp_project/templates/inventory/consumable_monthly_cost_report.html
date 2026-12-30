@@ -81,7 +81,7 @@
                         <td><span class="text-muted">{{ item.item__item_code }}</span></td>
                         <td>{{ item.item__name }}</td>
                         <td>{{ item.item__category__name|default:"-" }}</td>
-                        <td class="text-end">{{ item.total_quantity|floatformat:0 }}</td>
+                        <td class="text-end">{{ item.total_quantity|floatformat:"-2" }}</td>
                         <td class="text-end">AED {{ item.avg_unit_cost|floatformat:2 }}</td>
                         <td class="text-end fw-medium">AED {{ item.total_cost|floatformat:2 }}</td>
                         <td class="text-end">
@@ -106,7 +106,7 @@
                 <tfoot class="table-light">
                     <tr class="fw-bold">
                         <td colspan="3">TOTAL</td>
-                        <td class="text-end">{{ totals.total_quantity|floatformat:0 }}</td>
+                        <td class="text-end">{{ totals.total_quantity|floatformat:"-2" }}</td>
                         <td></td>
                         <td class="text-end">AED {{ totals.total_cost|floatformat:2 }}</td>
                         <td class="text-end">100%</td>

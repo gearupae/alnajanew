@@ -410,6 +410,9 @@ class StockAdjustmentForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        from apps.inventory.quantity import check_whole_quantity
+
+        check_whole_quantity(self, cleaned, item_field='item')
         item = cleaned.get('item')
         if item and item.track_by_serial:
             raise ValidationError(
@@ -505,8 +508,9 @@ class ConsumableRequestItemForm(forms.ModelForm):
         self.fields['quantity'].required = False
         self.fields['quantity'].widget.attrs.update({
             'class': 'form-control',
-            'step': '1',
-            'min': '1',
+            'step': '0.01',
+            'min': '0.01',
+            'inputmode': 'decimal',
         })
         if not self.instance.pk:
             self.fields['quantity'].initial = Decimal('1')
@@ -523,7 +527,7 @@ class ConsumableRequestItemForm(forms.ModelForm):
             self.add_error('quantity', 'This field is required.')
             return cleaned
         normalized = Item.normalize_quantity(item, qty)
-        if item.requires_whole_quantity() and qty != normalized:
+        if item.requires_whole_quantity() and qty != qty.to_integral_value():
             self.add_error(
                 'quantity',
                 'This item is counted in whole units (e.g. pcs). Enter a whole number.',
@@ -724,6 +728,9 @@ class StockTransferForm(forms.Form):
     
     def clean(self):
         cleaned_data = super().clean()
+        from apps.inventory.quantity import check_whole_quantity
+
+        check_whole_quantity(self, cleaned_data, item_field='item')
         from_wh = cleaned_data.get('from_warehouse')
         to_wh = cleaned_data.get('to_warehouse')
         item = cleaned_data.get('item')

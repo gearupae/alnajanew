@@ -208,7 +208,7 @@ class PurchaseRequestItemForm(forms.ModelForm):
                 'placeholder': 'Optional custom description…',
             }),
             'estimated_price': forms.NumberInput(attrs={'step': '0.01', 'min': '0'}),
-            'quantity': forms.NumberInput(attrs={'step': '1', 'min': '0'}),
+            'quantity': forms.NumberInput(attrs={'step': '0.01', 'min': '0'}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -234,7 +234,7 @@ class PurchaseRequestItemForm(forms.ModelForm):
             self.fields['quantity'].initial = Decimal('0')
 
         self.fields['quantity'].widget.attrs.update(
-            {'class': 'form-control item-qty', 'step': '1', 'min': '0'}
+            {'class': 'form-control item-qty', 'step': '0.01', 'min': '0', 'inputmode': 'decimal'}
         )
         self.fields['estimated_price'].widget.attrs.update(
             {'class': 'form-control item-cost', 'step': '0.01', 'min': '0'}
@@ -242,6 +242,9 @@ class PurchaseRequestItemForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        from apps.inventory.quantity import check_whole_quantity
+
+        check_whole_quantity(self, cleaned)
         if cleaned.get('DELETE'):
             return cleaned
 
@@ -482,7 +485,7 @@ class PurchaseOrderItemForm(forms.ModelForm):
                     'maxlength': '500',
                 }
             ),
-            'quantity': forms.NumberInput(attrs={'step': '1', 'min': '0'}),
+            'quantity': forms.NumberInput(attrs={'step': '0.01', 'min': '0'}),
             'unit_price': forms.NumberInput(attrs={'step': '0.01', 'min': '0'}),
         }
     
@@ -511,7 +514,7 @@ class PurchaseOrderItemForm(forms.ModelForm):
         self.fields['is_vat_inclusive'].initial = False
 
         self.fields['quantity'].widget.attrs.update(
-            {'class': 'form-control form-control-sm item-qty', 'step': '1', 'min': '0'}
+            {'class': 'form-control form-control-sm item-qty', 'step': '0.01', 'min': '0', 'inputmode': 'decimal'}
         )
         self.fields['unit_price'].widget.attrs.update(
             {'class': 'form-control form-control-sm item-price', 'step': '0.01', 'min': '0'}
@@ -532,6 +535,9 @@ class PurchaseOrderItemForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        from apps.inventory.quantity import check_whole_quantity
+
+        check_whole_quantity(self, cleaned)
         if cleaned.get('DELETE'):
             return cleaned
 

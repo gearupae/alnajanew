@@ -66,7 +66,7 @@
                     </div>
                     <div>
                         <p class="text-muted mb-0 small">Qty Consumed</p>
-                        <h4 class="mb-0 fw-bold">{{ total_quantity|floatformat:0 }}</h4>
+                        <h4 class="mb-0 fw-bold">{{ total_quantity|floatformat:"-2" }}</h4>
                     </div>
                 </div>
             </div>
@@ -115,7 +115,7 @@
                                 <td><a href="{% url 'inventory:consumable_request_detail' req.pk %}">{{ req.request_number }}</a></td>
                                 <td>{{ req.item.name|truncatechars:25 }}</td>
                                 <td>{{ req.requested_by.get_full_name|default:req.requested_by.username }}</td>
-                                <td class="text-end">{{ req.quantity|floatformat:0 }}</td>
+                                <td class="text-end">{{ req.quantity|floatformat:"-2" }}</td>
                                 <td>
                                     {% if req.status == 'pending' %}
                                     <span class="badge bg-warning text-dark">Pending</span>
@@ -160,7 +160,7 @@
                             <tr>
                                 <td>{{ forloop.counter }}</td>
                                 <td>{{ item.item__name }}</td>
-                                <td class="text-end">{{ item.total_qty|floatformat:0 }}</td>
+                                <td class="text-end">{{ item.total_qty|floatformat:"-2" }}</td>
                                 <td class="text-end">AED {{ item.total_cost|floatformat:2 }}</td>
                             </tr>
                             {% empty %}

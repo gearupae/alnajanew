@@ -96,7 +96,7 @@
                             {% endif %}
                         </td>
                         <td class="text-end fw-medium">{{ nurse.total_requests }}</td>
-                        <td class="text-end">{{ nurse.total_quantity|floatformat:0 }}</td>
+                        <td class="text-end">{{ nurse.total_quantity|floatformat:"-2" }}</td>
                         <td class="text-end">AED {{ nurse.total_cost|floatformat:2 }}</td>
                         <td class="text-end text-success">{{ nurse.dispensed }}</td>
                         <td class="text-end text-warning">{{ nurse.pending }}</td>
@@ -116,7 +116,7 @@
                     <tr class="fw-bold">
                         <td>TOTAL</td>
                         <td class="text-end">{{ totals.total_requests }}</td>
-                        <td class="text-end">{{ totals.total_quantity|floatformat:0 }}</td>
+                        <td class="text-end">{{ totals.total_quantity|floatformat:"-2" }}</td>
                         <td class="text-end">AED {{ totals.total_cost|floatformat:2 }}</td>
                         <td colspan="3"></td>
                     </tr>

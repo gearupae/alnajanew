@@ -403,9 +403,8 @@ class Item(BaseModel):
         help_text='When enabled, stock is tracked by individual model numbers received via PO.',
     )
 
-    WHOLE_QUANTITY_UNITS = frozenset({
-        'pcs', 'pc', 'piece', 'pieces', 'box', 'set', 'pair', 'unit', 'ea', 'each',
-    })
+    # Units forced to whole numbers come from settings.INVENTORY_WHOLE_QUANTITY_UNITS
+    # (default: none, so every unit takes decimals). See apps/inventory/quantity.py.
 
     # Product / variant (brand + size). Each Item is one variant of a Product.
     product = models.ForeignKey(
@@ -452,16 +451,20 @@ class Item(BaseModel):
     def requires_whole_quantity(self) -> bool:
         if self.track_by_serial:
             return True
-        return (self.unit or 'pcs').strip().lower() in self.WHOLE_QUANTITY_UNITS
+        from apps.inventory.quantity import whole_quantity_units
+
+        return (self.unit or 'pcs').strip().lower() in whole_quantity_units()
 
     @classmethod
     def normalize_quantity(cls, item, quantity) -> Decimal:
-        from decimal import ROUND_HALF_UP
+        """Storage precision only: never rounds a fraction to a whole number.
 
-        qty = quantity if isinstance(quantity, Decimal) else Decimal(str(quantity or 0))
-        if item is not None and item.requires_whole_quantity():
-            return qty.to_integral_value(rounding=ROUND_HALF_UP)
-        return qty.quantize(Decimal('0.01'))
+        Whole-number rules are enforced where qty is entered (validation error),
+        not by rounding here.
+        """
+        from apps.inventory.quantity import quantize_qty
+
+        return quantize_qty(quantity)
 
     @classmethod
     def resolve_selling_price_bound(cls, value, bound_type, selling_price):

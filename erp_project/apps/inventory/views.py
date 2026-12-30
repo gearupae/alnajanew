@@ -950,13 +950,14 @@ def item_group_manage(request):
                 membership = ItemGroupMembership.objects.filter(pk=int(mid), group=group).first()
                 if not membership:
                     continue
+                from apps.inventory.quantity import parse_quantity
+
                 try:
-                    qty = Decimal(str(val).strip().replace(',', ''))
-                except Exception:
+                    qty = parse_quantity(val, label=membership.item.name)
+                except ValidationError as exc:
+                    messages.warning(request, exc.messages[0])
                     continue
-                if qty < Decimal('1'):
-                    qty = Decimal('1')
-                membership.default_quantity = qty.quantize(Decimal('0.01'))
+                membership.default_quantity = qty
                 membership.save(update_fields=['default_quantity'])
                 updated += 1
             order_updated = 0
@@ -993,12 +994,13 @@ def item_group_manage(request):
                 messages.warning(request, 'Choose an item to add.')
                 return _redirect(group=group, tab='sub')
             item = get_object_or_404(Item, pk=int(item_id), is_active=True)
+            from apps.inventory.quantity import parse_quantity
+
             try:
-                qty = Decimal(str(request.POST.get('add_item_qty') or '1').strip().replace(',', ''))
-            except Exception:
-                qty = Decimal('1')
-            if qty < Decimal('1'):
-                qty = Decimal('1')
+                qty = parse_quantity(request.POST.get('add_item_qty') or '1', label=item.name)
+            except ValidationError as exc:
+                messages.warning(request, exc.messages[0])
+                return _redirect(group=group, tab='sub')
             next_order = (
                 ItemGroupMembership.objects.filter(group=group)
                 .order_by('-sort_order')
@@ -1010,7 +1012,7 @@ def item_group_manage(request):
                 group=group,
                 item=item,
                 defaults={
-                    'default_quantity': qty.quantize(Decimal('0.01')),
+                    'default_quantity': qty,
                     'sort_order': next_order,
                 },
             )

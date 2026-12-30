@@ -158,7 +158,7 @@
                     const grp = row.querySelector('.item-group-name'); if (grp) grp.value = g.name || '';
                     const desc = row.querySelector('input[name$="-description"]');
                     if (desc) desc.value = (it.name || '') + (it.make ? ' (' + it.make + ')' : '');
-                    const qty = row.querySelector('.item-qty'); if (qty) qty.value = Math.max(1, Math.round(it.quantity || 1));
+                    const qty = row.querySelector('.item-qty'); if (qty) qty.value = Math.max(0.01, Math.round((parseFloat(it.quantity) || 1) * 100) / 100);
                     const price = row.querySelector('.item-base-price'); if (price) price.value = parseFloat(it.unit_price || 0).toFixed(2);
                     row.classList.add('table-warning');
                     if (typeof calculateRowTotal === 'function') calculateRowTotal(qty);

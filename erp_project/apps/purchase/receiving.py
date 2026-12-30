@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.inventory.models import Item, ItemSerialNumber, StockMovement, Warehouse
+from apps.inventory.quantity import parse_quantity
 from apps.inventory.serial_stock import sync_serial_stock_mirror, validate_model_numbers_for_receive
 
 from .models import (
@@ -110,7 +111,9 @@ def process_goods_receipt(po_id: int, warehouse_pk: int, received_on, notes: str
             continue
 
         try:
-            qty_now = _parse_decimal(raw.get('qty_raw')).quantize(Decimal('0.01'))
+            qty_now = parse_quantity(
+                raw.get('qty_raw'), label=f'Line "{po_line.description[:60]}"', allow_zero=True,
+            )
             unit_price = _parse_decimal(raw.get('unit_price_raw')).quantize(Decimal('0.01'))
         except ValidationError as exc:
             errors.extend(exc.messages if hasattr(exc, 'messages') else [str(exc)])
