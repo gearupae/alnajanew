@@ -148,7 +148,7 @@
     <div class="card mb-4" id="deductionPreviewCard">
         <div class="card-header"><h6 class="mb-0 fw-semibold">Expected deductions this payroll <span class="badge bg-secondary">preview</span></h6></div>
         <div class="card-body">
-            <p class="text-muted small mb-2">Select employee and month to load estimates. Absent days follow attendance: marked Absent, half day, and working days with no attendance. Processing still requires the monthly summary to be finalized.</p>
+            <p class="text-muted small mb-2">Select employee and month to load estimates. If the employee has no attendance record for the month, salary is 0. Otherwise absence is deducted hourly: 1 hour = salary ÷ working days in payroll settings ÷ 8. A full absent day is 8 hours. Processing still requires the monthly summary to be finalized.</p>
             <div id="deductionPreviewEmpty" class="text-muted small">Choose employee and payroll month to see the breakdown.</div>
             <div id="deductionPreviewBody" class="d-none">
                 <table class="table table-sm mb-2">

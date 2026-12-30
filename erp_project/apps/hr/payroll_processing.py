@@ -25,6 +25,10 @@ from apps.hr.leave_payroll_deductions import (
 )
 from apps.hr.leave_utils import _daterange, is_company_weekend
 from apps.hr.salary_payroll_utils import (
+    amount_for_payroll_hours,
+    display_hourly_rate,
+    payroll_hourly_rate,
+    payroll_hours_from_days,
     structural_allowances_total,
     total_salary_for_daily_rate,
     working_days_divisor_from_settings,
@@ -288,22 +292,35 @@ def apply_payroll_computations(payroll: Payroll) -> None:
     )
     att_set = AttendanceSettings.objects.get_or_create(pk=1)[0]
 
-    wd = working_days_divisor_from_settings(settings)
     basic = payroll.basic_salary
     total_pkg = total_salary_for_daily_rate(payroll)
-    per_day = (total_pkg / Decimal(wd)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    hourly = payroll_hourly_rate(total_pkg, settings)
+    hourly_disp = display_hourly_rate(total_pkg, settings)
 
-    absent_days = payroll_absent_days_from_attendance(emp, month_start)
-    absent_amt = (per_day * absent_days).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-    if absent_days > 0:
-        PayrollDeductionLine.objects.create(
-            payroll=payroll,
-            code=PayrollDeductionLine.CODE_ABSENT,
-            label=f'Absent Deduction ({absent_days} days @ AED {per_day}/day)',
-            amount=absent_amt,
-        )
+    has_attendance = employee_has_attendance_records(emp, month_start)
+    if not has_attendance:
+        absent_hours = payroll_hours_from_days(working_days_divisor_from_settings(settings))
+        absent_amt = amount_for_payroll_hours(total_pkg, absent_hours, settings)
+        if absent_amt > 0:
+            PayrollDeductionLine.objects.create(
+                payroll=payroll,
+                code=PayrollDeductionLine.CODE_ABSENT,
+                label=f'No attendance recorded ({absent_hours} hrs @ AED {hourly_disp}/hr)',
+                amount=absent_amt,
+            )
+    else:
+        absent_days = payroll_absent_days_from_attendance(emp, month_start)
+        absent_hours = payroll_hours_from_days(absent_days)
+        absent_amt = amount_for_payroll_hours(total_pkg, absent_hours, settings)
+        if absent_days > 0:
+            PayrollDeductionLine.objects.create(
+                payroll=payroll,
+                code=PayrollDeductionLine.CODE_ABSENT,
+                label=f'Absent Deduction ({absent_hours} hrs @ AED {hourly_disp}/hr)',
+                amount=absent_amt,
+            )
 
-    late_count = payroll_late_count_from_attendance(emp, month_start)
+    late_count = payroll_late_count_from_attendance(emp, month_start) if has_attendance else 0
     late_amt = (att_set.late_deduction_amount * Decimal(late_count)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
     if late_count > 0 and att_set.late_deduction_amount > 0:
         PayrollDeductionLine.objects.create(
@@ -313,7 +330,7 @@ def apply_payroll_computations(payroll: Payroll) -> None:
             amount=late_amt,
         )
 
-    if entity == 'uae':
+    if has_attendance and entity == 'uae':
         from apps.hr.overtime_payroll import compute_uae_overtime_allowance_for_month
 
         ot_amt, ot_desc, _ot_h = compute_uae_overtime_allowance_for_month(
@@ -331,9 +348,8 @@ def apply_payroll_computations(payroll: Payroll) -> None:
                 is_taxable=False,
                 source=PayrollAllowanceLine.SOURCE_ATTENDANCE,
             )
-    else:
-        wh_day = att_set.working_hours_per_day or Decimal('9')
-        hourly_equiv = (per_day / wh_day).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
+    elif has_attendance:
+        hourly_equiv = hourly.quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
         ot_hours = summary.total_overtime_hours if summary else Decimal('0')
         ot_amt = (
             (ot_hours or Decimal('0')) * hourly_equiv * (att_set.overtime_rate_multiplier or Decimal('1'))
@@ -348,35 +364,38 @@ def apply_payroll_computations(payroll: Payroll) -> None:
                 source=PayrollAllowanceLine.SOURCE_ATTENDANCE,
             )
 
-    ul_days = unpaid_leave_working_days_in_month_strict(emp, month_start)
-    unpaid_amt = (per_day * ul_days).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-    if ul_days > 0:
-        PayrollDeductionLine.objects.create(
-            payroll=payroll,
-            code=PayrollDeductionLine.CODE_UNPAID_LEAVE,
-            label=f'Unpaid Leave ({ul_days} days @ AED {per_day}/day)',
-            amount=unpaid_amt,
-        )
+    if has_attendance:
+        ul_days = unpaid_leave_working_days_in_month_strict(emp, month_start)
+        ul_hours = payroll_hours_from_days(ul_days)
+        unpaid_amt = amount_for_payroll_hours(total_pkg, ul_hours, settings)
+        if ul_days > 0:
+            PayrollDeductionLine.objects.create(
+                payroll=payroll,
+                code=PayrollDeductionLine.CODE_UNPAID_LEAVE,
+                label=f'Unpaid Leave ({ul_hours} hrs @ AED {hourly_disp}/hr)',
+                amount=unpaid_amt,
+            )
 
-    half_amt, half_wd = half_pay_leave_deduction(emp, month_start, per_day)
-    if half_amt > 0:
-        PayrollDeductionLine.objects.create(
-            payroll=payroll,
-            code=PayrollDeductionLine.CODE_HALF_PAY_LEAVE,
-            label=f'Half pay leave ({half_wd} days @ 50% of AED {per_day}/day)',
-            amount=half_amt,
-        )
+        half_amt, half_wd = half_pay_leave_deduction(emp, month_start, hourly)
+        if half_amt > 0:
+            half_hours = payroll_hours_from_days(half_wd) * Decimal('0.5')
+            PayrollDeductionLine.objects.create(
+                payroll=payroll,
+                code=PayrollDeductionLine.CODE_HALF_PAY_LEAVE,
+                label=f'Half pay leave ({half_hours} hrs @ AED {hourly_disp}/hr)',
+                amount=half_amt,
+            )
 
-    tier_amt, tier_days = tiered_sick_leave_deduction(emp, month_start, per_day)
-    if tier_amt > 0:
-        PayrollDeductionLine.objects.create(
-            payroll=payroll,
-            code=PayrollDeductionLine.CODE_SICK_TIERED,
-            label=f'Sick Leave Half Pay Deduction ({tier_days} days)',
-            amount=tier_amt,
-        )
+        tier_amt, tier_days = tiered_sick_leave_deduction(emp, month_start, hourly)
+        if tier_amt > 0:
+            PayrollDeductionLine.objects.create(
+                payroll=payroll,
+                code=PayrollDeductionLine.CODE_SICK_TIERED,
+                label=f'Sick Leave Half Pay Deduction ({tier_days} days)',
+                amount=tier_amt,
+            )
 
-    if entity == 'uae' and (uc is None or uc.iloe_applicable) and settings.iloe_deduct_via_payroll:
+    if has_attendance and entity == 'uae' and (uc is None or uc.iloe_applicable) and settings.iloe_deduct_via_payroll:
         iloe_total, iloe_cat = compute_iloe_deduction(basic)
         if iloe_total > 0:
             PayrollDeductionLine.objects.create(
@@ -387,7 +406,7 @@ def apply_payroll_computations(payroll: Payroll) -> None:
             )
 
     loc_norm = (getattr(emp, 'location', None) or '').strip().lower()
-    if loc_norm == 'ksa':
+    if has_attendance and loc_norm == 'ksa':
         if kc is None or not kc.gosi_applicable:
             logger.warning(
                 'GOSI skipped: no KSA compliance or GOSI not applicable for employee %s (%s)',
@@ -447,23 +466,24 @@ def apply_payroll_computations(payroll: Payroll) -> None:
                 },
             )
 
-    for adv in EmployeeAdvance.objects.filter(
-        employee=emp,
-        status=EmployeeAdvance.STATUS_ACTIVE,
-        amount_remaining__gt=0,
-    ).order_by('pk'):
-        rem = adv.amount_remaining
-        deduction = adv.monthly_deduction
-        if deduction > rem:
-            deduction = rem
-        if deduction <= 0:
-            continue
-        PayrollDeductionLine.objects.create(
-            payroll=payroll,
-            code=PayrollDeductionLine.CODE_ADVANCE_REPAYMENT,
-            label=f'Advance repayment ({adv.get_advance_type_display()}) [id:{adv.pk}]',
-            amount=deduction,
-        )
+    if has_attendance:
+        for adv in EmployeeAdvance.objects.filter(
+            employee=emp,
+            status=EmployeeAdvance.STATUS_ACTIVE,
+            amount_remaining__gt=0,
+        ).order_by('pk'):
+            rem = adv.amount_remaining
+            deduction = adv.monthly_deduction
+            if deduction > rem:
+                deduction = rem
+            if deduction <= 0:
+                continue
+            PayrollDeductionLine.objects.create(
+                payroll=payroll,
+                code=PayrollDeductionLine.CODE_ADVANCE_REPAYMENT,
+                label=f'Advance repayment ({adv.get_advance_type_display()}) [id:{adv.pk}]',
+                amount=deduction,
+            )
 
     if manual_misc > 0:
         PayrollDeductionLine.objects.create(
@@ -596,47 +616,61 @@ def estimate_payroll_deductions_preview(
     summary = AttendanceSummary.objects.filter(employee=emp, month=month_start).first()
     att_set = AttendanceSettings.objects.get_or_create(pk=1)[0]
 
-    wd = working_days_divisor_from_settings(settings)
     total_pkg = (basic_salary + allowances_total).quantize(Decimal('0.01'))
     finalized = bool(summary and summary.is_finalized)
-    per_day = (total_pkg / Decimal(wd)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    hourly = payroll_hourly_rate(total_pkg, settings)
 
-    absent_days = payroll_absent_days_from_attendance(emp, month_start)
-    absent_amt = (per_day * absent_days).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-    late_count = payroll_late_count_from_attendance(emp, month_start)
-    late_amt = (att_set.late_deduction_amount * Decimal(late_count)).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP
-    )
-    unpaid_amt = Decimal('0')
-    half_amt = Decimal('0')
-    tier_amt = Decimal('0')
-    ul_days = unpaid_leave_working_days_in_month_strict(emp, month_start)
-    unpaid_amt = (per_day * ul_days).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-    half_amt, _ = half_pay_leave_deduction(emp, month_start, per_day)
-    tier_amt, _ = tiered_sick_leave_deduction(emp, month_start, per_day)
+    has_attendance = employee_has_attendance_records(emp, month_start)
+    if not has_attendance:
+        absent_amt = amount_for_payroll_hours(
+            total_pkg,
+            payroll_hours_from_days(working_days_divisor_from_settings(settings)),
+            settings,
+        )
+        late_amt = Decimal('0')
+        unpaid_amt = Decimal('0')
+        half_amt = Decimal('0')
+        tier_amt = Decimal('0')
+        iloe_amt = Decimal('0')
+        gosi_amt = Decimal('0')
+        advance_amt = Decimal('0')
+    else:
+        absent_days = payroll_absent_days_from_attendance(emp, month_start)
+        absent_amt = amount_for_payroll_hours(total_pkg, payroll_hours_from_days(absent_days), settings)
+        late_count = payroll_late_count_from_attendance(emp, month_start)
+        late_amt = (att_set.late_deduction_amount * Decimal(late_count)).quantize(
+            Decimal('0.01'), rounding=ROUND_HALF_UP
+        )
+        unpaid_amt = Decimal('0')
+        half_amt = Decimal('0')
+        tier_amt = Decimal('0')
+        ul_days = unpaid_leave_working_days_in_month_strict(emp, month_start)
+        unpaid_amt = amount_for_payroll_hours(total_pkg, payroll_hours_from_days(ul_days), settings)
+        half_amt, _ = half_pay_leave_deduction(emp, month_start, hourly)
+        tier_amt, _ = tiered_sick_leave_deduction(emp, month_start, hourly)
 
-    iloe_amt = Decimal('0')
-    if entity == 'uae' and (uc is None or uc.iloe_applicable) and settings.iloe_deduct_via_payroll:
-        iloe_total, _ = compute_iloe_deduction(basic_salary)
-        iloe_amt = iloe_total
+        iloe_amt = Decimal('0')
+        if entity == 'uae' and (uc is None or uc.iloe_applicable) and settings.iloe_deduct_via_payroll:
+            iloe_total, _ = compute_iloe_deduction(basic_salary)
+            iloe_amt = iloe_total
 
-    gosi_amt = Decimal('0')
-    loc_prev = (getattr(emp, 'location', None) or '').strip().lower()
-    if loc_prev == 'ksa' and kc is not None and kc.gosi_applicable:
-        emp_pct = Decimal('0.10') if kc.nationality == 'saudi' else Decimal('0')
-        gosi_amt = (basic_salary * emp_pct).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        gosi_amt = Decimal('0')
+        loc_prev = (getattr(emp, 'location', None) or '').strip().lower()
+        if loc_prev == 'ksa' and kc is not None and kc.gosi_applicable:
+            emp_pct = Decimal('0.10') if kc.nationality == 'saudi' else Decimal('0')
+            gosi_amt = (basic_salary * emp_pct).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-    advance_amt = Decimal('0')
-    for adv in EmployeeAdvance.objects.filter(
-        employee=emp,
-        status=EmployeeAdvance.STATUS_ACTIVE,
-        amount_remaining__gt=0,
-    ).order_by('pk'):
-        rem = adv.amount_remaining
-        d = adv.monthly_deduction
-        if d > rem:
-            d = rem
-        advance_amt += d
+        advance_amt = Decimal('0')
+        for adv in EmployeeAdvance.objects.filter(
+            employee=emp,
+            status=EmployeeAdvance.STATUS_ACTIVE,
+            amount_remaining__gt=0,
+        ).order_by('pk'):
+            rem = adv.amount_remaining
+            d = adv.monthly_deduction
+            if d > rem:
+                d = rem
+            advance_amt += d
 
     manual = (manual_misc or Decimal('0')).quantize(Decimal('0.01'))
     total = (

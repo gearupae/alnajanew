@@ -8,12 +8,15 @@ from decimal import Decimal, ROUND_HALF_UP
 from apps.hr.models_extended import AttendanceRecord, AttendanceSettings
 
 
-def basic_hourly_rate_uae(basic: Decimal) -> Decimal:
-    """One hour salary = basic / 30 / 8. Basic only, no allowances."""
+def basic_hourly_rate_uae(basic: Decimal, working_days: int | None = None) -> Decimal:
+    """One hour salary = basic / payroll working days / 8. Basic only, no allowances."""
     b = basic or Decimal('0')
     if b <= 0:
         return Decimal('0')
-    return (b / Decimal('30') / Decimal('8')).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
+    wd = int(working_days or 30)
+    if wd <= 0:
+        wd = 30
+    return (b / Decimal(wd) / Decimal('8')).quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP)
 
 
 def overtime_multipliers(att_set: AttendanceSettings) -> dict[str, Decimal]:
@@ -37,7 +40,13 @@ def compute_uae_overtime_allowance_for_month(
     """
     _, last = monthrange(month_first.year, month_first.month)
     month_end = date(month_first.year, month_first.month, last)
-    hourly = basic_hourly_rate_uae(basic_salary)
+    from apps.hr.payroll_processing import get_payroll_settings
+    from apps.hr.salary_payroll_utils import working_days_divisor_from_settings
+
+    hourly = basic_hourly_rate_uae(
+        basic_salary,
+        working_days_divisor_from_settings(get_payroll_settings()),
+    )
     mults = overtime_multipliers(att_set)
 
     qs = AttendanceRecord.objects.filter(

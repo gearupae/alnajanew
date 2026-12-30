@@ -1,11 +1,13 @@
-"""Structural salary / gross (basic + non-variable allowances) for payroll and daily-rate logic."""
+"""Structural salary / gross (basic + non-variable allowances) for payroll hourly-rate logic."""
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db.models import Q, Sum
 
 from apps.hr.models_extended import PayrollAllowanceLine, PayrollTemplate
+
+PAYROLL_HOURS_PER_DAY = Decimal('8')
 
 _OT_LINE = Q(source=PayrollAllowanceLine.SOURCE_ATTENDANCE, code=PayrollAllowanceLine.CODE_OVERTIME)
 _COMMISSION_LINE = Q(code=PayrollAllowanceLine.CODE_COMMISSION)
@@ -33,7 +35,7 @@ def structural_allowances_total(payroll) -> Decimal:
 
 
 def total_salary_for_daily_rate(payroll) -> Decimal:
-    """Gross package used for unpaid / absence / sick daily rate (excludes overtime)."""
+    """Gross package used for unpaid / absence / sick hourly rate (excludes overtime)."""
     basic = payroll.basic_salary or Decimal('0')
     return (basic + structural_allowances_total(payroll)).quantize(Decimal('0.01'))
 
@@ -45,6 +47,30 @@ def compute_gross_salary_structural(payroll) -> Decimal:
 
 def working_days_divisor_from_settings(settings) -> int:
     return max(int(getattr(settings, 'working_days_in_month', None) or 30), 1)
+
+
+def payroll_hourly_rate(salary: Decimal, settings) -> Decimal:
+    """One hour salary = monthly salary / working days in month / 8."""
+    sal = salary or Decimal('0')
+    wd = working_days_divisor_from_settings(settings)
+    if sal <= 0 or wd <= 0:
+        return Decimal('0')
+    return sal / Decimal(wd) / PAYROLL_HOURS_PER_DAY
+
+
+def payroll_hours_from_days(days) -> Decimal:
+    return (Decimal(str(days or 0)) * PAYROLL_HOURS_PER_DAY).quantize(Decimal('0.01'))
+
+
+def amount_for_payroll_hours(salary: Decimal, hours, settings) -> Decimal:
+    hrs = Decimal(str(hours or 0))
+    if hrs <= 0:
+        return Decimal('0.00')
+    return (payroll_hourly_rate(salary, settings) * hrs).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+
+def display_hourly_rate(salary: Decimal, settings) -> Decimal:
+    return payroll_hourly_rate(salary, settings).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
 def seed_allowance_lines_from_template(payroll, tmpl: PayrollTemplate) -> None:

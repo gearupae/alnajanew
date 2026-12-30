@@ -132,7 +132,7 @@ def collect_wps_payload(company: Company, month_first: date) -> dict[str, Any]:
     qs = payrolls_for_company_entity(qs, company).order_by('employee__employee_code')
 
     ps = PayrollSettings.objects.filter(pk=1).first()
-    default_wd = int(ps.working_days_in_month) if ps else 26
+    default_wd = int(ps.working_days_in_month) if ps else 30
 
     edr_rows: list[dict[str, Any]] = []
     preview_rows: list[dict[str, Any]] = []

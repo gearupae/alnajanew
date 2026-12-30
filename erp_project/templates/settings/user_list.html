@@ -21,6 +21,27 @@
     </div>
 </div>
 
+<div class="card mb-4">
+    <div class="card-body py-3">
+        <form method="get" class="list-filters-toolbar row g-3 align-items-end">
+            <div class="col-lg-6">
+                <label class="form-label small text-muted mb-1" for="user-search">Search</label>
+                <input type="search" name="search" id="user-search" class="form-control"
+                       placeholder="Username, name, email, employee #, or role"
+                       value="{{ request.GET.search }}" autocomplete="off">
+            </div>
+            <div class="col-auto d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-filter-icon" title="Search" aria-label="Search">
+                    <i class="fas fa-search" aria-hidden="true"></i>
+                </button>
+                <a href="{% url 'settings:user_list' %}" class="btn btn-light btn-filter-icon" title="Clear search" aria-label="Clear search">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Inline Create Form -->
 <div id="userForm" class="inline-form-container">
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -157,7 +178,7 @@
                     <tr>
                         <td colspan="8" class="text-center py-5 text-muted">
                             <i class="fas fa-users fa-3x mb-3 d-block"></i>
-                            No users found
+                            {% if request.GET.search %}No users match “{{ request.GET.search }}”.{% else %}No users found{% endif %}
                         </td>
                     </tr>
                     {% endfor %}

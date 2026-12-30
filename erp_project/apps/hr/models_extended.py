@@ -59,7 +59,10 @@ class PayrollSettings(BaseModel):
     """Singleton row (pk=1) — payroll calculation defaults."""
 
     late_deduction_amount = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
-    working_days_in_month = models.PositiveIntegerField(default=26)
+    working_days_in_month = models.PositiveIntegerField(
+        default=30,
+        help_text='Hourly salary = monthly salary / this value / 8 hours.',
+    )
     overtime_rate_multiplier = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('1.50'))
     hr_notification_email = models.EmailField(
         blank=True,
@@ -102,7 +105,7 @@ class AttendanceSettings(BaseModel):
         max_digits=8,
         decimal_places=2,
         default=Decimal('1.25'),
-        help_text='Daytime OT multiplier (UAE payroll). Hourly rate = basic / 30 / 8.',
+        help_text='Daytime OT multiplier (UAE payroll). Hourly rate = basic / payroll working days / 8.',
     )
     overtime_rate_night = models.DecimalField(
         max_digits=8,

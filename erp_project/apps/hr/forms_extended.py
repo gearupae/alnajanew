@@ -50,6 +50,11 @@ class PayrollSettingsForm(forms.ModelForm):
                 field.widget.attrs['class'] = 'form-check-input'
             else:
                 field.widget.attrs['class'] = 'form-control'
+        if 'working_days_in_month' in self.fields:
+            self.fields['working_days_in_month'].label = 'Working days in month'
+            self.fields['working_days_in_month'].help_text = (
+                'Hourly salary = monthly salary ÷ this value ÷ 8 hours.'
+            )
 
 
 class PayrollTemplateForm(forms.ModelForm):
@@ -457,6 +462,7 @@ class AttendanceRecordForm(forms.ModelForm):
             self.fields['is_active'].initial = True
 
         self.fields['employee'].queryset = Employee.objects.filter(is_active=True).order_by('first_name', 'last_name')
+        self.fields['employee'].widget.attrs['data-placeholder'] = 'Search by employee code or name…'
         self.fields['project'].queryset = Project.objects.filter(is_active=True).order_by('project_code', 'name')
         self.fields['project'].required = False
         self.fields['project'].label = 'Project (labour / site)'

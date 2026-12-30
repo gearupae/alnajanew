@@ -142,7 +142,7 @@
                     <tr><td class="text-muted">Basic</td><td class="text-end">AED {{ payroll.basic_salary|floatformat:2|intcomma }}</td></tr>
                     <tr><td class="text-muted">Allowances (structural)</td><td class="text-end">AED {{ structural_allowances_total|floatformat:2|intcomma }}</td></tr>
                     <tr class="fw-semibold"><td>Gross</td><td class="text-end">AED {{ gross_salary_structural|floatformat:2|intcomma }}</td></tr>
-                    <tr><td class="text-muted">Daily rate</td><td class="text-end">AED {{ daily_rate_for_leave|floatformat:2|intcomma }} <span class="text-muted">(÷ {{ payroll_working_days_divisor }} days)</span></td></tr>
+                    <tr><td class="text-muted">Hourly rate</td><td class="text-end">AED {{ hourly_rate_for_leave|floatformat:2|intcomma }} <span class="text-muted">(÷ {{ payroll_working_days_divisor }} days ÷ 8 hrs)</span></td></tr>
                 </table>
             </div>
         </div>

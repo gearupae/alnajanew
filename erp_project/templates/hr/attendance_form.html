@@ -18,11 +18,13 @@
         font-size: 1rem;
         margin-bottom: 0.35rem;
     }
-    .attendance-project-select2-dropdown {
+    .attendance-project-select2-dropdown,
+    .attendance-employee-select2-dropdown {
         min-width: 18rem !important;
         z-index: 1060;
     }
-    .attendance-project-select2-dropdown .select2-search__field {
+    .attendance-project-select2-dropdown .select2-search__field,
+    .attendance-employee-select2-dropdown .select2-search__field {
         width: 100% !important;
     }
     #attendance-mark-form .select2-container {
@@ -281,7 +283,10 @@
     });
   }
   if (!isEdit) {
-    if (emp) emp.addEventListener('change', fetchCtx);
+    if (emp) {
+      emp.addEventListener('change', fetchCtx);
+      if (window.jQuery) jQuery(emp).on('change select2:select select2:clear', fetchCtx);
+    }
     if (dt) {
       dt.addEventListener('change', fetchCtx);
       dt.addEventListener('blur', fetchCtx);
@@ -290,6 +295,99 @@
     window.setTimeout(fetchCtx, 400);
   }
 })();
+
+const ATTENDANCE_EMPLOYEE_SEARCH_URL = '{% url "hr:employee_picker_search" %}';
+
+function seedAttendanceEmployeeSelect(el, selectedId, selectedLabel) {
+  el.innerHTML = '';
+  var hasSelected = Boolean(selectedId);
+  el.appendChild(new Option('---------', '', !hasSelected, !hasSelected));
+  if (hasSelected) {
+    el.appendChild(new Option(selectedLabel || String(selectedId), String(selectedId), true, true));
+  }
+}
+
+function appendAttendanceEmployeeOptions(el, results, selectedId) {
+  if (!Array.isArray(results) || !results.length) return;
+  var selected = selectedId != null && selectedId !== '' ? String(selectedId) : '';
+  results.forEach(function (row) {
+    var id = String(row.id);
+    if (selected && id === selected) return;
+    el.appendChild(new Option(row.text || row.name || id, id, false, false));
+  });
+}
+
+function triggerAttendanceEmployeeSelect2AjaxSearch() {
+  setTimeout(function () {
+    var search = document.querySelector('.attendance-employee-select2-dropdown .select2-search__field')
+      || document.querySelector('.select2-container--open .select2-search__field');
+    if (!search) return;
+    var $search = jQuery(search);
+    if (!$search.val()) {
+      $search.val(' ').trigger('input');
+      $search.val('').trigger('input');
+    } else {
+      $search.trigger('input');
+    }
+  }, 50);
+}
+
+function mountAttendanceEmployeeSelect2(el) {
+  var $el = jQuery(el);
+  $el.select2({
+    theme: 'bootstrap-5',
+    width: '100%',
+    dropdownParent: jQuery(document.body),
+    allowClear: false,
+    minimumInputLength: 0,
+    dropdownCssClass: 'attendance-employee-select2-dropdown',
+    placeholder: 'Search by employee code or name…',
+    ajax: {
+      url: ATTENDANCE_EMPLOYEE_SEARCH_URL,
+      dataType: 'json',
+      delay: 200,
+      cache: true,
+      data: function (params) {
+        return { q: params.term || '', selected: $el.val() || '' };
+      },
+      processResults: function (data) {
+        return { results: (data && data.results) ? data.results : [] };
+      },
+    },
+    language: {
+      inputTooShort: function () { return 'Type to search employees…'; },
+      noResults: function () { return 'No matching employees'; },
+      searching: function () { return 'Searching…'; },
+    },
+  });
+  $el.off('select2:open.attendanceEmployeeAjax').on('select2:open.attendanceEmployeeAjax', triggerAttendanceEmployeeSelect2AjaxSearch);
+  var current = el.value || '';
+  if (current) {
+    $el.val(current).trigger('change.select2');
+  }
+}
+
+function initAttendanceEmployeeSelect2() {
+  var el = document.getElementById('id_employee');
+  if (!el || typeof jQuery === 'undefined' || !jQuery.fn.select2 || el.disabled) return;
+  var $el = jQuery(el);
+  if ($el.data('select2')) {
+    $el.select2('destroy');
+  }
+  var current = el.value || '';
+  var label = el.selectedOptions && el.selectedOptions[0] && el.selectedOptions[0].value
+    ? el.selectedOptions[0].text
+    : '';
+  seedAttendanceEmployeeSelect(el, current, label);
+  jQuery.getJSON(ATTENDANCE_EMPLOYEE_SEARCH_URL, { q: '', selected: current || '' })
+    .done(function (data) {
+      appendAttendanceEmployeeOptions(el, data.results || [], current);
+      mountAttendanceEmployeeSelect2(el);
+    })
+    .fail(function () {
+      mountAttendanceEmployeeSelect2(el);
+    });
+}
 
 const ATTENDANCE_PROJECT_SEARCH_URL = '{% url "projects:project_picker_search" %}';
 
@@ -401,6 +499,7 @@ function initAttendanceProjectSelect2() {
 }
 
 jQuery(function () {
+  initAttendanceEmployeeSelect2();
   initAttendanceProjectSelect2();
 });
 </script>

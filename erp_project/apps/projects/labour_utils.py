@@ -6,13 +6,22 @@ from decimal import Decimal, ROUND_HALF_UP
 from apps.hr.models import Employee
 
 
-def implied_hourly_rate_from_basic(basic: Decimal) -> Decimal:
+def implied_hourly_rate_from_basic(basic: Decimal, working_days: int | None = None) -> Decimal:
     """
-    Consistent with payroll OT: monthly basic / 30 / 8 hours.
+    Consistent with payroll OT: monthly basic / payroll working days / 8 hours.
     """
     if not basic or basic <= 0:
         return Decimal('0.00')
-    hourly = Decimal(basic) / Decimal('30') / Decimal('8')
+    wd = int(working_days or 0)
+    if wd <= 0:
+        try:
+            from apps.hr.payroll_processing import get_payroll_settings
+            from apps.hr.salary_payroll_utils import working_days_divisor_from_settings
+
+            wd = working_days_divisor_from_settings(get_payroll_settings())
+        except Exception:
+            wd = 30
+    hourly = Decimal(basic) / Decimal(wd) / Decimal('8')
     return hourly.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 

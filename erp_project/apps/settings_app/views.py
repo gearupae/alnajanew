@@ -9,7 +9,8 @@ from django.contrib import messages
 from django.views.generic import ListView, CreateView, UpdateView, View, TemplateView
 from django.urls import reverse, reverse_lazy
 from django.http import JsonResponse
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q, Value
+from django.db.models.functions import Concat
 
 from .models import (
     Role,
@@ -45,7 +46,7 @@ class UserListView(PermissionRequiredMixin, ListView):
         from apps.hr.user_provisioning import sync_pending_employees_to_users
 
         sync_pending_employees_to_users()
-        return (
+        queryset = (
             User.objects.all()
             .prefetch_related(
                 Prefetch(
@@ -54,8 +55,23 @@ class UserListView(PermissionRequiredMixin, ListView):
                 ),
                 'user_roles__role',
             )
+            .annotate(
+                full_name=Concat('first_name', Value(' '), 'last_name'),
+            )
             .order_by('-date_joined')
         )
+        search = (self.request.GET.get('search') or '').strip()
+        if search:
+            queryset = queryset.filter(
+                Q(username__icontains=search)
+                | Q(first_name__icontains=search)
+                | Q(last_name__icontains=search)
+                | Q(full_name__icontains=search)
+                | Q(email__icontains=search)
+                | Q(employee_profile__employee_code__icontains=search)
+                | Q(user_roles__role__name__icontains=search)
+            ).distinct()
+        return queryset
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

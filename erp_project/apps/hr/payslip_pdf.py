@@ -381,7 +381,11 @@ def build_payslip_pdf(payroll) -> bytes:
         PayrollDeductionLine,
         UAECompliance,
     )
-    from apps.hr.salary_payroll_utils import structural_allowances_total, working_days_divisor_from_settings
+    from apps.hr.salary_payroll_utils import (
+        display_hourly_rate,
+        structural_allowances_total,
+        working_days_divisor_from_settings,
+    )
 
     lines = list(payroll.deduction_lines.all())
 
@@ -469,10 +473,10 @@ def build_payslip_pdf(payroll) -> bytes:
     struct_gross = payroll.gross_salary or (
         (payroll.basic_salary or Decimal('0')) + structural_allowances_total(payroll)
     )
-    daily_note = (struct_gross / Decimal(wd_note)).quantize(Decimal('0.01')) if wd_note else Decimal('0')
+    hourly_note = display_hourly_rate(struct_gross, ps)
     daily_note_para = Paragraph(
-        f'<font size="8" color="#64748b"><i>Daily rate used: {currency} {daily_note:,.2f}/day '
-        f'({currency} {struct_gross:,.2f} gross ÷ {wd_note} days).</i></font>',
+        f'<font size="8" color="#64748b"><i>Hourly rate used: {currency} {hourly_note:,.2f}/hr '
+        f'({currency} {struct_gross:,.2f} gross ÷ {wd_note} days ÷ 8 hrs).</i></font>',
         ParagraphStyle(name='DailyNote', parent=body, alignment=1, leading=10),
     )
 

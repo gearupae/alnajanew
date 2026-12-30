@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="page-header mb-4"><h4 class="mb-1 fw-bold">{{ title }}</h4><p class="text-muted mb-0">Attendance deductions &amp; payroll defaults</p></div>
+<div class="page-header mb-4"><h4 class="mb-1 fw-bold">{{ title }}</h4><p class="text-muted mb-0">Hourly salary uses working days in month ÷ 8 hours. Attendance deductions and payroll defaults.</p></div>
 <div class="card"><div class="card-body">
     <form method="post">{% csrf_token %}
         <div class="row g-3">
@@ -15,6 +15,7 @@
                 </div>
                 {% else %}
                 {{ field.label_tag }} {{ field.errors }} {{ field }}
+                {% if field.help_text %}<div class="form-text small text-muted">{{ field.help_text }}</div>{% endif %}
                 {% endif %}
             </div>
             {% endfor %}

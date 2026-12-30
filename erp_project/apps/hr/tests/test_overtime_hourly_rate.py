@@ -10,7 +10,7 @@ from apps.projects.labour_utils import implied_hourly_rate_from_basic
 class OvertimeHourlyRateTest(SimpleTestCase):
     def test_hourly_rate_uses_30_days_and_8_hours(self):
         self.assertEqual(basic_hourly_rate_uae(D('5000.00')), D('20.8333'))
-        self.assertEqual(implied_hourly_rate_from_basic(D('5000.00')), D('20.83'))
+        self.assertEqual(implied_hourly_rate_from_basic(D('5000.00'), working_days=30), D('20.83'))
 
     def test_night_overtime_for_four_hours(self):
         hourly = basic_hourly_rate_uae(D('5000.00'))

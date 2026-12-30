@@ -1226,6 +1226,9 @@ class PayrollDetailView(PermissionRequiredMixin, DetailView):
         )
         from apps.hr.payroll_processing import get_payroll_settings
         from apps.hr.salary_payroll_utils import (
+            amount_for_payroll_hours,
+            display_hourly_rate,
+            payroll_hours_from_days,
             structural_allowances_total,
             total_salary_for_daily_rate,
             working_days_divisor_from_settings,
@@ -1237,13 +1240,13 @@ class PayrollDetailView(PermissionRequiredMixin, DetailView):
         wd_div = working_days_divisor_from_settings(ps)
         struct_allow = structural_allowances_total(self.object)
         gross_struct = self.object.gross_salary or (self.object.basic_salary + struct_allow)
-        daily_rate = (gross_struct / Decimal(wd_div)).quantize(Decimal('0.01')) if wd_div else Decimal('0')
+        hourly_rate = display_hourly_rate(gross_struct, ps)
 
         context['salary_template_name'] = emp.salary_template.name if getattr(emp, 'salary_template_id', None) else None
         context['structural_allowances_total'] = struct_allow
         context['gross_salary_structural'] = gross_struct
         context['payroll_working_days_divisor'] = wd_div
-        context['daily_rate_for_leave'] = daily_rate
+        context['hourly_rate_for_leave'] = hourly_rate
         context['paid_leave_days_month'] = paid_full_leave_working_days_in_month(emp, mf)
         context['unpaid_leave_days_month'] = unpaid_leave_working_days_in_month_strict(emp, mf)
         context['absent_days_month'] = int(summ.total_absent or 0) if summ else 0
@@ -1267,8 +1270,9 @@ class PayrollDetailView(PermissionRequiredMixin, DetailView):
 
             att_set = AttendanceSettings.objects.get_or_create(pk=1)[0]
             pkg = total_salary_for_daily_rate(self.object)
-            per_day = (pkg / Decimal(wd_div)).quantize(Decimal('0.01')) if wd_div else Decimal('0')
-            att_amt += (per_day * Decimal(int(summ.total_absent or 0))).quantize(Decimal('0.01'))
+            att_amt += amount_for_payroll_hours(
+                pkg, payroll_hours_from_days(int(summ.total_absent or 0)), ps
+            )
             att_amt += (att_set.late_deduction_amount * Decimal(summ.total_late)).quantize(Decimal('0.01'))
         context['attendance_deductions_approx_aed'] = att_amt
         context['allowance_lines'] = list(self.object.allowance_lines.all().order_by('pk'))
