@@ -1388,10 +1388,15 @@ function calculateTotals() {
     document.getElementById('grandTotal').textContent = grandTotal.toFixed(2);
 }
 
-function setBillSelect2Value(selectId, value) {
+function setBillSelect2Value(selectId, value, label) {
     const el = document.getElementById(selectId);
     if (!el) return;
     const strVal = value != null && value !== '' ? String(value) : '';
+    // The header selects only hold the current choice plus search results, so the
+    // value may not be an option yet; add it, or the selection is silently dropped.
+    if (strVal && !Array.from(el.options).some(o => o.value === strVal)) {
+        el.appendChild(new Option(label || strVal, strVal, false, false));
+    }
     if (typeof $ !== 'undefined' && $(el).data('select2')) {
         $(el).val(strVal || null).trigger('change.select2');
     } else {
@@ -1647,10 +1652,10 @@ function initBillHeaderSelect2() {
 
 function applyPOHeaderFields(data) {
     if (data.vendor_id) {
-        setBillSelect2Value('id_vendor', data.vendor_id);
+        setBillSelect2Value('id_vendor', data.vendor_id, data.vendor_name);
     }
     if (data.project_id) {
-        setBillSelect2Value('id_project', data.project_id);
+        setBillSelect2Value('id_project', data.project_id, data.project_name);
     }
 }
 

@@ -149,7 +149,9 @@ def po_items_billing_payload(po, *, bill_received_only=True, exclude_bill_id=Non
     return {
         'items': items,
         'vendor_id': po.vendor_id,
+        'vendor_name': po.vendor.name if po.vendor_id else '',
         'project_id': po.project_id,
+        'project_name': str(po.project) if po.project_id else '',
         'has_received_items': po_has_received_items(po),
         'any_billable': any_billable if bill_received_only else bool(items),
         'po_number': po.po_number,

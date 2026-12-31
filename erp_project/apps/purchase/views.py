@@ -1108,6 +1108,10 @@ class PurchaseOrderListView(PermissionRequiredMixin, ListView):
         context = super().get_context_data(**kwargs)
         context['title'] = 'Purchase Orders'
         context['status_choices'] = PurchaseOrder.STATUS_CHOICES
+        # Keep search/status filters when moving between pages.
+        filters = self.request.GET.copy()
+        filters.pop('page', None)
+        context['filters_query'] = filters.urlencode()
         context['can_create'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'create')
         context['can_edit'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'edit')
         context['can_delete'] = self.request.user.is_superuser or PermissionChecker.has_permission(self.request.user, 'purchase', 'delete')
@@ -1934,9 +1938,23 @@ class VendorBillCreateView(CreatePermissionMixin, CreateView):
         initial.setdefault('bill_date', today)
         initial.setdefault('due_date', today)
         po_id = self.request.GET.get('po')
-        if po_id:
-            initial['purchase_order'] = po_id
-            initial['goods_received'] = True
+        if po_id and str(po_id).isdigit():
+            from apps.core.visibility import filter_purchase_orders_for_user
+
+            po = (
+                filter_purchase_orders_for_user(
+                    PurchaseOrder.objects.filter(is_active=True), self.request.user
+                )
+                .filter(pk=int(po_id))
+                .first()
+            )
+            if po:
+                # "Convert to bill" from a PO: vendor, PO and project arrive pre-selected.
+                initial['purchase_order'] = po.pk
+                initial['vendor'] = po.vendor_id
+                if po.project_id:
+                    initial['project'] = po.project_id
+                initial['goods_received'] = True
         return initial
     
     def get_context_data(self, **kwargs):

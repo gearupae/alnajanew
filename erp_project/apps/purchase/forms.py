@@ -6,6 +6,8 @@ VAT LOGIC (Tax Code Driven - SAP/Oracle Standard):
 - No Tax Code = No VAT (Out of Scope)
 - VAT rate is read-only, computed from Tax Code
 """
+import copy
+
 from decimal import Decimal
 
 from django import forms
@@ -644,6 +646,19 @@ class VendorBillForm(forms.ModelForm):
         self.fields['purchase_order'].widget = BillPurchaseOrderSelect(attrs=po_attrs)
         self.fields['purchase_order'].required = False
         self.fields['purchase_order'].empty_label = '— Select purchase order —'
+        # The replacement widget starts with no options (the rest load by AJAX search).
+        # Render the current PO as an option, or the page shows no PO: "convert to bill"
+        # loses its PO and vendor, and re-saving an edited bill clears its PO link.
+        po_field = self.fields['purchase_order']
+        if self.is_bound:
+            current_po = self.data.get(self.add_prefix('purchase_order')) or None
+        else:
+            current_po = self.initial.get('purchase_order') or self.instance.purchase_order_id
+        if hasattr(current_po, 'pk'):
+            current_po = current_po.pk
+        shown = copy.copy(po_field)
+        shown.queryset = po_field.queryset.filter(pk=current_po) if str(current_po or '').isdigit() else po_field.queryset.none()
+        po_field.widget.choices = shown.choices
         self.fields['status'].widget.attrs['class'] = 'form-select'
         self.fields['vendor_invoice_number'].widget.attrs['class'] = 'form-control'
         self.fields['vendor_invoice_number'].required = False
