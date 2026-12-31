@@ -307,7 +307,7 @@ class PurchaseOrderForm(forms.ModelForm):
         model = PurchaseOrder
         fields = [
             'is_active', 'vendor', 'project', 'purchase_request', 'service_request',
-            'order_date', 'expected_delivery_date', 'status', 'notes',
+            'order_date', 'expected_delivery_date', 'notes',
             'terms_and_conditions',
             'prepared_by', 'prepared_by_signature', 'approved_by_name', 'approved_by_signature',
             'prices_include_vat', 'discount_type', 'discount_value', 'round_off',
@@ -386,8 +386,6 @@ class PurchaseOrderForm(forms.ModelForm):
             self.fields['service_request'].required = False
             self.fields['service_request'].empty_label = "— Optional —"
 
-        self.fields['status'].widget.attrs['class'] = 'form-select'
-        self.fields['status'].choices = PurchaseOrder.STATUS_CHOICES
         self.fields['expected_delivery_date'].required = False
         self.fields['notes'].required = False
         self.fields['terms_and_conditions'].required = False
@@ -473,6 +471,22 @@ class PurchaseOrderForm(forms.ModelForm):
         """Ensure empty value is None - From PR is optional."""
         val = self.cleaned_data.get('purchase_request')
         return val if val else None
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        if self.instance.pk:
+            instance.status = (
+                PurchaseOrder.objects.filter(pk=self.instance.pk)
+                .values_list('status', flat=True)
+                .first()
+                or self.instance.status
+            )
+        else:
+            instance.status = 'draft'
+        if commit:
+            instance.save()
+            self.save_m2m()
+        return instance
 
 
 class PurchaseOrderItemForm(forms.ModelForm):

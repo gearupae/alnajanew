@@ -118,8 +118,8 @@
                 </div>
                 <div class="erp-form-field">
                     <label class="form-label">Status</label>
-                    {{ form.status }}
-                    {% if form.status.errors %}<div class="text-danger small">{{ form.status.errors|join:", " }}</div>{% endif %}
+                    <input type="text" class="form-control" value="{% if form.instance.pk %}{{ form.instance.get_status_display }}{% else %}Draft{% endif %}" readonly>
+                    <small class="text-muted d-block mt-1">Status changes through approval, confirm, receive, or email.</small>
                 </div>
                 <div class="erp-form-field">
                     <label class="form-label">Tax Inclusive <span class="text-danger">*</span></label>
