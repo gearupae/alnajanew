@@ -77,3 +77,32 @@ class BillFromPurchaseOrderPrefillTests(TestCase):
     def test_po_items_payload_has_names(self):
         data = self.client.get(f'/purchase/orders/{self.po.pk}/items/').json()
         self.assertEqual(data['vendor_name'], 'PO Vendor')
+
+
+class BillResaveUnchangedLineTests(TestCase):
+    """Re-saving a bill without touching its line must not say 'add at least one line'."""
+
+    setUpTestData = BillFromPurchaseOrderPrefillTests.setUpTestData
+
+    def test_unchanged_line_is_kept(self):
+        from apps.finance.models import Account, AccountType, TaxCode
+        from apps.purchase.forms import VendorBillItemFormSet
+        from apps.purchase.models import VendorBill, VendorBillItem
+        vendor = Vendor.objects.create(name='Bill Vendor')
+        acc = Account.objects.get(code='5000')
+        tc = TaxCode.objects.create(code='VAT5', name='Standard', rate=Decimal('5'), is_active=True)
+        bill = VendorBill.objects.create(vendor=vendor, bill_date=date(2026, 12, 26), due_date=date(2026, 12, 26), status='draft')
+        line = VendorBillItem.objects.create(bill=bill, description='Regulator', quantity=Decimal('7'),
+                                             unit_price=Decimal('50'), tax_code=tc, account=acc)
+        data = {
+            'items-TOTAL_FORMS': '1', 'items-INITIAL_FORMS': '1', 'items-MIN_NUM_FORMS': '0', 'items-MAX_NUM_FORMS': '1000',
+            'items-0-id': str(line.pk), 'items-0-purchase_order_item': '', 'items-0-is_vat_inclusive': '',
+            'items-0-inventory_picker': '', 'items-0-description': 'Regulator', 'items-0-quantity': '7.00',
+            'items-0-unit_price': '50.00', 'items-0-account': str(acc.pk), 'items-0-tax_code': str(tc.pk),
+        }
+        fs = VendorBillItemFormSet(data, instance=bill, prefix='items')
+        self.assertTrue(fs.is_valid(), fs.non_form_errors())
+        # A brand-new blank row next to it is still ignored.
+        data.update({'items-TOTAL_FORMS': '2', 'items-1-description': '', 'items-1-quantity': '1', 'items-1-unit_price': ''})
+        fs = VendorBillItemFormSet(data, instance=bill, prefix='items')
+        self.assertTrue(fs.is_valid(), (fs.non_form_errors(), [f.errors for f in fs.forms]))

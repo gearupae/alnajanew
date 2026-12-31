@@ -756,7 +756,10 @@ class VendorBillItemForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.empty_permitted = True
+        # Only new rows may be left blank. A saved line must always be validated, even
+        # when unchanged; otherwise re-saving a bill skips it and reports "no lines".
+        if not self.instance.pk:
+            self.empty_permitted = True
         self.fields['description'].required = False
         self.fields['quantity'].required = False
         self.fields['unit_price'].required = False
