@@ -886,6 +886,40 @@ class JournalEntry(BaseModel):
                     f"accounts creates FTA compliance risk and VAT reconciliation errors."
                 )
 
+        # AR / AP control accounts must only be moved by documents that also
+        # update the customer / vendor sub-ledger (invoices, bills, payments,
+        # credit / debit notes, advances, opening balances). A manual journal
+        # line carries no customer or vendor, so posting one to AR/AP changes
+        # the control account but no customer/vendor statement, and control
+        # would no longer equal the sum of the sub-ledgers. Applies to journals
+        # entered on the Journal Entry screen (manual / standard); write-offs
+        # and FX revaluations post as entry_type 'adjustment' and are not
+        # affected.
+        if (
+            not is_reversal
+            and self.source_module == 'manual'
+            and self.entry_type == 'standard'
+        ):
+            control_ids = set(
+                AccountMapping.control_accounts(
+                    AccountMapping.AR_CONTROL_TYPES + AccountMapping.AP_CONTROL_TYPES
+                ).values_list('pk', flat=True)
+            )
+            lines_list = lines if 'lines' in dir() else list(self.lines.all())
+            control_touched = []
+            for l in lines_list:
+                if l.account_id in control_ids and l.account not in control_touched:
+                    control_touched.append(l.account)
+            if control_touched:
+                names = ', '.join(f"{a.code} {a.name}" for a in control_touched)
+                errors.append(
+                    f"Receivable / payable control accounts ({names}) cannot be posted "
+                    f"to by a manual journal: the journal has no customer or vendor, so "
+                    f"no customer or vendor statement would change. Use a sales invoice, "
+                    f"vendor bill, receipt / payment, credit or debit note, or a "
+                    f"customer / vendor advance instead."
+                )
+
         # Revenue accounts must only be posted via system modules (sales,
         # adjustment, credit_note, property, etc.).  Manual revenue credits
         # cause overstatement, AR distortion, and corporate-tax base errors.
