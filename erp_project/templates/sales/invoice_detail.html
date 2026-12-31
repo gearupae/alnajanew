@@ -162,6 +162,9 @@
                         {% endif %}
                         {% if invoice.customer.address %}
                         <span class="small text-muted d-block mt-1">{{ invoice.customer.address }}</span>
+                        {% endif %}
+                        {% if invoice.customer.trn %}
+                        <span class="small text-muted d-block mt-1">TRN {{ invoice.customer.trn }}</span>
                         {% endif %}</div>
                     </div>
                     <div class="col-6 col-md-4 col-xl-3">
