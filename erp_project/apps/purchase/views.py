@@ -1368,6 +1368,12 @@ class PurchaseOrderDetailView(PermissionRequiredMixin, DetailView):
                 line.current_stock = None
             from .po_billing import annotate_po_item_billing_details
             annotate_po_item_billing_details(line)
+        # Per-line VAT amount, split exactly as the header VAT is (after any document discount),
+        # so the line VAT column adds up to the PO's VAT total.
+        line_amounts, _, _ = self.object.discounted_line_amounts(items)
+        for line, (line_net, line_vat) in zip(items, line_amounts):
+            line.display_net = line_net
+            line.display_vat = line_vat
         context['po_line_items'] = items
         from .po_billing import po_has_billable_items, po_has_received_items, vendor_bills_for_po
 

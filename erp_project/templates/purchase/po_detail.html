@@ -278,7 +278,7 @@
                                 <th>Bills</th>
                                 <th class="text-center text-nowrap">To receive</th>
                                 <th class="text-end text-nowrap">Unit price</th>
-                                <th class="text-center text-nowrap">VAT</th>
+                                <th class="text-end text-nowrap">VAT</th>
                                 <th class="text-end text-nowrap">Total</th>
                             </tr>
                         </thead>
@@ -317,7 +317,10 @@
                                 </td>
                                 <td class="text-center {% if item.quantity_remaining > 0 %}fw-medium{% endif %}">{{ item.quantity_remaining|floatformat:2 }}</td>
                                 <td class="text-end">{{ item.unit_price|floatformat:2 }}</td>
-                                <td class="text-center">{{ item.vat_rate }}%</td>
+                                <td class="text-end text-nowrap">
+                                    {{ item.display_vat|floatformat:2 }}
+                                    <div class="small text-muted">{{ item.vat_rate|floatformat:2 }}%</div>
+                                </td>
                                 <td class="text-end">{{ item.total|floatformat:2 }}</td>
                             </tr>
                             {% endfor %}

@@ -66,3 +66,16 @@ class PurchaseOrderTaxRoundTripTests(TestCase):
                 html = str(form_cls(instance=inst)['prices_include_vat'])
                 self.assertEqual(re.findall(r'<option value="(\w+)"[^>]*selected', html), [shown],
                                  f'{form_cls.__name__} saved={saved}')
+
+    def test_overview_shows_line_vat_amount_after_toggling(self):
+        self.client.post('/purchase/orders/create/', self._data('no', self.tc.pk, qty='4'))
+        po = PurchaseOrder.objects.get(); item = po.items.get()
+        edit = {'items-INITIAL_FORMS': '1', 'items-0-id': item.pk, 'items-0-purchase_order': po.pk}
+        self.client.post(f'/purchase/orders/{po.pk}/edit/', self._data('no', '', qty='4', **edit))   # remove VAT
+        html = self.client.get(f'/purchase/orders/{po.pk}/').content.decode()
+        self.assertIn('0.00%', html)
+        self.client.post(f'/purchase/orders/{po.pk}/edit/', self._data('no', self.tc.pk, qty='4', **edit))  # add back
+        po.refresh_from_db()
+        self.assertEqual(po.vat_amount, Decimal('2.00'))
+        html = re.sub(r'\s+', ' ', self.client.get(f'/purchase/orders/{po.pk}/').content.decode())
+        self.assertRegex(html, r'<td class="text-end text-nowrap"> 2\.00 <div class="small text-muted">5\.00%</div>')
