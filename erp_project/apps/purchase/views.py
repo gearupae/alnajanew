@@ -1792,8 +1792,8 @@ def po_send_email(request, pk):
     )
     if po.status == 'cancelled':
         return JsonResponse({'ok': False, 'error': 'Cannot email a cancelled purchase order.'}, status=400)
-    from .po_approval_rules import po_may_send_to_vendor
-    if not po_may_send_to_vendor(po):
+    from .po_approval_rules import po_may_send_to_vendor, po_pdf_available
+    if not po_may_send_to_vendor(po) or not po_pdf_available(po):
         return JsonResponse({'ok': False, 'error': 'This purchase order must be approved before it can be emailed.'}, status=400)
 
     subject = (request.POST.get('subject') or '').strip()

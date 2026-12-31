@@ -87,13 +87,12 @@ def po_may_send_to_vendor(po) -> bool:
 
 
 def po_pdf_available(po) -> bool:
-    """PO PDF may be viewed/downloaded only once the PO has cleared approval.
+    """PO PDF may be viewed, downloaded or emailed only when the PO is approved.
 
-    Matches the send-to-vendor gate: an approved PO (or one already confirmed /
-    sent / received) is downloadable; a draft awaiting approval, a rejected PO,
-    or a cancelled one is not.
+    Strict rule: approval_status must be 'approved' (and the PO not cancelled),
+    whatever the PO's workflow status. Until then the PDF button shows greyed out.
     """
-    return po_may_send_to_vendor(po)
+    return po.status != 'cancelled' and po.approval_status == 'approved'
 
 
 def pending_purchase_orders_for_user(user):
