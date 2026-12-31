@@ -424,6 +424,11 @@ class PurchaseOrderForm(forms.ModelForm):
             widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_prices_include_vat'}),
             help_text='Yes = unit prices include VAT. No = prices are before VAT.',
         )
+        # The saved value is a bool; the select's options are 'yes'/'no'. Without this the
+        # model's True/False overrides the field initial, no option is selected and the
+        # browser shows the first one (Yes), so reopening a document flips its tax setting.
+        if not self.is_bound:
+            self.initial['prices_include_vat'] = 'yes' if tax_inclusive else 'no'
         self.fields['discount_type'].label = 'Discount type'
         self.fields['discount_value'].label = 'Discount value'
         self.fields['round_off'].label = 'Round-off'
@@ -527,12 +532,6 @@ class PurchaseOrderItemForm(forms.ModelForm):
             if default_tax_code:
                 self.fields['tax_code'].initial = default_tax_code
     
-    def clean_quantity(self):
-        qty = self.cleaned_data.get('quantity')
-        if qty is None:
-            return qty
-        return qty.quantize(Decimal('1'))
-
     def clean(self):
         cleaned = super().clean()
         from apps.inventory.quantity import check_whole_quantity

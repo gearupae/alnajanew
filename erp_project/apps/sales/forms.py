@@ -205,6 +205,11 @@ class EstimateForm(forms.ModelForm):
             widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_prices_include_vat'}),
             help_text='Yes = line rates include VAT. No = rates are before VAT.',
         )
+        # The saved value is a bool; the select's options are 'yes'/'no'. Without this the
+        # model's True/False overrides the field initial, no option is selected and the
+        # browser shows the first one (Yes), so reopening a document flips its tax setting.
+        if not self.is_bound:
+            self.initial['prices_include_vat'] = 'yes' if tax_inclusive else 'no'
         self.fields['round_off'].label = 'Round-off'
         self.fields['round_off'].help_text = (
             'Adjustment to grand total (e.g. ±0.01 for fils rounding). Use 0 if none.'
@@ -567,6 +572,11 @@ class InvoiceForm(forms.ModelForm):
             widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_prices_include_vat'}),
             help_text='Yes = unit prices include VAT. No = prices are before VAT.',
         )
+        # The saved value is a bool; the select's options are 'yes'/'no'. Without this the
+        # model's True/False overrides the field initial, no option is selected and the
+        # browser shows the first one (Yes), so reopening a document flips its tax setting.
+        if not self.is_bound:
+            self.initial['prices_include_vat'] = 'yes' if tax_inclusive else 'no'
         self.fields['discount_type'].label = 'Discount type'
         self.fields['discount_value'].label = 'Discount value'
         self.fields['round_off'].label = 'Round-off'
