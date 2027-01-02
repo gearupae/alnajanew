@@ -138,6 +138,7 @@
                         <thead class="table-light">
                             <tr>
                                 <th>Account</th>
+                                <th>Party</th>
                                 <th>Description</th>
                                 <th class="text-end">Debit (AED)</th>
                                 <th class="text-end">Credit (AED)</th>
@@ -150,6 +151,12 @@
                                     <span class="badge bg-light text-dark me-1">{{ line.account.code }}</span>
                                     {{ line.account.name }}
                                 </td>
+                                <td>
+                                    {% if line.customer_id %}<span class="badge bg-info-subtle text-dark me-1">Customer</span><a href="{% url 'crm:customer_detail' line.customer_id %}">{{ line.customer }}</a>
+                                    {% elif line.vendor_id %}<span class="badge bg-warning-subtle text-dark me-1">Vendor</span><a href="{% url 'advances:vendor_detail' line.vendor_id %}">{{ line.vendor }}</a>
+                                    {% else %}-{% endif %}
+                                    {% if line.customer_id or line.vendor_id %}<div class="small text-muted">Settled {{ line.settled_amount|floatformat:2 }}</div>{% endif %}
+                                </td>
                                 <td>{{ line.description|default:"-" }}</td>
                                 <td class="text-end">{% if line.debit %}{{ line.debit|floatformat:2 }}{% else %}-{% endif %}</td>
                                 <td class="text-end">{% if line.credit %}{{ line.credit|floatformat:2 }}{% else %}-{% endif %}</td>
@@ -158,7 +165,7 @@
                         </tbody>
                         <tfoot class="table-dark">
                             <tr>
-                                <td colspan="2" class="text-end fw-bold">Totals:</td>
+                                <td colspan="3" class="text-end fw-bold">Totals:</td>
                                 <td class="text-end fw-bold">{{ entry.total_debit|floatformat:2 }}</td>
                                 <td class="text-end fw-bold">{{ entry.total_credit|floatformat:2 }}</td>
                             </tr>

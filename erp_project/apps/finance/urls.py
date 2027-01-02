@@ -117,6 +117,7 @@ urlpatterns = [
     # AR/AP Reports
     path('reports/ar-aging/', views.ar_aging, name='ar_aging'),
     path('reports/ap-aging/', views.ap_aging, name='ap_aging'),
+    path('reports/subledger-reconciliation/', views.subledger_reconciliation_report, name='subledger_reconciliation'),
     path('reports/advances/', views.advances_report, name='advances_report'),
     
     # Budget Reports

@@ -111,13 +111,33 @@
                         <td colspan="6" class="text-end">Total outstanding</td>
                         <td class="soa-num">{{ soa_summary.invoiced_open|floatformat:2|intcomma }}</td>
                         <td class="soa-num">{{ soa_summary.paid_open|floatformat:2|intcomma }}</td>
-                        <td class="soa-num text-danger">{{ soa_summary.outstanding|floatformat:2|intcomma }}</td>
+                        <td class="soa-num text-danger">{{ soa_summary.invoices_outstanding|floatformat:2|intcomma }}</td>
                     </tr>
                 </tfoot>
             </table>
         </div>
         {% else %}
         <p class="text-muted small mb-4">No unpaid or partially paid invoices.</p>
+        {% endif %}
+
+
+        {% if soa_journal_items or soa_summary.journal_balance %}
+        <h6 class="fw-semibold small text-uppercase text-muted customer-soa-section-title">Journal items (opening balances, adjustments, write-offs)</h6>
+        <div class="table-responsive mb-4">
+            <table class="table table-sm align-middle">
+                <thead class="table-light"><tr><th>Date</th><th>Journal</th><th>Description</th><th class="soa-num">Amount</th><th class="soa-num">Open</th></tr></thead>
+                <tbody>
+                {% for item in soa_journal_items %}
+                    <tr><td>{{ item.date|date:"d M Y" }}</td>
+                    <td><a href="{% url 'finance:journal_detail' item.journal.pk %}">{{ item.entry_number }}</a></td>
+                    <td>{{ item.description }}</td>
+                    <td class="soa-num">{{ item.amount|floatformat:2|intcomma }}</td>
+                    <td class="soa-num fw-semibold">{{ item.open_amount|floatformat:2|intcomma }}</td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot class="table-light"><tr class="fw-semibold"><td colspan="4" class="text-end">Journal balance</td><td class="soa-num">{{ soa_summary.journal_balance|floatformat:2|intcomma }}</td></tr></tfoot>
+            </table>
+        </div>
         {% endif %}
 
         <h6 class="fw-semibold small text-uppercase text-muted customer-soa-section-title">Projects</h6>

@@ -197,6 +197,15 @@ def journal_entry_leaf_accounts():
     )
 
 
+def journal_party_accounts():
+    """AR / AP control account ids (Account Mapping) for the journal form's
+    Party column: a customer picker on AR lines, a vendor picker on AP lines."""
+    from .party_ledger import control_account_ids
+
+    ar_ids, ap_ids = control_account_ids()
+    return {'ar': sorted(ar_ids), 'ap': sorted(ap_ids)}
+
+
 class JournalEntryCreateView(CreatePermissionMixin, CreateView):
     model = JournalEntry
     form_class = JournalEntryForm
@@ -218,6 +227,7 @@ class JournalEntryCreateView(CreatePermissionMixin, CreateView):
             {'id': acc.id, 'label': f'{acc.code} - {acc.name}'}
             for acc in accounts
         ]
+        context['party_accounts_json'] = journal_party_accounts()
         return context
     
     def form_valid(self, form):
@@ -275,6 +285,7 @@ class JournalEntryUpdateView(UpdatePermissionMixin, UpdateView):
             {'id': acc.id, 'label': f'{acc.code} - {acc.name}'}
             for acc in accounts
         ]
+        context['party_accounts_json'] = journal_party_accounts()
         return context
     
     def form_valid(self, form):
@@ -5117,6 +5128,21 @@ def ar_aging(request):
         'grand_total': grand_total,
         'as_of_date': today,
         'ar_accounts': ar_accounts,
+    })
+
+
+@login_required
+def subledger_reconciliation_report(request):
+    """AR / AP control accounts vs the customer / vendor sub-ledgers
+    (open invoices / bills + party-tagged journal items)."""
+    if not (request.user.is_superuser or PermissionChecker.has_permission(request.user, 'finance', 'view')):
+        messages.error(request, 'Permission denied.')
+        return redirect('dashboard')
+    from .party_ledger import subledger_reconciliation
+
+    return render(request, 'finance/subledger_reconciliation.html', {
+        'title': 'Sub-ledger Reconciliation',
+        'rec': subledger_reconciliation(),
     })
 
 

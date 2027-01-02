@@ -590,6 +590,15 @@ class JournalEntry(BaseModel):
             if fy:
                 self.fiscal_year = fy
 
+        # Auto-set the accounting period from the date, so a journal saved
+        # without one still falls under that period's lock.
+        if self.date and not self.period_id:
+            period = AccountingPeriod.objects.filter(
+                start_date__lte=self.date, end_date__gte=self.date, is_active=True,
+            ).order_by('start_date').first()
+            if period:
+                self.period = period
+
         if not self.entry_number:
             # Fiscal integrity: Use entry date year so DOC-2024-xxx for 2024 entries
             year = None
@@ -886,39 +895,18 @@ class JournalEntry(BaseModel):
                     f"accounts creates FTA compliance risk and VAT reconciliation errors."
                 )
 
-        # AR / AP control accounts must only be moved by documents that also
-        # update the customer / vendor sub-ledger (invoices, bills, payments,
-        # credit / debit notes, advances, opening balances). A manual journal
-        # line carries no customer or vendor, so posting one to AR/AP changes
-        # the control account but no customer/vendor statement, and control
-        # would no longer equal the sum of the sub-ledgers. Applies to journals
-        # entered on the Journal Entry screen (manual / standard); write-offs
-        # and FX revaluations post as entry_type 'adjustment' and are not
-        # affected.
-        if (
-            not is_reversal
-            and self.source_module == 'manual'
-            and self.entry_type == 'standard'
-        ):
-            control_ids = set(
-                AccountMapping.control_accounts(
-                    AccountMapping.AR_CONTROL_TYPES + AccountMapping.AP_CONTROL_TYPES
-                ).values_list('pk', flat=True)
-            )
-            lines_list = lines if 'lines' in dir() else list(self.lines.all())
-            control_touched = []
-            for l in lines_list:
-                if l.account_id in control_ids and l.account not in control_touched:
-                    control_touched.append(l.account)
-            if control_touched:
-                names = ', '.join(f"{a.code} {a.name}" for a in control_touched)
-                errors.append(
-                    f"Receivable / payable control accounts ({names}) cannot be posted "
-                    f"to by a manual journal: the journal has no customer or vendor, so "
-                    f"no customer or vendor statement would change. Use a sales invoice, "
-                    f"vendor bill, receipt / payment, credit or debit note, or a "
-                    f"customer / vendor advance instead."
-                )
+        # Customer / vendor tags (party sub-ledger). A customer is only allowed
+        # on an AR control account and a vendor only on an AP control account
+        # (Account Mapping decides which accounts those are). On manual
+        # journals an AR/AP control line MUST carry its party, otherwise the
+        # control account would move without any customer/vendor statement
+        # moving with it.
+        from .party_ledger import party_line_errors
+        lines_list = lines if 'lines' in dir() else list(self.lines.all())
+        errors.extend(party_line_errors(
+            lines_list,
+            require_party=(self.source_module == 'manual' and not is_reversal),
+        ))
 
         # Revenue accounts must only be posted via system modules (sales,
         # adjustment, credit_note, property, etc.).  Manual revenue credits
@@ -1008,21 +996,28 @@ class JournalEntry(BaseModel):
                 },
             )
 
-        # Update account balances
-        for line in self.lines.all():
-            account = line.account
-            if account.debit_increases:
-                account.balance += line.debit - line.credit
-            else:
-                account.balance += line.credit - line.debit
-            account.opening_balance_locked = True
-            account.save()
+        with transaction.atomic():
+            # Update account balances
+            for line in self.lines.all():
+                account = line.account
+                if account.debit_increases:
+                    account.balance += line.debit - line.credit
+                else:
+                    account.balance += line.credit - line.debit
+                account.opening_balance_locked = True
+                account.save()
         
-        self.status = 'posted'
-        self.posted_date = timezone.now()
-        self.posted_by = user
-        self.is_locked = True  # Lock journal after posting
-        self.save(update_fields=['status', 'posted_date', 'posted_by', 'is_locked'])
+            self.status = 'posted'
+            self.posted_date = timezone.now()
+            self.posted_by = user
+            self.is_locked = True  # Lock journal after posting
+            self.save(update_fields=['status', 'posted_date', 'posted_by', 'is_locked'])
+
+            # Party sub-ledger: match customer/vendor lines against that party's
+            # open items. A reversal is matched to its original in reverse().
+            if not self.reversal_of_id:
+                from .party_ledger import apply_settlements
+                apply_settlements(self)
     
     def reverse(self, user=None, reason=''):
         """
@@ -1068,12 +1063,24 @@ class JournalEntry(BaseModel):
                 is_system_generated=True,
                 reversal_of=self,
                 reversal_reason=reason,
-                fiscal_year=current_period.fiscal_year if current_period else self.fiscal_year,
-                period=current_period or self.period,
+                # The reversal is dated today: use the fiscal year containing
+                # today (the original's year is wrong once a new year starts).
+                fiscal_year=(
+                    current_period.fiscal_year if current_period else
+                    FiscalYear.objects.filter(
+                        start_date__lte=date.today(), end_date__gte=date.today(), is_active=True,
+                    ).first()
+                ),
+                period=current_period,  # None → derived from the date on save
                 created_by=user,
             )
 
-            # Create reversed lines (swap debit and credit)
+            # Party sub-ledger: release every match this journal took part in,
+            # so the items it had settled (or that settled it) reopen.
+            from .party_ledger import settle_reversal_pairs, unwind_settlements
+            unwind_settlements(self)
+
+            # Create reversed lines (swap debit and credit), keeping the party
             for line in self.lines.all():
                 JournalEntryLine.objects.create(
                     journal_entry=reversal,
@@ -1081,10 +1088,13 @@ class JournalEntry(BaseModel):
                     description=f"Reversal: {line.description}",
                     debit=line.credit,
                     credit=line.debit,
+                    customer_id=line.customer_id,
+                    vendor_id=line.vendor_id,
                 )
 
             reversal.calculate_totals()
             reversal.post(user)
+            settle_reversal_pairs(self, reversal)
 
             # Mark original as reversed (but keep it locked for audit trail)
             self.status = 'reversed'
@@ -1145,6 +1155,29 @@ class JournalEntryLine(models.Model):
     debit = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
     credit = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
 
+    # Party (customer / vendor) sub-ledger tag. Only allowed on the AR / AP
+    # control accounts (Account Mapping); required there on manual journals.
+    # A tagged line is an open item on that party's statement until it is
+    # settled by opposite lines of the same party (see party_ledger).
+    customer = models.ForeignKey(
+        'crm.Customer',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='journal_lines',
+    )
+    vendor = models.ForeignKey(
+        'purchase.Vendor',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='journal_lines',
+    )
+    settled_amount = models.DecimalField(
+        max_digits=15, decimal_places=2, default=Decimal('0.00'),
+        help_text='Part of this party line already matched against opposite lines of the same party.',
+    )
+
     # Bank reconciliation audit trail
     is_bank_reconciled = models.BooleanField(default=False)
     bank_reconciliation = models.ForeignKey(
@@ -1187,10 +1220,12 @@ class JournalEntryLine(models.Model):
             if original and original.journal_entry.status in self._FROZEN_JE_STATUSES:
                 if (original.account_id != self.account_id
                         or original.debit != self.debit
-                        or original.credit != self.credit):
+                        or original.credit != self.credit
+                        or original.customer_id != self.customer_id
+                        or original.vendor_id != self.vendor_id):
                     raise ValidationError(
                         "This journal entry is posted and immutable. Correct it with "
-                        "a reversal — a line's account or amount cannot be edited."
+                        "a reversal — a line's account, amount or party cannot be edited."
                     )
         super().save(*args, **kwargs)
 
@@ -1208,6 +1243,32 @@ class JournalEntryLine(models.Model):
                     "instead of deleting its lines."
                 )
         super().delete(*args, **kwargs)
+
+
+class PartyLineSettlement(models.Model):
+    """
+    One match between two party journal lines of the same customer (AR) or
+    vendor (AP) on opposite sides, e.g. a Dr AR [customer] open item and the
+    later Cr AR [customer] receipt line that clears it. Each line's
+    settled_amount is the sum of its matches. Matches are undone when either
+    journal is reversed.
+    """
+    open_line = models.ForeignKey(
+        JournalEntryLine, on_delete=models.CASCADE, related_name='settled_by',
+        help_text='The earlier (open item) line.',
+    )
+    settling_line = models.ForeignKey(
+        JournalEntryLine, on_delete=models.CASCADE, related_name='settles',
+        help_text='The later line that settles it.',
+    )
+    amount = models.DecimalField(max_digits=15, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return f"{self.settling_line_id} settles {self.open_line_id}: {self.amount}"
 
 
 class TaxCode(BaseModel):
@@ -3769,7 +3830,10 @@ class OpeningBalanceEntry(BaseModel):
             source_module='opening_balance',
         )
         
-        # Create journal lines
+        # Create journal lines. A customer / vendor on an AR / AP control
+        # line is kept, so the opening balance reaches that party's statement.
+        from .party_ledger import control_account_ids
+        ar_ids, ap_ids = control_account_ids()
         for line in self.lines.all():
             JournalEntryLine.objects.create(
                 journal_entry=journal,
@@ -3777,6 +3841,8 @@ class OpeningBalanceEntry(BaseModel):
                 description=line.description,
                 debit=line.debit,
                 credit=line.credit,
+                customer=line.customer if line.account_id in ar_ids else None,
+                vendor=line.vendor if line.account_id in ap_ids else None,
             )
         
         journal.calculate_totals()
@@ -3992,7 +4058,18 @@ class WriteOff(BaseModel):
         
         if self.status not in ['draft', 'approved']:
             raise ValidationError("Only draft or approved write-offs can be posted.")
-        
+
+        from .party_ledger import control_account_ids
+        ar_ids, ap_ids = control_account_ids()
+        if self.source_account_id in ar_ids and not self.customer_id:
+            raise ValidationError(
+                "The source account is Accounts Receivable: choose the customer whose balance is written off."
+            )
+        if self.source_account_id in ap_ids and not self.vendor_id:
+            raise ValidationError(
+                "The source account is Accounts Payable: choose the vendor whose balance is written off."
+            )
+
         # Create journal entry
         journal = JournalEntry.objects.create(
             date=self.writeoff_date,
@@ -4008,11 +4085,17 @@ class WriteOff(BaseModel):
             description=f"{self.get_writeoff_type_display()}: {self.description}",
             debit=self.amount,
         )
+        # The source side is usually the AR (or AP) control account: carry the
+        # write-off's customer / vendor onto it so the party's statement drops.
+        from .party_ledger import control_account_ids
+        ar_ids, ap_ids = control_account_ids()
         JournalEntryLine.objects.create(
             journal_entry=journal,
             account=self.source_account,
             description=f"{self.get_writeoff_type_display()}: {self.description}",
             credit=self.amount,
+            customer=self.customer if self.source_account_id in ar_ids else None,
+            vendor=self.vendor if self.source_account_id in ap_ids else None,
         )
         
         journal.calculate_totals()

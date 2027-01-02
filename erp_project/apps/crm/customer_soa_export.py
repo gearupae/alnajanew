@@ -139,12 +139,27 @@ def export_customer_soa_xlsx(customer, soa_data: dict, *, generated_by: str) -> 
             'TOTAL', '', '', '', '', '',
             _dec(summary['invoiced_open']),
             _dec(summary['paid_open']),
-            _dec(summary['outstanding']),
+            _dec(summary.get('invoices_outstanding', summary['outstanding'])),
         ])
     _write_table(
         ws_inv, 1, inv_headers, inv_rows,
         widths=[16, 12, 12, 14, 14, 16, 14, 14, 14],
     )
+
+    # Journal items (party-tagged AR journal lines)
+    journal_items = soa_data.get('soa_journal_items') or []
+    if journal_items or summary.get('journal_balance'):
+        ws_je = wb.create_sheet('Journal items')
+        je_rows = [
+            [_fmt_d(item['date']), item['entry_number'], item['description'],
+             _dec(item['amount']), _dec(item['open_amount'])]
+            for item in journal_items
+        ]
+        je_rows.append(['TOTAL', '', '', '', _dec(summary.get('journal_balance') or 0)])
+        _write_table(
+            ws_je, 1, ['Date', 'Journal', 'Description', 'Amount (AED)', 'Open (AED)'], je_rows,
+            widths=[12, 16, 40, 14, 14],
+        )
 
     # Projects
     ws_proj = wb.create_sheet('Projects')

@@ -28,6 +28,14 @@ def build_customer_soa(customer, user):
         outstanding += inv.balance
         invoiced_open += inv.total_amount or Decimal('0.00')
         paid_open += inv.paid_amount or Decimal('0.00')
+    invoices_outstanding = outstanding
+
+    # Manual journal lines tagged with this customer on the AR control account
+    # (opening balances, write-offs, adjustments, receipts booked by journal).
+    from apps.finance.party_ledger import customer_journal_balance, open_journal_items
+    journal_items = open_journal_items(customer=customer)
+    journal_balance = customer_journal_balance(customer)
+    outstanding += journal_balance
 
     projects_qs = filter_projects_for_user(
         customer.projects.filter(is_active=True).order_by('-created_at', '-pk'),
@@ -66,9 +74,13 @@ def build_customer_soa(customer, user):
 
     return {
         'soa_open_invoices': open_invoices,
+        'soa_journal_items': journal_items,
         'soa_summary': {
             'open_invoice_count': len(open_invoices),
             'outstanding': outstanding.quantize(Decimal('0.01')),
+            'invoices_outstanding': invoices_outstanding.quantize(Decimal('0.01')),
+            'journal_balance': journal_balance,
+            'journal_item_count': len(journal_items),
             'invoiced_open': invoiced_open.quantize(Decimal('0.01')),
             'paid_open': paid_open.quantize(Decimal('0.01')),
             'estimate_count': len(estimate_rows),

@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block content %}
+<div class="page-header">
+    <h4 class="mb-0 fw-bold">{{ title }}</h4>
+    <p class="text-muted small mb-0">Control accounts (from Account Mapping) against the customer / vendor sub-ledgers: open invoices / bills plus journal lines tagged with a customer / vendor.</p>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Accounts Receivable</div>
+            <div class="card-body">
+                <table class="table table-sm mb-4">
+                    <tr><td>AR control (GL)</td><td class="text-end">{{ rec.ar.control|floatformat:2|intcomma }}</td></tr>
+                    <tr><td class="ps-4">Open invoices</td><td class="text-end">{{ rec.ar.invoices_open|floatformat:2|intcomma }}</td></tr>
+                    <tr><td class="ps-4">Customer-tagged journal items</td><td class="text-end">{{ rec.ar.journal_items|floatformat:2|intcomma }}</td></tr>
+                    <tr class="fw-semibold"><td>Σ customer sub-ledgers</td><td class="text-end">{{ rec.ar.subledger|floatformat:2|intcomma }}</td></tr>
+                    <tr class="fw-bold {% if rec.ar.difference %}text-danger{% else %}text-success{% endif %}"><td>Difference (control − sub-ledger)</td><td class="text-end">{{ rec.ar.difference|floatformat:2|intcomma }}</td></tr>
+                </table>
+                <h6 class="small text-uppercase text-muted">AR control by source</h6>
+                <table class="table table-sm">
+                    {% for r in rec.ar.by_source %}<tr><td>{{ r.source }}</td><td class="text-end">{{ r.net|floatformat:2|intcomma }}</td></tr>{% endfor %}
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Accounts Payable</div>
+            <div class="card-body">
+                <table class="table table-sm mb-4">
+                    <tr><td>AP control (GL)</td><td class="text-end">{{ rec.ap.control|floatformat:2|intcomma }}</td></tr>
+                    <tr><td class="ps-4">Open bills</td><td class="text-end">{{ rec.ap.bills_open|floatformat:2|intcomma }}</td></tr>
+                    <tr><td class="ps-4">Vendor-tagged journal items</td><td class="text-end">{{ rec.ap.journal_items|floatformat:2|intcomma }}</td></tr>
+                    <tr class="fw-semibold"><td>Σ vendor sub-ledgers</td><td class="text-end">{{ rec.ap.subledger|floatformat:2|intcomma }}</td></tr>
+                    <tr class="fw-bold {% if rec.ap.difference %}text-danger{% else %}text-success{% endif %}"><td>Difference (control − sub-ledger)</td><td class="text-end">{{ rec.ap.difference|floatformat:2|intcomma }}</td></tr>
+                </table>
+                <h6 class="small text-uppercase text-muted">AP control by source</h6>
+                <table class="table table-sm">
+                    {% for r in rec.ap.by_source %}<tr><td>{{ r.source }}</td><td class="text-end">{{ r.net|floatformat:2|intcomma }}</td></tr>{% endfor %}
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

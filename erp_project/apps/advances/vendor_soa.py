@@ -48,15 +48,24 @@ def build_vendor_soa(vendor):
         Decimal('0.00'),
     ).quantize(Decimal('0.01'))
 
-    outstanding = outstanding.quantize(Decimal('0.01'))
+    # Manual journal lines tagged with this vendor on the AP control account.
+    from apps.finance.party_ledger import open_journal_items, vendor_journal_balance
+    journal_items = open_journal_items(vendor=vendor)
+    journal_balance = vendor_journal_balance(vendor)
+    bills_outstanding = outstanding.quantize(Decimal('0.01'))
+    outstanding = (outstanding + journal_balance).quantize(Decimal('0.01'))
     net_payable = (outstanding - advance_balance).quantize(Decimal('0.01'))
 
     return {
         'soa_open_bills': open_bills,
         'soa_advance_rows': advance_rows,
+        'soa_journal_items': journal_items,
         'soa_summary': {
             'open_bill_count': len(open_bills),
             'outstanding': outstanding,
+            'bills_outstanding': bills_outstanding,
+            'journal_balance': journal_balance,
+            'journal_item_count': len(journal_items),
             'billed_open': billed_open.quantize(Decimal('0.01')),
             'paid_open': paid_open.quantize(Decimal('0.01')),
             'advance_balance': advance_balance,

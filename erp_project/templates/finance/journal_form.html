@@ -56,15 +56,22 @@
         </div>
         <div class="card-body p-0">
             {{ lines_formset.management_form }}
+            {% if lines_formset.non_form_errors or lines_formset.total_error_count %}
+            <div class="alert alert-danger m-3 mb-0">
+                Please correct the lines below.
+                {% for e in lines_formset.non_form_errors %}<div>{{ e }}</div>{% endfor %}
+            </div>
+            {% endif %}
             <div class="table-responsive">
                 <table class="table mb-0" id="journalLinesTable">
                     <thead>
                         <tr>
-                            <th style="width:35%">Account</th>
-                            <th style="width:25%">Description</th>
-                            <th style="width:15%">Debit</th>
-                            <th style="width:15%">Credit</th>
-                            <th style="width:10%"></th>
+                            <th style="width:28%">Account</th>
+                            <th style="width:20%">Party <small class="text-muted fw-normal">(AR: customer · AP: vendor)</small></th>
+                            <th style="width:20%">Description</th>
+                            <th style="width:13%">Debit</th>
+                            <th style="width:13%">Credit</th>
+                            <th style="width:6%"></th>
                         </tr>
                     </thead>
                     <tbody id="linesBody">
@@ -75,20 +82,34 @@
                                 <select name="{{ line_form.prefix }}-account" class="form-select journal-account-select">
                                     <option value=""></option>
                                     {% for acc in accounts %}
-                                    <option value="{{ acc.id }}" {% if line_form.instance.account_id == acc.id %}selected{% endif %}>
+                                    <option value="{{ acc.id }}" {% if line_form.account.value|stringformat:'s' == acc.id|stringformat:'s' %}selected{% endif %}>
                                         {{ acc.code }} - {{ acc.name }}
                                     </option>
                                     {% endfor %}
                                 </select>
                             </td>
-                            <td>
-                                <input type="text" name="{{ line_form.prefix }}-description" class="form-control" value="{{ line_form.instance.description }}">
+                            <td class="party-cell">
+                                <div class="party-customer-wrap d-none">
+                                    <select name="{{ line_form.prefix }}-customer" class="form-select party-customer-select" data-selected="{{ line_form.customer.value|default_if_none:'' }}">
+                                        {% if line_form.customer.value %}<option value="{{ line_form.customer.value }}" selected>{% if line_form.instance.customer_id|stringformat:'s' == line_form.customer.value|stringformat:'s' %}{{ line_form.instance.customer }}{% else %}Customer #{{ line_form.customer.value }}{% endif %}</option>{% endif %}
+                                    </select>
+                                </div>
+                                <div class="party-vendor-wrap d-none">
+                                    <select name="{{ line_form.prefix }}-vendor" class="form-select party-vendor-select" data-selected="{{ line_form.vendor.value|default_if_none:'' }}">
+                                        {% if line_form.vendor.value %}<option value="{{ line_form.vendor.value }}" selected>{% if line_form.instance.vendor_id|stringformat:'s' == line_form.vendor.value|stringformat:'s' %}{{ line_form.instance.vendor }}{% else %}Vendor #{{ line_form.vendor.value }}{% endif %}</option>{% endif %}
+                                    </select>
+                                </div>
+                                <span class="party-none text-muted small">—</span>
+                                {% if line_form.errors %}<div class="text-danger small mt-1">{% for e in line_form.non_field_errors %}{{ e }} {% endfor %}{% for f in line_form %}{% for e in f.errors %}{{ e }} {% endfor %}{% endfor %}</div>{% endif %}
                             </td>
                             <td>
-                                <input type="number" name="{{ line_form.prefix }}-debit" class="form-control line-debit" value="{{ line_form.instance.debit|default:0 }}" step="0.01" min="0" onchange="calculateTotals()">
+                                <input type="text" name="{{ line_form.prefix }}-description" class="form-control" value="{{ line_form.description.value|default_if_none:'' }}">
                             </td>
                             <td>
-                                <input type="number" name="{{ line_form.prefix }}-credit" class="form-control line-credit" value="{{ line_form.instance.credit|default:0 }}" step="0.01" min="0" onchange="calculateTotals()">
+                                <input type="number" name="{{ line_form.prefix }}-debit" class="form-control line-debit" value="{{ line_form.debit.value|default_if_none:0 }}" step="0.01" min="0" onchange="calculateTotals()">
+                            </td>
+                            <td>
+                                <input type="number" name="{{ line_form.prefix }}-credit" class="form-control line-credit" value="{{ line_form.credit.value|default_if_none:0 }}" step="0.01" min="0" onchange="calculateTotals()">
                             </td>
                             <td class="text-center">
                                 {% if line_form.instance.pk %}
@@ -103,13 +124,13 @@
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="2" class="text-end fw-bold">Totals:</td>
+                            <td colspan="3" class="text-end fw-bold">Totals:</td>
                             <td class="fw-bold" id="totalDebit">0.00</td>
                             <td class="fw-bold" id="totalCredit">0.00</td>
                             <td></td>
                         </tr>
                         <tr>
-                            <td colspan="2" class="text-end fw-bold">Difference:</td>
+                            <td colspan="3" class="text-end fw-bold">Difference:</td>
                             <td colspan="2" id="difference" class="fw-bold">0.00</td>
                             <td></td>
                         </tr>
@@ -124,6 +145,7 @@
 </form>
 
 {{ accounts_json|json_script:"journal-accounts-data" }}
+{{ party_accounts_json|json_script:"journal-party-accounts" }}
 {% endblock %}
 
 {% block extra_js %}
@@ -252,6 +274,11 @@ function addLineRow() {
     newRow.className = 'line-row';
     newRow.innerHTML = `
         <td><select name="${linesFormPrefix}-${formCount}-account" class="form-select journal-account-select"></select></td>
+        <td class="party-cell">
+            <div class="party-customer-wrap d-none"><select name="${linesFormPrefix}-${formCount}-customer" class="form-select party-customer-select"></select></div>
+            <div class="party-vendor-wrap d-none"><select name="${linesFormPrefix}-${formCount}-vendor" class="form-select party-vendor-select"></select></div>
+            <span class="party-none text-muted small">—</span>
+        </td>
         <td><input type="text" name="${linesFormPrefix}-${formCount}-description" class="form-control"></td>
         <td><input type="number" name="${linesFormPrefix}-${formCount}-debit" class="form-control line-debit" value="0" step="0.01" min="0" onchange="calculateTotals()"></td>
         <td><input type="number" name="${linesFormPrefix}-${formCount}-credit" class="form-control line-credit" value="0" step="0.01" min="0" onchange="calculateTotals()"></td>
@@ -259,6 +286,7 @@ function addLineRow() {
     `;
     tbody.appendChild(newRow);
     initAccountSelect2(newRow.querySelector('select.journal-account-select'));
+    initPartyCell(newRow);
     formCount++;
     const totalEl = document.getElementById(totalFormsInputId);
     if (totalEl) totalEl.value = formCount;
@@ -288,9 +316,76 @@ function calculateTotals() {
     diffEl.className = diff === 0 ? 'fw-bold text-success' : 'fw-bold text-danger';
 }
 
+// ---- Party column: customer picker on AR control lines, vendor picker on AP
+let partyAccounts = {ar: [], ap: []};
+try {
+    partyAccounts = JSON.parse(document.getElementById('journal-party-accounts').textContent);
+} catch (e) { /* keep empty */ }
+const arAccountIds = new Set((partyAccounts.ar || []).map(String));
+const apAccountIds = new Set((partyAccounts.ap || []).map(String));
+const customerSearchUrl = '{% url "crm:customer_picker_search" %}';
+const vendorSearchUrl = '{% url "purchase:vendor_picker_search" %}';
+
+function initPartySelect2(el, url, placeholder) {
+    if (typeof $ === 'undefined' || !$.fn.select2 || !el || $(el).data('select2')) return;
+    $(el).select2({
+        theme: 'bootstrap-5',
+        width: '100%',
+        placeholder: placeholder,
+        allowClear: true,
+        dropdownParent: $(document.body),
+        dropdownCssClass: 'journal-account-select2-dropdown',
+        ajax: {
+            url: url,
+            dataType: 'json',
+            delay: 250,
+            data: function (params) { return {q: params.term || '', scope: 'all'}; },
+            processResults: function (data) { return {results: data.results || []}; },
+        },
+    });
+    // Replace a placeholder label ("Customer #12") with the real name.
+    const selected = el.getAttribute('data-selected');
+    if (selected) {
+        $.getJSON(url, {selected: selected, scope: 'all'}, function (data) {
+            const hit = (data.results || []).find(r => String(r.id) === String(selected));
+            if (hit) {
+                $(el).find('option[value="' + selected + '"]').text(hit.text);
+                $(el).trigger('change.select2');
+            }
+        });
+    }
+}
+
+function syncPartyCell(row) {
+    const accountSel = row.querySelector('select.journal-account-select');
+    const accountId = accountSel ? String($(accountSel).val() || accountSel.value || '') : '';
+    const kind = arAccountIds.has(accountId) ? 'customer' : (apAccountIds.has(accountId) ? 'vendor' : '');
+    const custWrap = row.querySelector('.party-customer-wrap');
+    const vendWrap = row.querySelector('.party-vendor-wrap');
+    const none = row.querySelector('.party-none');
+    const custSel = row.querySelector('select.party-customer-select');
+    const vendSel = row.querySelector('select.party-vendor-select');
+    if (!custWrap || !vendWrap) return;
+    custWrap.classList.toggle('d-none', kind !== 'customer');
+    vendWrap.classList.toggle('d-none', kind !== 'vendor');
+    none.classList.toggle('d-none', kind !== '');
+    // A hidden picker must not submit a party for the wrong account type.
+    custSel.disabled = kind !== 'customer';
+    vendSel.disabled = kind !== 'vendor';
+    if (kind === 'customer') initPartySelect2(custSel, customerSearchUrl, 'Choose customer…');
+    if (kind === 'vendor') initPartySelect2(vendSel, vendorSearchUrl, 'Choose vendor…');
+}
+
+function initPartyCell(row) {
+    const accountSel = row.querySelector('select.journal-account-select');
+    if (accountSel) $(accountSel).on('change', function () { syncPartyCell(row); });
+    syncPartyCell(row);
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     calculateTotals();
     initAllAccountSelects();
+    document.querySelectorAll('#linesBody tr.line-row').forEach(initPartyCell);
 });
 </script>
 {% endblock %}

@@ -163,7 +163,7 @@ class JournalEntryForm(forms.ModelForm):
 class JournalEntryLineForm(forms.ModelForm):
     class Meta:
         model = JournalEntryLine
-        fields = ['account', 'description', 'debit', 'credit']
+        fields = ['account', 'description', 'debit', 'credit', 'customer', 'vendor']
     
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -193,6 +193,14 @@ class JournalEntryLineForm(forms.ModelForm):
         # field raising "This field is required".
         self.fields['debit'].required = False
         self.fields['credit'].required = False
+        # Party pickers (Select2, searched over AJAX); any customer / vendor
+        # is accepted here, the account decides which one is allowed.
+        from apps.crm.models import Customer
+        from apps.purchase.models import Vendor
+        self.fields['customer'].queryset = Customer.objects.all()
+        self.fields['vendor'].queryset = Vendor.objects.all()
+        self.fields['customer'].required = False
+        self.fields['vendor'].required = False
 
     @staticmethod
     def _is_blank_amount(raw):
@@ -243,6 +251,21 @@ class JournalEntryLineForm(forms.ModelForm):
 
         if debit == 0 and credit == 0:
             raise ValidationError("Either debit or credit must be greater than zero.")
+
+        # Customer / vendor tag must match the account (AR control ↔ customer,
+        # AP control ↔ vendor); the same rules are enforced again at posting.
+        account = cleaned_data.get('account')
+        if account:
+            from .party_ledger import party_line_errors
+
+            line = JournalEntryLine(
+                account=account,
+                customer=cleaned_data.get('customer'),
+                vendor=cleaned_data.get('vendor'),
+            )
+            errors = party_line_errors([line], require_party=True)
+            if errors:
+                raise ValidationError(errors)
 
         return cleaned_data
 
@@ -960,6 +983,18 @@ class WriteOffForm(forms.ModelForm):
         if amount and amount <= 0:
             raise ValidationError("Amount must be greater than zero.")
         return amount
+
+    def clean(self):
+        cleaned = super().clean()
+        source = cleaned.get('source_account')
+        if source:
+            from .party_ledger import control_account_ids
+            ar_ids, ap_ids = control_account_ids()
+            if source.pk in ar_ids and not cleaned.get('customer'):
+                self.add_error('customer', 'Choose the customer: the source account is Accounts Receivable.')
+            if source.pk in ap_ids and not cleaned.get('vendor'):
+                self.add_error('vendor', 'Choose the vendor: the source account is Accounts Payable.')
+        return cleaned
 
 
 class ExchangeRateForm(forms.ModelForm):
